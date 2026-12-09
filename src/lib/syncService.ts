@@ -30,7 +30,13 @@ import {
   type OpenedVault,
 } from './vault'
 import { mergeVaultFiles, type SyncConflict } from './sync'
-import type { RecoveryEnvelope, VaultFile } from './types'
+import type { RecoveryEnvelope, VaultFile, WebDavCredentials } from './types'
+import { invoke } from './invoke'
+import {
+  normalizeWebDavBaseUrl,
+  validateWebDavUrl,
+  webDavCollectionPath,
+} from './syncConfig'
 
 export class SyncEpochRequiredError extends Error {
   readonly localEpoch: number
@@ -46,10 +52,121 @@ export class SyncEpochRequiredError extends Error {
   }
 }
 
+function webDavError(error: unknown): Error {
+  const message =
+    typeof error === 'string'
+      ? error
+      : error instanceof Error
+        ? error.message
+        : 'Le serveur WebDAV a échoué'
+  return message.includes('WEBDAV_CONFLICT')
+    ? new WebDavConflictError()
+    : new SyncServiceError(message, { cause: error })
+}
+
+async function callWebDav<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args)
+  } catch (error) {
+    throw webDavError(error)
+  }
+}
+
+/** URL complète d’un fichier dans la collection distante du coffre. */
+export function webDavFileUrl(creds: WebDavCredentials, fileId: string, name: string): string {
+  return `${normalizeWebDavBaseUrl(creds.url)}/${webDavCollectionPath(fileId)}/${name}`
+}
+
+export function webDavCollectionUrl(creds: WebDavCredentials, fileId: string): string {
+  return `${normalizeWebDavBaseUrl(creds.url)}/${webDavCollectionPath(fileId)}/`
+}
+
+/** Teste l’accès au serveur (PROPFIND profondeur 1 sur la collection). */
+export async function testWebDavConnection(creds: WebDavCredentials): Promise<string[]> {
+  const invalid = validateWebDavUrl(creds.url)
+  if (invalid) throw new SyncServiceError(invalid)
+  return callWebDav<string[]>('webdav_propfind', {
+    url: `${normalizeWebDavBaseUrl(creds.url)}/`,
+    username: creds.username,
+    password: creds.password,
+  })
+}
+
+export async function listWebDavFiles(
+  creds: WebDavCredentials,
+  fileId: string,
+): Promise<string[]> {
+  const hrefs = await callWebDav<string[]>('webdav_propfind', {
+    url: webDavCollectionUrl(creds, fileId),
+    username: creds.username,
+    password: creds.password,
+  })
+  const names: string[] = []
+  for (const href of hrefs) {
+    let path = href
+    try {
+      path = decodeURIComponent(new URL(href, 'https://webdav.local').pathname)
+    } catch {
+      // href relatif ou inhabituel : on retombe sur le dernier segment.
+    }
+    const name = path.replace(/\/+$/, '').split('/').pop() ?? ''
+    if (/^[A-Za-z0-9_-]+\.coffre$/.test(name)) names.push(name)
+  }
+  return names
+}
+
+export interface WebDavGetResult {
+  etag: string | null
+  contents: string
+}
+
+export async function getWebDavFile(
+  creds: WebDavCredentials,
+  fileId: string,
+  name: string,
+): Promise<WebDavGetResult | null> {
+  return callWebDav<WebDavGetResult | null>('webdav_get', {
+    url: webDavFileUrl(creds, fileId, name),
+    username: creds.username,
+    password: creds.password,
+  })
+}
+
+/**
+ * Écrit un fichier distant. Sans ETag connu, exige la création
+ * (`If-None-Match: *`) ; sinon envoie `If-Match` et échoue en conflit (412)
+ * plutôt que d’écraser un fichier modifié entre-temps.
+ */
+export async function putWebDavFile(
+  creds: WebDavCredentials,
+  fileId: string,
+  name: string,
+  contents: string,
+  ifMatch: string | null,
+): Promise<string | null> {
+  return callWebDav<string | null>('webdav_put', {
+    url: webDavFileUrl(creds, fileId, name),
+    username: creds.username,
+    password: creds.password,
+    contents,
+    ifMatch,
+  })
+}
+
 export class SyncServiceError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
     this.name = 'SyncServiceError'
+  }
+}
+
+/** Erreur de conflit ETag WebDAV (412) : le distant n’a jamais été écrasé. */
+export class WebDavConflictError extends SyncServiceError {
+  constructor() {
+    super(
+      'Conflit WebDAV : un autre appareil a modifié le fichier distant entre-temps. La synchronisation a été annulée sans écrasement ; réessayez.',
+    )
+    this.name = 'WebDavConflictError'
   }
 }
 
@@ -233,6 +350,9 @@ async function adoptEpoch(
         : {}),
       ...(sidecars.aliasKeys && sidecars.aliasKeys.length > 0
         ? { aliasKeys: sidecars.aliasKeys }
+        : {}),
+      ...(sidecars.webdavCredentials
+        ? { webdavCredentials: sidecars.webdavCredentials }
         : {}),
       ...(sidecars.sharing ? { sharing: sidecars.sharing } : {}),
       ...(sidecars.emergency ? { emergency: sidecars.emergency } : {}),

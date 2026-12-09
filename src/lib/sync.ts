@@ -436,6 +436,19 @@ export function mergeVaultFiles(
   }
   const aliasKeys = [...aliasKeysById.values()]
 
+  let webdavCredentials: VaultFile['webdavCredentials']
+  for (const file of files) {
+    const candidate = file.webdavCredentials
+    if (!candidate) continue
+    if (
+      !webdavCredentials ||
+      (candidate.updatedAt ?? candidate.createdAt) >
+        (webdavCredentials.updatedAt ?? webdavCredentials.createdAt)
+    ) {
+      webdavCredentials = candidate
+    }
+  }
+
   const activity: EncryptedActivityRecord[] = []
   for (const records of activityRecords.values()) {
     activity.push(chooseRecord(records, activityFingerprint).selected)
@@ -659,6 +672,7 @@ export function mergeVaultFiles(
     activity,
     ...(generatorHistory.length > 0 ? { generatorHistory } : {}),
     ...(aliasKeys.length > 0 ? { aliasKeys } : {}),
+    ...(webdavCredentials ? { webdavCredentials } : {}),
     tombstones,
     writer,
     revision,

@@ -347,6 +347,11 @@ export function aliasKeyAad(service: string): string {
   return `coffre:v1:alias-key:${service}`
 }
 
+/** AAD des identifiants WebDAV (S01), liés au fichier du coffre. */
+export function webDavCredentialsAad(fileId: string): string {
+  return `coffre:v1:webdav-credentials:${fileId}`
+}
+
 export function activityAad(eventId: string): string {
   return `coffre:v1:activity:${eventId}`
 }

@@ -12,6 +12,8 @@ export interface SyncConfig {
   version: 1
   /** `desktop` par défaut pour les configurations existantes. */
   platform?: 'desktop' | 'web'
+  /** Cible : dossier local par défaut, ou serveur WebDAV de l’utilisateur. */
+  target?: 'folder' | 'dav'
   fileId: string
   baseDir: string
   dir: string
@@ -39,6 +41,9 @@ function validConfig(value: unknown): value is SyncConfig {
     (entry.platform === undefined ||
       entry.platform === 'desktop' ||
       entry.platform === 'web') &&
+    (entry.target === undefined ||
+      entry.target === 'folder' ||
+      entry.target === 'dav') &&
     typeof entry.fileId === 'string' &&
     typeof entry.baseDir === 'string' &&
     typeof entry.dir === 'string' &&
@@ -104,6 +109,45 @@ export function newSyncDeviceId(): string {
   let hex = ''
   for (const byte of bytes) hex += byte.toString(16).padStart(2, '0')
   return `w_${hex}`
+}
+
+/** Vrai si la configuration désigne un serveur WebDAV plutôt qu’un dossier. */
+export function isWebDavSyncConfig(config: SyncConfig | null): boolean {
+  return config?.target === 'dav'
+}
+
+/**
+ * Valide une URL WebDAV côté interface. Le serveur Rust revérifie : HTTPS
+ * partout, HTTP seulement en boucle locale, aucun identifiant dans l’URL.
+ * Renvoie un message d’erreur, ou `null` si l’URL est acceptable.
+ */
+export function validateWebDavUrl(raw: string): string | null {
+  let url: URL
+  try {
+    url = new URL(raw.trim())
+  } catch {
+    return 'URL WebDAV invalide'
+  }
+  if (url.username || url.password) {
+    return 'L’URL WebDAV ne doit pas contenir d’identifiant'
+  }
+  const loopback = ['127.0.0.1', 'localhost', '::1'].includes(url.hostname)
+  if (url.protocol === 'https:') return null
+  if (url.protocol === 'http:' && loopback) return null
+  return 'HTTPS requis (HTTP réservé à 127.0.0.1/localhost pour les tests)'
+}
+
+/** URL de base du serveur, sans slash final. */
+export function normalizeWebDavBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, '')
+}
+
+/** Chemin de la collection distante d’un coffre, comme `Coffre/<id>/` en local. */
+export function webDavCollectionPath(fileId: string): string {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(fileId)) {
+    throw new Error('Identifiant de coffre invalide')
+  }
+  return `Coffre/${fileId}`
 }
 
 export function syncDeviceFileName(config: SyncConfig): string {
