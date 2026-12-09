@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Sécurité : **fusion réversible des doublons** depuis le tableau de bord
+  Sécurité. L’élément à conserver est choisi parmi les éléments d’un même
+  site ; les champs manquants, étiquettes, favori, champs personnalisés,
+  adresses, pièces jointes (dédupliquées par SHA-256) et éléments liés des
+  doublons sont repris sans écraser les valeurs du survivant. Son contenu
+  précédent est archivé, le contenu et l’historique des perdants sont
+  rechiffrés sous sa clé, puis les perdants passent en corbeille — aucune
+  suppression définitive, restauration possible. Toute fusion impliquant
+  une passkey est refusée.
+
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

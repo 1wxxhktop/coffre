@@ -142,6 +142,18 @@ modification réelle :
   l’opération réversible ;
 - limites : 20 versions par élément et 2 000 versions par coffre.
 
+La fusion de doublons proposée depuis le tableau de bord Sécurité est
+réversible : les champs manquants du survivant sont repris des doublons,
+son contenu précédent est archivé, puis le contenu actuel et l’historique
+du perdant sont rechiffrés sous la clé du survivant (AAD de version du
+survivant). Ses pièces jointes inline sont dédupliquées par SHA-256 du
+contenu déchiffré puis rechiffrées sous cette clé ; les pièces jointes
+blob voyagent par leurs métadonnées chiffrées. Le perdant est ensuite
+placé en corbeille (`deletedAt` dans son contenu chiffré) : aucune pierre
+tombale n’est créée et rien n’est supprimé définitivement, donc il reste
+restaurable avec ses versions et pièces jointes d’origine. Toute fusion
+impliquant une passkey est refusée avant réécriture.
+
 ### 2.4 Pièces jointes
 
 Chaque pièce jointe est chiffrée séparément avec la clé de son élément et une
