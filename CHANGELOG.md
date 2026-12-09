@@ -6,6 +6,8 @@
   navigation interne sans rechargement (route SPA, nouvelle URL), une seule
   fois par URL et avec les mêmes gardes (HTTPS, cadre principal, connexion
   unique, TOTP jamais rempli au chargement, aucune soumission automatique).
+  La déduplication du service worker est clé sur l’URL logique de la vue,
+  validée en HTTPS et à origine identique avant tout usage.
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

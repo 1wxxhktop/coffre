@@ -470,9 +470,24 @@ function maybeAutofillOnLoad(): boolean {
   autofillSentFor = location.href
   void send<{ ok?: boolean; error?: string }>({
     type: 'AUTOFILL_ON_LOAD',
-  }).catch(() => {
-    if (autofillSentFor === location.href) autofillSentFor = ''
+    // URL logique de la vue courante : le service worker s’en sert comme clé
+    // de déduplication après une navigation SPA (sender.url ne suit pas
+    // pushState) et la valide sur la même origine avant tout usage.
+    url: location.href,
   })
+    .then((response) => {
+      // Un refus de throttle ne doit pas consommer l’unique tentative de
+      // cette URL : un déclencheur ultérieur (visibilité, route) réessaiera.
+      if (
+        response?.error === 'throttled' &&
+        autofillSentFor === location.href
+      ) {
+        autofillSentFor = ''
+      }
+    })
+    .catch(() => {
+      if (autofillSentFor === location.href) autofillSentFor = ''
+    })
   return true
 }
 
