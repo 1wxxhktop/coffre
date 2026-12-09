@@ -4,7 +4,9 @@
 
 - Extension : la détection des formulaires perce désormais les **shadow
   roots ouverts** du document courant (connexion, code à usage unique,
-  changement de mot de passe, cartes et identités), récursivement. Les shadow
+  changement de mot de passe, cartes et identités), récursivement — vérifié
+  en navigateur réel par le harnais smoke (page /shadow-login, remplissage
+  via le menu contextuel). Les shadow
   roots fermés restent indétectables par construction et ne sont jamais
   contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
   le clic. La traversée est plafonnée par recherche (256 racines et 20 000

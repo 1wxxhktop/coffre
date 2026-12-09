@@ -19,6 +19,36 @@ const register = `<!doctype html><html lang="fr"><body>
     </form>
   </body></html>`
 
+// A08 : formulaire de connexion dans un shadow root ouvert, créé par un
+// script inline (aucun script externe). Le document léger ne contient
+// aucun champ : seul le shadow root de l’hôte porte les entrées.
+const shadowLogin = `<!doctype html><html lang="fr"><body>
+    <h1>Connexion (composant web)</h1>
+    <div id="shadow-login-host"></div>
+    <script>
+      (() => {
+        const host = document.querySelector('#shadow-login-host')
+        const root = host.attachShadow({ mode: 'open' })
+        root.innerHTML =
+          '<style>' +
+          'form{display:grid;gap:.75rem;max-width:20rem}' +
+          'label{font-weight:600}' +
+          'input,button{display:block;width:100%;height:2rem;font:inherit}' +
+          '</style>' +
+          '<form>' +
+          '<label for="username">Identifiant</label>' +
+          '<input id="username" name="username" autocomplete="username" />' +
+          '<label for="password">Mot de passe</label>' +
+          '<input id="password" name="password" type="password" autocomplete="current-password" />' +
+          '<button type="submit">Connexion</button>' +
+          '</form>'
+        root.querySelector('form').addEventListener('submit', (event) => {
+          event.preventDefault()
+        })
+      })()
+    </script>
+  </body></html>`
+
 const welcome = `<!doctype html><html lang="fr"><body>
     <h1>Bienvenue</h1>
     <p>Compte créé sur le site de test.</p>
@@ -176,6 +206,7 @@ createServer((request, response) => {
   else if (url.startsWith('/register')) response.end(register)
   else if (url.startsWith('/welcome')) response.end(welcome)
   else if (url.startsWith('/shortcut')) response.end(shortcut)
+  else if (url.startsWith('/shadow-login')) response.end(shadowLogin)
   else response.end(form)
 }).listen(8099, '127.0.0.1', () => {
   console.log('Formulaire et passkey de test : http://127.0.0.1:8099/')

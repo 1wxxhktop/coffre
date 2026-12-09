@@ -278,6 +278,68 @@ try {
   assert.equal(values.username, 'ada')
   assert.equal(values.password, 's3cret!')
 
+  // A08 : remplissage réel, en navigateur réel, sur une page dont le
+  // formulaire vit dans un shadow root ouvert. On suit le chemin du menu
+  // contextuel (segment E4) : il passe par la détection du content script
+  // (extension/detect.ts), celle que le lot A08 a fait percer les shadow
+  // roots ouverts. Le document léger ne contient aucun champ : seules les
+  // valeurs dans le shadow root prouvent que détection et remplissage le
+  // traversent.
+  const shadowPage = await context.newPage()
+  await shadowPage.goto(new URL('/shadow-login', TARGET_URL).toString())
+  await shadowPage.waitForFunction(() =>
+    Boolean(
+      document
+        .querySelector('#shadow-login-host')
+        ?.shadowRoot?.querySelector('#password'),
+    ),
+  )
+  assert.equal(
+    await shadowPage.evaluate(() => document.querySelector('#password')),
+    null,
+  )
+  const shadowTabs = await extensionPage.evaluate(() => chrome.tabs.query({}))
+  const shadowTab = shadowTabs.find((tab) =>
+    tab.url?.includes('/shadow-login'),
+  )
+  assert.ok(shadowTab?.id)
+  const shadowFill = await extensionPage.evaluate(
+    ({ tabId, itemId }) =>
+      chrome.runtime.sendMessage({
+        type: 'RUN_CONTEXT_MENU',
+        menuItemId: `fill-login:${itemId}`,
+        tabId,
+        frameId: 0,
+      }),
+    { tabId: shadowTab.id, itemId },
+  )
+  assert.equal(
+    shadowFill.ok,
+    true,
+    `remplissage shadow A08 refusé : ${JSON.stringify(shadowFill)}`,
+  )
+  await shadowPage.waitForFunction(
+    () => {
+      const root = document.querySelector('#shadow-login-host')?.shadowRoot
+      return (
+        root?.querySelector('#username')?.value === 'ada' &&
+        root?.querySelector('#password')?.value === 's3cret!'
+      )
+    },
+    null,
+    { timeout: 10_000 },
+  )
+  const shadowValues = await shadowPage.evaluate(() => {
+    const root = document.querySelector('#shadow-login-host')?.shadowRoot
+    return {
+      username: root?.querySelector('#username')?.value ?? null,
+      password: root?.querySelector('#password')?.value ?? null,
+    }
+  })
+  assert.deepEqual(shadowValues, { username: 'ada', password: 's3cret!' })
+  await shadowPage.close()
+  await target.bringToFront()
+
   // Comme la popup et le menu, la demande de détails transmet l’URL de la page.
   const details = await extensionPage.evaluate(
     ({ id, host, url }) =>
