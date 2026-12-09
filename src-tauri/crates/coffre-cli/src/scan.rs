@@ -2,13 +2,19 @@
 //!
 //! Parcours **en lecture seule** du système de fichiers : aucun coffre n’est
 //! ouvert, rien n’est écrit (ni dans les fichiers sources, ni ailleurs), et
-//! aucun secret complet n’est affiché — seules les quatre premières
-//! caractères et la longueur sont rapportées. L’import dans le coffre
+//! aucun secret complet n’est affiché. Pour un secret de plus de huit
+//! caractères, seuls ses quatre premiers caractères et sa longueur sont
+//! rapportés ; pour un secret de huit caractères ou moins, aucun préfixe
+//! n’est affiché, seule la longueur. L’import dans le coffre
 //! (`--import`, remplacement par une référence `coffre://`) n’est **pas**
 //! pris en charge : il est reporté.
 //!
-//! Codes de sortie : `0` aucun secret détecté, `1` secret(s) détecté(s),
-//! `2` erreur (usage ou lecture).
+//! Les fichiers ignorés pendant le parcours (trop volumineux, illisibles,
+//! `.gitignore` non conforme) sont comptés dans le bilan du rapport ; ils ne
+//! modifient pas le code de sortie.
+//!
+//! Codes de sortie : `0` aucun secret détecté dans les fichiers analysés,
+//! `1` secret(s) détecté(s), `2` erreur (usage ou racine inaccessible).
 
 use std::collections::HashSet;
 use std::fs;
@@ -18,6 +24,10 @@ use std::path::{Path, PathBuf};
 const MAX_FICHIERS: usize = 10_000;
 /// Taille maximale d’un fichier analysé (1 Mio).
 const MAX_TAILLE_FICHIER: u64 = 1_048_576;
+/// Longueur maximale d’un secret pour lequel aucun préfixe n’est affiché :
+/// en dessous ou à ce seuil, seuls la longueur est rapportée, car un préfixe
+/// de quatre caractères révélerait tout ou partie importante du secret.
+const SEUIL_PREFIXE_SECRET: usize = 8;
 /// Profondeur maximale du parcours.
 const MAX_PROFONDEUR: usize = 32;
 /// Longueur minimale d’un candidat pour le détecteur d’entropie.
@@ -35,19 +45,31 @@ affectations sensibles et chaînes à haute entropie.
 
 Le parcours respecte `.gitignore` (motifs simples), ignore `.git`,
 `node_modules` et `target`, ne suit pas les liens symboliques sortant de
-l’arbre analysé, et s’arrête aux plafonds de fichiers et de taille.
+l’arbre analysé, et s’arrête aux plafonds de fichiers (10000) et de taille
+(1 Mio par fichier). Un `.gitignore` n’est lu que s’il s’agit d’un fichier
+régulier de 1 Mio au plus dont le chemin canonique reste dans l’arbre
+analysé ; tout autre `.gitignore` (lien sortant de l’arbre, FIFO, dossier,
+trop gros…) est ignoré comme motif et compté dans le bilan.
 
-Aucun secret n’est affiché en entier : seuls les quatre premiers caractères
-et la longueur sont rapportés. Aucun fichier n’est modifié ; l’import dans
-un coffre (`--import`) n’est pas pris en charge.
+Aucun secret n’est affiché en entier : pour un secret de plus de 8 caractères,
+seuls les quatre premiers caractères et la longueur sont rapportés ; pour un
+secret de 8 caractères ou moins, aucun préfixe n’est affiché, seule la
+longueur est rapportée. Aucun fichier n’est modifié ; l’import dans un
+coffre (`--import`) n’est pas pris en charge.
+
+Les fichiers ignorés pendant le parcours (trop volumineux, illisibles,
+`.gitignore` non conforme, dossier illisible) sont comptés dans le bilan
+(« fichier(s) ignoré(s) ») sans modifier le code de sortie : le code 0
+signifie qu’aucun secret n’a été détecté dans les fichiers effectivement
+analysés.
 
 Codes de sortie :
-  0  aucun secret détecté
+  0  aucun secret détecté dans les fichiers analysés
   1  au moins un secret détecté
-  2  erreur (usage ou lecture)
+  2  erreur (usage ou racine inaccessible)
 ";
 
-/// Un secret détecté, déjà masqué (préfixe + longueur, jamais la valeur).
+/// Un secret détecté, déjà masqué (préfixe éventuel + longueur, jamais la valeur).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     /// Chemin relatif à la racine analysée.
@@ -56,23 +78,36 @@ pub struct Finding {
     pub ligne: usize,
     /// Type de secret détecté.
     pub kind: &'static str,
-    /// Quatre premiers caractères du secret.
+    /// Quatre premiers caractères du secret si sa longueur dépasse
+    /// [SEUIL_PREFIXE_SECRET] ; chaîne vide sinon (aucun préfixe affiché).
     pub prefixe: String,
     /// Longueur du secret, en caractères.
     pub longueur: usize,
 }
 
 impl Finding {
-    /// Ligne de rapport `chemin:ligne: type: prefixe… (N caractères)`.
+    /// Ligne de rapport `chemin:ligne: type: prefixe… (N caractères)`, ou
+    /// `chemin:ligne: type: (N caractères)` si aucun préfixe n’est affiché
+    /// (secret court, longueur ≤ [SEUIL_PREFIXE_SECRET]).
     pub fn ligne_rapport(&self) -> String {
-        format!(
-            "{}:{}: {}: {}… ({} caractères)",
-            self.chemin.display(),
-            self.ligne,
-            self.kind,
-            self.prefixe,
-            self.longueur
-        )
+        if self.prefixe.is_empty() {
+            format!(
+                "{}:{}: {}: ({} caractères)",
+                self.chemin.display(),
+                self.ligne,
+                self.kind,
+                self.longueur
+            )
+        } else {
+            format!(
+                "{}:{}: {}: {}… ({} caractères)",
+                self.chemin.display(),
+                self.ligne,
+                self.kind,
+                self.prefixe,
+                self.longueur
+            )
+        }
     }
 }
 
@@ -82,6 +117,10 @@ pub struct Rapport {
     pub trouvailles: Vec<Finding>,
     /// Nombre de fichiers effectivement analysés.
     pub fichiers: usize,
+    /// Nombre de fichiers ignorés pendant le parcours (trop volumineux,
+    /// illisibles, `.gitignore` non conforme, dossier illisible). Ils sont
+    /// comptés dans le bilan sans modifier le code de sortie.
+    pub fichiers_ignores: usize,
     /// Le plafond de fichiers a-t-il interrompu le parcours ?
     pub plafond_atteint: bool,
 }
@@ -722,9 +761,22 @@ const FICHIERS_VERROUILLAGE: &[&str] = &[
 struct Etat {
     trouvailles: Vec<Finding>,
     fichiers: usize,
+    fichiers_ignores: usize,
     plafond_atteint: bool,
     dossiers_visites: HashSet<PathBuf>,
     fichiers_visites: HashSet<PathBuf>,
+}
+
+/// Préfixe affichable pour un secret : ses quatre premiers caractères si sa
+/// longueur dépasse [SEUIL_PREFIXE_SECRET], chaîne vide sinon. Pour un secret
+/// court (ex. mot de passe d’URL de 3 caractères), un préfixe de quatre
+/// caractères serait le secret entier ; seul sa longueur est alors rapportée.
+fn prefixe_masque(secret: &str) -> String {
+    if secret.chars().count() <= SEUIL_PREFIXE_SECRET {
+        String::new()
+    } else {
+        secret.chars().take(4).collect()
+    }
 }
 
 fn scan_fichier(absolu: &Path, relatif: &Path, etat: &mut Etat) {
@@ -752,12 +804,15 @@ fn scan_fichier(absolu: &Path, relatif: &Path, etat: &mut Etat) {
         return;
     }
     let Ok(metadonnees) = fs::metadata(absolu) else {
+        etat.fichiers_ignores += 1;
         return;
     };
     if metadonnees.len() > MAX_TAILLE_FICHIER {
+        etat.fichiers_ignores += 1;
         return;
     }
     let Ok(contenu) = fs::read(absolu) else {
+        etat.fichiers_ignores += 1;
         return;
     };
     let limite_binaire = contenu.len().min(8192);
@@ -780,9 +835,67 @@ fn scan_fichier(absolu: &Path, relatif: &Path, etat: &mut Etat) {
                 chemin: relatif.to_path_buf(),
                 ligne: index + 1,
                 kind,
-                prefixe: secret.chars().take(4).collect(),
+                prefixe: prefixe_masque(secret),
                 longueur: secret.chars().count(),
             });
+        }
+    }
+}
+
+/// Lit le `.gitignore` d’un dossier uniquement s’il est conforme : fichier
+/// régulier (ou lien vers un fichier régulier) de [MAX_TAILLE_FICHIER] octets
+/// au plus dont le chemin canonique reste dans l’arbre analysé (`racine`
+/// incluse). Tout autre `.gitignore` présent — lien sortant de l’arbre, FIFO,
+/// dossier, socket, trop gros ou illisible — est ignoré comme motif et compté
+/// dans `etat.fichiers_ignores` ; il n’est jamais ouvert, donc un FIFO ne peut
+/// pas bloquer la lecture. Un `.gitignore` absent n’est pas compté.
+fn lire_gitignore(
+    dossier_absolu: &Path,
+    racine_canonique: &Path,
+    etat: &mut Etat,
+) -> Option<String> {
+    let gitignore = dossier_absolu.join(".gitignore");
+    let metadonnees_lien = match fs::symlink_metadata(&gitignore) {
+        Ok(metadonnees) => metadonnees,
+        Err(erreur) if erreur.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(_) => {
+            etat.fichiers_ignores += 1;
+            return None;
+        }
+    };
+    // Ni fichier régulier ni lien : dossier, FIFO, socket, périphérique…
+    // Ne jamais ouvrir : la lecture d’un FIFO bloquerait indéfiniment.
+    if !metadonnees_lien.is_file() && !metadonnees_lien.file_type().is_symlink() {
+        etat.fichiers_ignores += 1;
+        return None;
+    }
+    let canonique = match gitignore.canonicalize() {
+        Ok(canonique) => canonique,
+        Err(_) => {
+            etat.fichiers_ignores += 1;
+            return None;
+        }
+    };
+    if !canonique.starts_with(racine_canonique) {
+        etat.fichiers_ignores += 1;
+        return None;
+    }
+    let metadonnees = match fs::metadata(&canonique) {
+        Ok(metadonnees) => metadonnees,
+        Err(_) => {
+            etat.fichiers_ignores += 1;
+            return None;
+        }
+    };
+    if !metadonnees.is_file() || metadonnees.len() > MAX_TAILLE_FICHIER {
+        etat.fichiers_ignores += 1;
+        return None;
+    }
+    match fs::read(&canonique) {
+        Ok(contenu) => Some(String::from_utf8_lossy(&contenu).into_owned()),
+        Err(_) => {
+            etat.fichiers_ignores += 1;
+            None
         }
     }
 }
@@ -799,16 +912,22 @@ fn parcourir(
         return;
     }
     let nombre_motifs_avant = motifs.len();
-    let gitignore = dossier_absolu.join(".gitignore");
-    if let Ok(contenu) = fs::read_to_string(&gitignore) {
+    if let Some(contenu) = lire_gitignore(dossier_absolu, racine_canonique, etat) {
         motifs.extend(parse_gitignore(&contenu, dossier_relatif));
     }
 
     let Ok(lecture) = fs::read_dir(dossier_absolu) else {
+        etat.fichiers_ignores += 1;
         motifs.truncate(nombre_motifs_avant);
         return;
     };
-    let mut entrees: Vec<fs::DirEntry> = lecture.filter_map(Result::ok).collect();
+    let mut entrees: Vec<fs::DirEntry> = Vec::new();
+    for entree in lecture {
+        match entree {
+            Ok(entree) => entrees.push(entree),
+            Err(_) => etat.fichiers_ignores += 1,
+        }
+    }
     entrees.sort_by_key(|entree| entree.file_name());
 
     for entree in entrees {
@@ -819,6 +938,7 @@ fn parcourir(
         let relatif = dossier_relatif.join(&nom);
         let absolu = entree.path();
         let Ok(type_fichier) = entree.file_type() else {
+            etat.fichiers_ignores += 1;
             continue;
         };
 
@@ -848,11 +968,13 @@ fn parcourir(
                         etat,
                     );
                 }
-            } else if metadonnees.is_file()
-                && etat.fichiers_visites.insert(cible)
-                && !est_ignore(&relatif, false, motifs)
-            {
-                scan_fichier(&absolu, &relatif, etat);
+            } else if metadonnees.is_file() {
+                if est_ignore(&relatif, false, motifs) {
+                    continue;
+                }
+                if etat.fichiers_visites.insert(cible) {
+                    scan_fichier(&absolu, &relatif, etat);
+                }
             }
             continue;
         }
@@ -861,8 +983,16 @@ fn parcourir(
             if est_ignore(&relatif, true, motifs) {
                 continue;
             }
-            if let Ok(cible) = absolu.canonicalize() {
-                etat.dossiers_visites.insert(cible);
+            match absolu.canonicalize() {
+                Ok(cible) => {
+                    if !etat.dossiers_visites.insert(cible) {
+                        continue;
+                    }
+                }
+                Err(_) => {
+                    etat.fichiers_ignores += 1;
+                    continue;
+                }
             }
             parcourir(
                 &absolu,
@@ -876,8 +1006,16 @@ fn parcourir(
             if est_ignore(&relatif, false, motifs) {
                 continue;
             }
-            if let Ok(cible) = absolu.canonicalize() {
-                etat.fichiers_visites.insert(cible);
+            match absolu.canonicalize() {
+                Ok(cible) => {
+                    if !etat.fichiers_visites.insert(cible) {
+                        continue;
+                    }
+                }
+                Err(_) => {
+                    etat.fichiers_ignores += 1;
+                    continue;
+                }
             }
             scan_fichier(&absolu, &relatif, etat);
         }
@@ -924,6 +1062,7 @@ pub fn analyser(racine: &Path) -> Result<Rapport, String> {
     Ok(Rapport {
         trouvailles: etat.trouvailles,
         fichiers: etat.fichiers,
+        fichiers_ignores: etat.fichiers_ignores,
         plafond_atteint: etat.plafond_atteint,
     })
 }
@@ -978,6 +1117,12 @@ pub fn run(arguments: &[String]) -> u8 {
                     "coffre scan : {} secret(s) détecté(s) ({} fichier(s) analysé(s))",
                     rapport.trouvailles.len(),
                     rapport.fichiers
+                );
+            }
+            if rapport.fichiers_ignores > 0 {
+                eprintln!(
+                    "coffre scan : {} fichier(s) ignoré(s) (trop volumineux, illisibles ou .gitignore non conforme) : le résultat peut être incomplet",
+                    rapport.fichiers_ignores
                 );
             }
             if rapport.plafond_atteint {
@@ -1177,6 +1322,134 @@ identifiant = 550e8400-e29b-41d4-a716-446655440000
 
         let rapport = analyser(&dossier).unwrap();
         assert!(rapport.trouvailles.is_empty(), "{:?}", rapport.trouvailles);
+        // Seul le trop-gros fichier est compté comme ignoré (le binaire et le
+        // fichier de coffre sont écartés volontairement, pas comptés).
+        assert_eq!(rapport.fichiers_ignores, 1, "{:?}", rapport.trouvailles);
+        let _ = fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn masquage_secret_court_dans_url() {
+        let dossier = dossier_temp("url-court");
+        fs::write(
+            dossier.join("url.txt"),
+            "postgres://app:abc@db.invalid:5432/app\npostgres://app:12345678@db.invalid/app\npostgres://app:123456789@db.invalid/app\n",
+        )
+        .unwrap();
+        let rapport = analyser(&dossier).unwrap();
+        let urls: Vec<&Finding> = rapport
+            .trouvailles
+            .iter()
+            .filter(|t| t.kind == "url-avec-mot-de-passe")
+            .collect();
+        assert_eq!(urls.len(), 3, "{:?}", rapport.trouvailles);
+        // Secret de 3 caractères : aucun préfixe, seule la longueur.
+        let court = urls.iter().find(|t| t.longueur == 3).unwrap();
+        assert_eq!(court.prefixe, "", "{court:?}");
+        let ligne = court.ligne_rapport();
+        assert!(ligne.contains("(3 caractères)"), "{ligne}");
+        assert!(!ligne.contains("abc…"), "{ligne}");
+        assert!(!ligne.contains(": abc"), "{ligne}");
+        // Secret de 8 caractères : aucun préfixe non plus.
+        let huit = urls.iter().find(|t| t.longueur == 8).unwrap();
+        assert_eq!(huit.prefixe, "", "{huit:?}");
+        assert!(
+            !huit.ligne_rapport().contains("1234…"),
+            "{}",
+            huit.ligne_rapport()
+        );
+        // Secret de 9 caractères : préfixe de quatre caractères autorisé.
+        let neuf = urls.iter().find(|t| t.longueur == 9).unwrap();
+        assert_eq!(neuf.prefixe, "1234", "{neuf:?}");
+        let _ = fs::remove_dir_all(&dossier);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn gitignore_symlink_externe_est_ignore_et_compte() {
+        let dossier = dossier_temp("gitignore-lien-dehors");
+        let dehors = dossier_temp("gitignore-cible-dehors");
+        fs::write(dehors.join("cible-ignore"), "*\n").unwrap();
+        std::os::unix::fs::symlink(dehors.join("cible-ignore"), dossier.join(".gitignore"))
+            .unwrap();
+        fs::write(
+            dossier.join("secret.env"),
+            "DB_PASSWORD=FauxMotDePasse42!\n",
+        )
+        .unwrap();
+
+        let rapport = analyser(&dossier).unwrap();
+        // Le motif "*" externe ne doit pas être appliqué : le secret est signalé.
+        assert!(
+            rapport
+                .trouvailles
+                .iter()
+                .any(|t| t.chemin == Path::new("secret.env")),
+            "{:?}",
+            rapport.trouvailles
+        );
+        assert!(
+            rapport.fichiers_ignores >= 1,
+            "gitignore non conforme non compté : {}",
+            rapport.fichiers_ignores
+        );
+        let _ = fs::remove_dir_all(&dossier);
+        let _ = fs::remove_dir_all(&dehors);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn gitignore_fifo_est_ignore_sans_bloquer() {
+        let dossier = dossier_temp("gitignore-fifo");
+        let statut = std::process::Command::new("mkfifo")
+            .arg(dossier.join(".gitignore"))
+            .status()
+            .unwrap();
+        assert!(statut.success());
+        fs::write(
+            dossier.join("secret.env"),
+            "DB_PASSWORD=FauxMotDePasse42!\n",
+        )
+        .unwrap();
+
+        // Si le FIFO était ouvert, cet appel bloquerait indéfiniment.
+        let rapport = analyser(&dossier).unwrap();
+        assert!(
+            rapport
+                .trouvailles
+                .iter()
+                .any(|t| t.chemin == Path::new("secret.env")),
+            "{:?}",
+            rapport.trouvailles
+        );
+        assert!(
+            rapport.fichiers_ignores >= 1,
+            "gitignore FIFO non compté : {}",
+            rapport.fichiers_ignores
+        );
+        let _ = fs::remove_dir_all(&dossier);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lien_interne_ne_produit_pas_de_doublon() {
+        let dossier = dossier_temp("lien-interne");
+        fs::write(dossier.join("reel.env"), format!("aws = {AWS}\n")).unwrap();
+        std::os::unix::fs::symlink(dossier.join("reel.env"), dossier.join("lien.env")).unwrap();
+        fs::create_dir_all(dossier.join("reel-dossier")).unwrap();
+        fs::write(
+            dossier.join("reel-dossier/dedans.env"),
+            format!("aws = {AWS}\n"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(dossier.join("reel-dossier"), dossier.join("lien-dossier"))
+            .unwrap();
+
+        let rapport = analyser(&dossier).unwrap();
+        // reel.env et reel-dossier/dedans.env, une seule fois chacun,
+        // quel que soit l’ordre lien/cible dans le parcours.
+        assert_eq!(rapport.fichiers, 2, "{:?}", rapport.trouvailles);
+        assert_eq!(rapport.trouvailles.len(), 2, "{:?}", rapport.trouvailles);
         let _ = fs::remove_dir_all(&dossier);
     }
 
