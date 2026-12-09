@@ -120,6 +120,11 @@ describe('VaultProvider et verrouillage système', () => {
     expect(vault!.status).toBe('unlocked')
     expect(systemLockHandler).not.toBeNull()
 
+    // Le déverrouillage peut déjà avoir écrit une fois (purge de la corbeille
+    // selon la rétention) : on repart de zéro pour que le compteur et
+    // l’appel observés ci-dessous désignent l’écriture de recordActivity.
+    saveVaultFile.mockClear()
+
     let resolveWrite: () => void = () => undefined
     const writeGate = new Promise<void>((resolve) => {
       resolveWrite = resolve

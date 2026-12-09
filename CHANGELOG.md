@@ -14,6 +14,12 @@
   licence et mots de passe dans les URL) : garder la version actuelle,
   restaurer la perdante ou choisir champ par champ. Toute restauration
   crée une version d'historique réversible.
+- Dépendances Rust : résorption des advisories `cargo audit` / `cargo deny`
+  (8 vulnérabilités) par montées ciblées dans les plages semver existantes —
+  `cookie` 0.18.3, `serde_json` 1.0.157, `url` 2.5.9, `snow` 0.10.3 (correctif
+  du rollback Noise) et `curve25519-dalek` 5.1.0 unifié. Aucun changement de
+  manifeste ni de version produit ; `cargo audit` est à zéro vulnérabilité et
+  `cargo deny` est vert, advisories inclus.
 
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
@@ -101,6 +107,11 @@
 - Documentation de sécurité : la reconnexion de l’extension réémet la clé
   existante ; la limite (pas de rotation ni de révocation sélective) est
   décrite dans `docs/SECURITY.md`.
+- `bun audit` repasse à **zéro vulnérabilité** pour la commande de la CI :
+  `fast-xml-parser`, `glob`, `minimatch` et `terser` montent aux versions
+  corrigées minimales dans leurs plages existantes, et `tar` est forcé vers
+  `^8.0.2` par `overrides` (chaîne de build `@cyclonedx/cyclonedx-npm` →
+  `libxmljs2` → `node-gyp`, dont aucun correctif n’existe avant `8.0.2`).
 
 ## 0.17.0 — 21 novembre 2026
 
