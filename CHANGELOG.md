@@ -6,12 +6,19 @@
   roots ouverts** du document courant (connexion, code à usage unique,
   changement de mot de passe, cartes et identités), récursivement — vérifié
   en navigateur réel par le harnais smoke (page /shadow-login, remplissage
-  via le menu contextuel). Les shadow
+  via le menu contextuel). Le remplissage par le popup, le raccourci
+  `fill-login` à correspondance unique et le remplissage automatique au
+  chargement traversent aussi ces shadow roots ouverts (l'injecteur du
+  service worker collecte récursivement les racines ouvertes, plafonné
+  comme la détection) — vérifié en navigateur réel par le harnais smoke
+  (page /shadow-login, remplissage via le popup et via le menu
+  contextuel). Les shadow
   roots fermés restent indétectables par construction et ne sont jamais
   contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
-  le clic. La traversée est plafonnée par recherche (256 racines et 20 000
-  éléments examinés) : au-delà, la détection s'arrête proprement sur les
-  résultats déjà collectés.
+  le clic. La traversée est plafonnée par recherche, détection comme
+  remplissage (256 racines et 20 000 éléments examinés) : au-delà, la
+  détection et le remplissage s'arrêtent proprement sur les résultats
+  déjà collectés.
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

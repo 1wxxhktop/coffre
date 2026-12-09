@@ -279,12 +279,15 @@ try {
   assert.equal(values.password, 's3cret!')
 
   // A08 : remplissage réel, en navigateur réel, sur une page dont le
-  // formulaire vit dans un shadow root ouvert. On suit le chemin du menu
-  // contextuel (segment E4) : il passe par la détection du content script
-  // (extension/detect.ts), celle que le lot A08 a fait percer les shadow
-  // roots ouverts. Le document léger ne contient aucun champ : seules les
-  // valeurs dans le shadow root prouvent que détection et remplissage le
-  // traversent.
+  // formulaire vit dans un shadow root ouvert. Deux chemins sont exercés
+  // sur la même page : d'abord le remplissage depuis le popup (message
+  // FILL, le même canal runtime que le bouton de la popup, voir
+  // extension/popup.ts fillEntry ; il passe par injectCredentials dans
+  // extension/background.ts), puis le menu contextuel (segment E4), qui
+  // passe par la détection du content script (extension/detect.ts).
+  // Le document léger ne contient aucun champ : seules les valeurs dans
+  // le shadow root prouvent que chaque chemin le traverse. Les shadow
+  // roots fermés restent exclus des deux côtés.
   const shadowPage = await context.newPage()
   await shadowPage.goto(new URL('/shadow-login', TARGET_URL).toString())
   await shadowPage.waitForFunction(() =>
@@ -303,6 +306,47 @@ try {
     tab.url?.includes('/shadow-login'),
   )
   assert.ok(shadowTab?.id)
+  // A08-FIX : chemin popup (FILL -> fill() -> injectCredentials). Avant le
+  // correctif, la fonction injectée ne lisait que le DOM léger et rendait
+  // filled=0 (no-fields) sur cette page malgré la détection profonde.
+  const shadowPopupFill = await extensionPage.evaluate(
+    ({ tabId, itemId }) =>
+      chrome.runtime.sendMessage({ type: 'FILL', itemId, tabId }),
+    { tabId: shadowTab.id, itemId },
+  )
+  assert.equal(
+    shadowPopupFill.ok,
+    true,
+    `remplissage shadow popup A08 refusé : ${JSON.stringify(shadowPopupFill)}`,
+  )
+  await shadowPage.waitForFunction(
+    () => {
+      const root = document.querySelector('#shadow-login-host')?.shadowRoot
+      return (
+        root?.querySelector('#username')?.value === 'ada' &&
+        root?.querySelector('#password')?.value === 's3cret!'
+      )
+    },
+    null,
+    { timeout: 10_000 },
+  )
+  const shadowPopupValues = await shadowPage.evaluate(() => {
+    const root = document.querySelector('#shadow-login-host')?.shadowRoot
+    return {
+      username: root?.querySelector('#username')?.value ?? null,
+      password: root?.querySelector('#password')?.value ?? null,
+    }
+  })
+  assert.deepEqual(shadowPopupValues, { username: 'ada', password: 's3cret!' })
+  // On vide les champs pour que le segment menu contextuel ci-dessous
+  // prouve à son tour un remplissage complet depuis l'état vide.
+  await shadowPage.evaluate(() => {
+    const root = document.querySelector('#shadow-login-host')?.shadowRoot
+    const username = root?.querySelector('#username')
+    const password = root?.querySelector('#password')
+    if (username) username.value = ''
+    if (password) password.value = ''
+  })
   const shadowFill = await extensionPage.evaluate(
     ({ tabId, itemId }) =>
       chrome.runtime.sendMessage({
