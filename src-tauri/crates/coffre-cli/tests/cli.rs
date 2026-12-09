@@ -221,3 +221,95 @@ fn refuse_git_credential_sans_approbation() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("approbation"));
 }
+fn lance_scan(arguments: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_coffre-cli"))
+        .arg("scan")
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("lancement de scan")
+}
+
+#[test]
+fn scan_propre_renvoie_zero() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-propre-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    std::fs::write(
+        dossier.join("propre.env"),
+        "URL=https://example.com\nREF=${MA_CLE}\nVALEUR=coffre://*/GitHub/password\n",
+    )
+    .unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(
+        sortie.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    assert!(String::from_utf8_lossy(&sortie.stdout).is_empty());
+}
+
+#[test]
+fn scan_trouvailles_renvoie_un_et_masque_le_secret() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-sale-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    const SECRET: &str = "AKIAZ9Y8X7W6V5U4T3S2";
+    std::fs::write(
+        dossier.join("sale.env"),
+        format!("aws = {SECRET}\nDB_PASSWORD=FauxMotDePasse42!\n"),
+    )
+    .unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(
+        sortie.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&sortie.stdout).to_string();
+    assert!(stdout.contains("cle-aws"), "{stdout}");
+    assert!(stdout.contains("AKIA… (20 caractères)"), "{stdout}");
+    assert!(!stdout.contains(SECRET), "{stdout}");
+    assert!(!String::from_utf8_lossy(&sortie.stderr).contains(SECRET));
+    assert!(!stdout.contains("FauxMotDePasse42!"), "{stdout}");
+}
+
+#[test]
+fn scan_chemin_absent_renvoie_deux() {
+    let sortie = lance_scan(&["/chemin/inexistant/coffre-scan-q11"]);
+    assert_eq!(sortie.status.code(), Some(2));
+}
+
+#[test]
+fn scan_aide_documente_les_codes_de_sortie() {
+    let sortie = lance_scan(&["--help"]);
+    assert_eq!(sortie.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&sortie.stdout);
+    assert!(stdout.contains("Codes de sortie"), "{stdout}");
+    assert!(stdout.contains("--import"), "{stdout}");
+}
+
+#[test]
+fn scan_import_est_refuse_en_lecture_seule() {
+    let sortie = lance_scan(&[".", "--import"]);
+    assert_eq!(sortie.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&sortie.stderr).contains("pas pris en charge"));
+}

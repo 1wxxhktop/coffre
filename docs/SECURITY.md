@@ -1043,6 +1043,11 @@ reste sur l’implémentation TypeScript.
 - `ssh-config` n’écrit aucun fichier et n’affiche que le commentaire,
   l’empreinte et le bloc `Host`/`IdentityAgent` ; aucune clé privée n’est
   exposée ;
+- `scan <chemin>` parcourt des fichiers en lecture seule, sans ouvrir de
+  coffre ni rien écrire ; il signale fichier:ligne:type avec un secret
+  masqué (quatre premiers caractères et longueur), jamais en entier, et
+  renvoie 0 (propre), 1 (trouvaille) ou 2 (erreur). `--import` est refusé :
+  l’import dans le coffre est reporté ;
 - `run --env` et `run --env-file` transmettent les secrets par l’environnement
   du processus enfant, jamais par sa ligne de commande. Ce n’est pas une barrière d’isolation : un
   processus du même utilisateur peut inspecter l’environnement (par exemple

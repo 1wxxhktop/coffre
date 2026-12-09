@@ -2,6 +2,14 @@
 
 ## Non publié
 
+- CLI : nouvelle commande `coffre scan <chemin>` en lecture seule (aucun
+  coffre ouvert, aucune écriture) qui détecte des secrets en clair dans des
+  fichiers — clés privées PEM, clés AWS, jetons GitHub/Stripe/Slack, clés
+  `sk-…`, JWT, URL avec mot de passe, affectations sensibles et chaînes à
+  haute entropie — en respectant `.gitignore`, avec retour masqué (quatre
+  premiers caractères et longueur) et codes de sortie 0 (propre), 1
+  (trouvaille), 2 (erreur). L’import dans le coffre (`--import`) est
+  reporté.
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.
