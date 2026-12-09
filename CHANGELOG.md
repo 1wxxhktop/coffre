@@ -7,7 +7,9 @@
   changement de mot de passe, cartes et identités), récursivement. Les shadow
   roots fermés restent indétectables par construction et ne sont jamais
   contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
-  le clic.
+  le clic. La traversée est plafonnée par recherche (256 racines et 20 000
+  éléments examinés) : au-delà, la détection s'arrête proprement sur les
+  résultats déjà collectés.
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

@@ -13,7 +13,7 @@ Playwright.
 
 ## Contenu
 
-- `pages/*.html` : 53 pages autonomes, sans requête externe. Les pages
+- `pages/*.html` : 54 pages autonomes, sans requête externe. Les pages
   classiques n'ont aucun script ; les pages `*-open-shadow` ouvrent un shadow
   root via un petit script inline, rejoué par le harnais (JSDOM ne prend pas
   en charge le Shadow DOM déclaratif).
@@ -23,7 +23,7 @@ Playwright.
 
 | Catégorie | Pages | Attendu |
 | --- | ---: | --- |
-| `login` | 18 | `login` |
+| `login` | 19 | `login` |
 | `signup` | 7 | `signup` |
 | `change` | 6 | `signup` (nouveau mot de passe et confirmation) |
 | `card` | 6 | `card` |

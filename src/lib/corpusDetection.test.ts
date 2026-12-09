@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
+  DEEP_QUERY_MAX_ROOTS,
   detectAutofillFields,
+  detectLoginFields,
   isVisible,
   type DetectedAutofill,
 } from '../../extension/detect'
@@ -211,8 +213,8 @@ function validateReference(entry: CorpusCase, ref: string, field: string): void 
 
 describe('corpus de détection de formulaires (E12)', () => {
   it('contient des paires page/attente complètes et valides', () => {
-    expect(CASES).toHaveLength(53)
-    expect(Object.keys(PAGES)).toHaveLength(53)
+    expect(CASES).toHaveLength(54)
+    expect(Object.keys(PAGES)).toHaveLength(54)
     expect(BASELINE.cases).toBe(CASES.length)
 
     const categories = new Set([
@@ -284,5 +286,47 @@ describe('corpus de détection de formulaires (E12)', () => {
         `catégorie ${category} : ${categoryRate * 100} % < ${baseline * 100} %`,
       ).toBeGreaterThanOrEqual(baseline - 1e-9)
     }
+  })
+
+  it('plafonne la traversée des shadow roots sans erreur', () => {
+    const shadowDecoy = (): void => {
+      const decoy = document.createElement('x-decoy')
+      document.body.appendChild(decoy)
+      decoy.attachShadow({ mode: 'open' }).innerHTML = '<span>piège</span>'
+    }
+    const loginHost = (): void => {
+      const host = document.createElement('x-login')
+      document.body.appendChild(host)
+      host.attachShadow({ mode: 'open' }).innerHTML = `
+        <form>
+          <input type="email" autocomplete="username" />
+          <input type="password" autocomplete="current-password" />
+        </form>`
+    }
+
+    // Formulaire réel au-delà du plafond de racines : la recherche tronque
+    // proprement (aucune erreur, aucun champ deviné dans les racines sautées).
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    for (let index = 0; index < DEEP_QUERY_MAX_ROOTS + 5; index += 1) {
+      shadowDecoy()
+    }
+    loginHost()
+    let beyond: ReturnType<typeof detectLoginFields> | undefined
+    expect(() => {
+      beyond = detectLoginFields(document)
+    }).not.toThrow()
+    expect(beyond?.password).toBeNull()
+
+    // Formulaire réel avant le plafond : il reste détecté malgré les
+    // racines piéges qui suivent.
+    document.body.innerHTML = ''
+    loginHost()
+    for (let index = 0; index < DEEP_QUERY_MAX_ROOTS + 5; index += 1) {
+      shadowDecoy()
+    }
+    const within = detectLoginFields(document)
+    expect(within.password).not.toBeNull()
+    expect(within.username).not.toBeNull()
   })
 })

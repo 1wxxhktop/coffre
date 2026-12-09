@@ -6,8 +6,9 @@
  * partagé par le content script et les tests de corpus.
  *
  * Les shadow roots **ouverts** du document courant sont traversés
- * récursivement. Les shadow roots **fermés** restent indétectables par
- * construction : leur `shadowRoot` vaut `null` et ils ne sont jamais
+ * récursivement, dans la limite des plafonds de `deepQuery`. Les shadow
+ * roots **fermés** restent indétectables par construction : leur
+ * `shadowRoot` vaut `null` et ils ne sont jamais
  * contournés. Aucun secret n'est lu pendant la détection, avant le clic.
  */
 
@@ -63,24 +64,61 @@ function parseOpacity(value: string): number {
 type SearchRoot = Document | ShadowRoot | Element
 
 /**
+ * Plafonds de traversée profonde, par recherche.
+ *
+ * La détection relance plusieurs `deepQuery` (mots de passe visibles,
+ * identifiant, code à usage unique, contexte d'inscription…) : sans borne,
+ * une page à très nombreux shadow roots ouverts imposerait ce coût à chaque
+ * appel. Au plus 256 racines sont traitées (racine initiale comprise) et
+ * 20 000 éléments descendants examinés pour découvrir des hôtes, largement
+ * au-delà des pages de connexion réelles. Au-delà, la recherche s'arrête
+ * proprement et rend les résultats déjà collectés, sans erreur.
+ */
+export const DEEP_QUERY_MAX_ROOTS = 256
+export const DEEP_QUERY_MAX_ELEMENTS = 20000
+
+/**
  * Recherche `selector` dans `scope` en perçant récursivement les shadow
  * roots ouverts (l'hôte lui-même quand `scope` est un élément). Les shadow
  * roots fermés exposent `shadowRoot === null` et sont donc ignorés.
+ * Parcours en largeur borné par `DEEP_QUERY_MAX_ROOTS` /
+ * `DEEP_QUERY_MAX_ELEMENTS` : voir ci-dessus.
  */
 function deepQuery<T extends Element>(scope: SearchRoot, selector: string): T[] {
   const results: T[] = []
   const seenRoots = new Set<object>()
   const queue: SearchRoot[] = [scope]
-  while (queue.length > 0) {
+  let visitedRoots = 0
+  let visitedElements = 0
+  let truncated = false
+  while (queue.length > 0 && !truncated) {
     const root = queue.shift()!
     if (seenRoots.has(root)) continue
+    if (visitedRoots >= DEEP_QUERY_MAX_ROOTS) break
     seenRoots.add(root)
+    visitedRoots += 1
     results.push(...Array.from(root.querySelectorAll<T>(selector)))
-    if (root instanceof Element && root.shadowRoot && !seenRoots.has(root.shadowRoot)) {
+    const hasRoomForRoot = (): boolean =>
+      visitedRoots + queue.length < DEEP_QUERY_MAX_ROOTS
+    if (
+      root instanceof Element &&
+      root.shadowRoot &&
+      !seenRoots.has(root.shadowRoot) &&
+      hasRoomForRoot()
+    ) {
       queue.push(root.shadowRoot)
     }
     for (const element of Array.from(root.querySelectorAll('*'))) {
-      if (element.shadowRoot && !seenRoots.has(element.shadowRoot)) {
+      visitedElements += 1
+      if (visitedElements > DEEP_QUERY_MAX_ELEMENTS) {
+        truncated = true
+        break
+      }
+      if (
+        element.shadowRoot &&
+        !seenRoots.has(element.shadowRoot) &&
+        hasRoomForRoot()
+      ) {
         queue.push(element.shadowRoot)
       }
     }
