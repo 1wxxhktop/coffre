@@ -579,6 +579,7 @@ pub fn merge(local: &VaultFile, remotes: &[VaultFile]) -> Result<MergeResult, Me
         activity: local.activity.clone(),
         generator_history: local.generator_history.clone(),
         alias_keys: local.alias_keys.clone(),
+        webdav_credentials: local.webdav_credentials.clone(),
         sharing: local.sharing.clone(),
         emergency: local
             .emergency

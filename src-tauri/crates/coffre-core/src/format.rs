@@ -154,6 +154,10 @@ pub struct VaultFile {
     pub generator_history: Vec<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub alias_keys: Vec<Value>,
+    /// Identifiants WebDAV chiffrés (S01), conservés tels quels et couverts
+    /// par le manifeste. Absent dans les fichiers antérieurs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webdav_credentials: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharing: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -586,6 +590,22 @@ impl Manifest {
             });
         }
 
+        if let Some(credentials) = &file.webdav_credentials {
+            let (rev, writer) = value_clock(credentials);
+            let data = credentials
+                .get("data")
+                .ok_or_else(|| CoreError::InvalidFormat("identifiants WebDAV absents".into()))?;
+            records.push(ManifestRecord {
+                kind: "webdav-credentials",
+                id: file.id.clone(),
+                vault_id: String::new(),
+                parent_id: None,
+                rev,
+                writer,
+                ciphertext: value_sealed_digest(data)?,
+            });
+        }
+
         if let Some(sharing) = &file.sharing {
             let keys = sharing
                 .get("privateKeys")
@@ -642,6 +662,7 @@ impl Manifest {
             "sharing" => 7,
             "emergency" => 8,
             "generator-history" => 9,
+            "webdav-credentials" => 10,
             _ => 10,
         };
         records.sort_by(|a, b| {

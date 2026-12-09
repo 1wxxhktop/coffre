@@ -7,6 +7,9 @@
   ],
   "permissions": [
     "allow-alias-create",
+    "allow-webdav-get",
+    "allow-webdav-propfind",
+    "allow-webdav-put",
     "allow-android-autofill-clear",
     "allow-android-autofill-open-settings",
     "allow-android-autofill-publish",
