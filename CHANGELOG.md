@@ -2,6 +2,15 @@
 
 ## Non publié
 
+- Synchronisation WebDAV utilisateur (S01, phase 1) : sur desktop uniquement
+  et en opt-in, Coffre peut synchroniser ses fichiers chiffrés vers le
+  serveur WebDAV de l’utilisateur (PROPFIND/GET/PUT avec ETag et If-Match ;
+  un conflit 412 annule sans écrasement). Aucun serveur Coffre n’est
+  utilisé. Les identifiants du serveur sont chiffrés dans le coffre
+  (sidecar `webdavCredentials`, couvert par le manifeste d’intégrité) et
+  jamais stockés en clair. URL HTTPS obligatoire (HTTP seulement en local
+  pour les tests). Détails dans `docs/SECURITY.md`.
+
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

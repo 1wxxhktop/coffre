@@ -1358,6 +1358,45 @@ Les blobs sont des fichiers chiffrés séparés du `.coffre` :
   locale vérifie l’échange entre deux dossiers de blobs ; un test manuel de 1 Gio vérifie le streaming en mémoire
   constante.
 
+### Synchronisation WebDAV de l’utilisateur (S01)
+
+La synchronisation WebDAV est **opt-in** et uniquement sur desktop. Elle est
+désactivée par défaut : aucune requête n’est envoyée tant que l’utilisateur
+n’a pas saisi l’URL de son propre serveur et lancé un test ou une
+synchronisation explicites. **Aucun serveur Coffre n’intervient** ; le
+stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
+`.coffre` déjà chiffrés et signés, dans un sous-dossier `Coffre/<id>/`.
+
+- **Transport** (`src-tauri/src/webdav_sync.rs`) : `PROPFIND` (profondeur 1),
+  `GET` et `PUT` conditionnel (`If-Match` sur l’ETag lu, ou
+  `If-None-Match: *` à la création). Un conflit distant (412) fait échouer
+  la synchronisation avec un message explicite, sans jamais écraser le
+  fichier distant. Délai maximal de 15 s et réponses plafonnées (1 Mio pour
+  `PROPFIND`, 100 Mio pour un fichier).
+- **URL** : HTTPS obligatoire partout ; HTTP n’est accepté que pour la boucle
+  locale explicite (`127.0.0.1`, `localhost`, `::1`), réservée aux tests.
+  Aucun identifiant n’est accepté dans l’URL. L’authentification HTTP Basic
+  n’est envoyée qu’à cette URL validée.
+- **Identifiants** : URL, nom d’utilisateur et mot de passe du serveur sont
+  scellés par la clé maîtresse (AES-GCM, AAD dédié
+  `coffre:v1:webdav-credentials:<idFichier>`) dans le sidecar
+  `webdavCredentials` du fichier, sur le même patron que `aliasKeys`. Ils
+  ne sont jamais stockés en clair (ni en `localStorage`, ni dans l’URL, ni
+  dans les journaux) et ne transitent côté Rust que pour la requête en
+  cours. Le sidecar est couvert par le manifeste d’intégrité 3, côté TS et
+  côté cœur Rust (`coffre-core`) ; il est re-scellé lors d’un changement de
+  mot de passe ou de l’adoption d’une nouvelle époque de clés, et supprimé
+  du fichier lors de la désactivation de la synchronisation.
+- **Propagation** : comme les autres sidecars du fichier, les identifiants
+  chiffrés voyagent avec le coffre vers les appareils du même fichier
+  (même mot de passe maître). Désactiver la synchronisation WebDAV les
+  retire de l’appareil courant ; pensez à révoquer ou faire tourner le mot
+  de passe du serveur si un appareil est perdu.
+- **Fusion** : inchangée (`mergeVaultFiles`). Phase 1 : les blobs (pièces
+  jointes) ne sont pas synchronisés via WebDAV ; seuls les fichiers
+  `.coffre` le sont. La résolution visuelle des conflits reste hors lot
+  (S04).
+
 ### 2.21 Réseaux Wi-Fi
 
 Les identifiants Wi-Fi sont chiffrés avec le contenu de l’élément, comme les
