@@ -364,7 +364,11 @@ appairage) est conservée dans `chrome.storage.local`.
   `autocomplete`, noms, libellés et position. Les champs masqués par `display`,
   `visibility`, `opacity`, `hidden` ou `aria-hidden` sont ignorés ; les
   formulaires à plusieurs mots de passe (inscription, changement) ne proposent
-  pas le menu.
+  pas le menu. Les shadow roots **ouverts** du document courant sont traversés
+  récursivement (leurs libellés restent ceux du même arbre) ; les shadow roots
+  **fermés** restent indétectables par construction et ne sont jamais
+  contournés. Aucune permission n'est ajoutée et la détection ne lit aucun
+  secret avant le clic dans le menu.
 - Le menu est rendu dans une **iframe d’origine extension** placée dans un
   shadow root fermé. La page ne peut ni lire son DOM, ni envoyer un message
   valide : le content script vérifie `event.source` et `event.origin`. Aucun

@@ -2,6 +2,12 @@
 
 ## Non publié
 
+- Extension : la détection des formulaires perce désormais les **shadow
+  roots ouverts** du document courant (connexion, code à usage unique,
+  changement de mot de passe, cartes et identités), récursivement. Les shadow
+  roots fermés restent indétectables par construction et ne sont jamais
+  contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
+  le clic.
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

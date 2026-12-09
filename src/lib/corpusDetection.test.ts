@@ -86,11 +86,44 @@ function mount(html: string): Document {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   document.head.innerHTML = parsed.head.innerHTML
   document.body.innerHTML = parsed.body.innerHTML
+  // Les pages shadow créent leurs shadow roots ouverts via un script
+  // inline (JSDOM ne prend pas en charge le Shadow DOM déclaratif et
+  // n'exécute pas les scripts posés par innerHTML) : on rejoue ces
+  // scripts après montage. Les pages classiques n'ont aucun script.
+  for (const script of Array.from(document.querySelectorAll('script'))) {
+    const clone = document.createElement('script')
+    clone.textContent = script.textContent ?? ''
+    script.remove()
+    document.body.appendChild(clone)
+  }
   return document
 }
 
+/** Éléments portant data-corpus-ref, y compris dans les shadow roots ouverts. */
+function elementsByRef(ref: string): HTMLElement[] {
+  const results: HTMLElement[] = []
+  const seenRoots = new Set<object>()
+  const queue: Array<Document | ShadowRoot> = [document]
+  while (queue.length > 0) {
+    const root = queue.shift()!
+    if (seenRoots.has(root)) continue
+    seenRoots.add(root)
+    results.push(
+      ...Array.from(
+        root.querySelectorAll<HTMLElement>(`[data-corpus-ref="${ref}"]`),
+      ),
+    )
+    for (const element of Array.from(root.querySelectorAll('*'))) {
+      if (element.shadowRoot && !seenRoots.has(element.shadowRoot)) {
+        queue.push(element.shadowRoot)
+      }
+    }
+  }
+  return results
+}
+
 function byRef(ref: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-corpus-ref="${ref}"]`)
+  return elementsByRef(ref)[0] ?? null
 }
 
 function fieldRefs(
@@ -169,9 +202,7 @@ function evaluate(entry: CorpusCase): Outcome {
 }
 
 function validateReference(entry: CorpusCase, ref: string, field: string): void {
-  const elements = document.querySelectorAll(
-    `[data-corpus-ref="${ref}"]`,
-  )
+  const elements = elementsByRef(ref)
   expect(
     elements.length,
     `${entry.case} · ${field} · référence « ${ref} » absente ou ambiguë`,
@@ -180,8 +211,8 @@ function validateReference(entry: CorpusCase, ref: string, field: string): void 
 
 describe('corpus de détection de formulaires (E12)', () => {
   it('contient des paires page/attente complètes et valides', () => {
-    expect(CASES).toHaveLength(50)
-    expect(Object.keys(PAGES)).toHaveLength(50)
+    expect(CASES).toHaveLength(53)
+    expect(Object.keys(PAGES)).toHaveLength(53)
     expect(BASELINE.cases).toBe(CASES.length)
 
     const categories = new Set([
