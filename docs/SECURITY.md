@@ -152,7 +152,9 @@ blob voyagent par leurs métadonnées chiffrées. Le perdant est ensuite
 placé en corbeille (`deletedAt` dans son contenu chiffré) : aucune pierre
 tombale n’est créée et rien n’est supprimé définitivement, donc il reste
 restaurable avec ses versions et pièces jointes d’origine. Toute fusion
-impliquant une passkey est refusée avant réécriture.
+impliquant une passkey est refusée avant réécriture ; le marqueur de
+conflit de synchronisation d’un doublon n’est jamais recopié sur le
+survivant.
 
 ### 2.4 Pièces jointes
 

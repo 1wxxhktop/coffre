@@ -118,6 +118,9 @@ export function assertMergeableItems(survivor: VaultItem, duplicate: VaultItem):
 const SPECIAL_KEYS = new Set([
   'id',
   'vaultId',
+  // Marqueur de conflit de synchronisation (Q9) : il appartient au seul
+  // élément qui le porte et ne doit jamais être recopié sur le survivant.
+  'syncConflict',
   'createdAt',
   'updatedAt',
   'deletedAt',

@@ -114,6 +114,29 @@ describe('fusion de doublons : champs simples', () => {
     expect(duplicate).toEqual(duplicateCopy)
   })
 
+  it('ne recopie jamais le marqueur syncConflict du doublon sur le survivant', () => {
+    const duplicate = {
+      ...login({ id: 'item-duplicate' }),
+      syncConflict: { column: 'notes', remote: 'marqueur-du-doublon' },
+    } as unknown as LoginItem
+
+    // Le survivant n'a pas de marqueur : celui du doublon ne doit pas apparaître.
+    const bare = mergeDuplicateItems(login(), duplicate)
+    expect(bare.item).not.toHaveProperty('syncConflict')
+    expect(bare.summary.filledFields).not.toContain('syncConflict')
+
+    // Le survivant garde son propre marqueur, jamais celui du doublon.
+    const survivor = {
+      ...login(),
+      syncConflict: { column: 'password', local: 'marqueur-du-survivant' },
+    } as unknown as LoginItem
+    const marked = mergeDuplicateItems(survivor, duplicate)
+    expect(
+      (marked.item as unknown as Record<string, unknown>).syncConflict,
+    ).toEqual({ column: 'password', local: 'marqueur-du-survivant' })
+    expect(marked.summary.filledFields).not.toContain('syncConflict')
+  })
+
   it('union des etiquettes, du favori et des elements lies', () => {
     const survivor = login({ tags: ['dev'], favorite: false, relatedIds: ['lien-a'] })
     const duplicate = login({
@@ -481,6 +504,80 @@ describe('fusion de doublons : coffre (reversible, rechiffrement)', () => {
         (version) =>
           (version.content as LoginItem).password === 'mot-de-passe-autre-coffre',
       ),
+    ).toBe(true)
+    opened.session.lock()
+    reopened.session.lock()
+  })
+
+  it('transfere une piece jointe blob par metadonnees, relue apres reouverture', async () => {
+    const opened = await freshVault()
+    const survivorCreated = await addVaultLogin(opened, opened.file, {})
+    const duplicateCreated = await addVaultLogin(opened, survivorCreated.file, {
+      password: 'mot-de-passe-perdant',
+    })
+
+    // Piece jointe blob : seuls des metadonnees chiffrees existent dans le
+    // contenu de l'element ; aucun enregistrement inline, aucun backend
+    // Tauri de blobs n'est requis pour la transferer pendant la fusion.
+    const blobMeta: AttachmentMeta = {
+      id: 'a-blob-origine',
+      name: 'archive.pdf',
+      mime: 'application/pdf',
+      size: 4321,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      storage: 'blob',
+      blobId: 'blob-42',
+      blobKey: 'cle-blob-de-test',
+      sha256: 'aabbccdd',
+    }
+    const duplicateWithBlob = await updateItem(
+      duplicateCreated.file,
+      opened.session,
+      { ...(duplicateCreated.item as LoginItem), attachments: [blobMeta] },
+    )
+
+    const merged = await mergeDuplicateItem(
+      duplicateWithBlob.file,
+      opened.session,
+      survivorCreated.item.id,
+      duplicateCreated.item.id,
+    )
+
+    expect(merged.summary.attachmentsAdded).toBe(1)
+    const transferred = merged.item.attachments.find(
+      (meta) => meta.blobId === 'blob-42',
+    )
+    expect(transferred).toBeTruthy()
+    expect(transferred?.storage).toBe('blob')
+    expect(transferred?.blobKey).toBe('cle-blob-de-test')
+    // Le transfert genere un nouvel identifiant de metadonnee, sans creer
+    // d'enregistrement inline dans le fichier.
+    expect(transferred?.id).not.toBe('a-blob-origine')
+    expect(
+      merged.file.attachments.some((record) => record.id === transferred?.id),
+    ).toBe(false)
+
+    // Apres signature et reouverture, les metadonnees du blob sont relues
+    // sur le survivant ; le perdant en corbeille garde les siennes d'origine.
+    // Les octets du blob ne sont pas ouverts ici : ils vivent dans le
+    // stockage natif, absent de l'environnement de test unitaire.
+    const signed = await signVaultFile(merged.file, opened.session, duplicateWithBlob.file)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const reopenedSurvivor = reopened.items.find(
+      (item) => item.id === survivorCreated.item.id,
+    )
+    const reopenedDuplicate = reopened.items.find(
+      (item) => item.id === duplicateCreated.item.id,
+    )
+    const reopenedBlob = reopenedSurvivor?.attachments.find(
+      (meta) => meta.blobId === 'blob-42',
+    )
+    expect(reopenedBlob?.storage).toBe('blob')
+    expect(reopenedBlob?.blobKey).toBe('cle-blob-de-test')
+    expect(reopenedBlob?.name).toBe('archive.pdf')
+    expect(reopenedBlob?.id).toBe(transferred?.id)
+    expect(
+      reopenedDuplicate?.attachments.some((meta) => meta.id === 'a-blob-origine'),
     ).toBe(true)
     opened.session.lock()
     reopened.session.lock()

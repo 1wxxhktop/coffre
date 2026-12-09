@@ -10,7 +10,8 @@
   précédent est archivé, le contenu et l’historique des perdants sont
   rechiffrés sous sa clé, puis les perdants passent en corbeille — aucune
   suppression définitive, restauration possible. Toute fusion impliquant
-  une passkey est refusée.
+  une passkey est refusée ; le marqueur de conflit de synchronisation
+  d’un doublon n’est jamais recopié sur le survivant.
 
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
