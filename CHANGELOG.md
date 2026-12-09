@@ -9,6 +9,8 @@
   champs personnalisés `host`/`user`/`port` existants sont utilisés s’ils
   sont présents, et le chemin `IdentityAgent` est quoté et échappé si
   nécessaire. Aucun fichier n’est écrit : la sortie reste sur stdout.
+  Aucun joker `*` n’est émis en `Host` généré (commentaire ou champ `host`
+  personnalisé en joker refusé) et les clés SSH en corbeille sont exclues.
 
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes

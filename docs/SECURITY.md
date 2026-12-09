@@ -1045,7 +1045,10 @@ reste sur l’implémentation TypeScript.
   un utilisateur, un port ou un chemin `IdentityAgent` invalide (saut de
   ligne ou caractère de contrôle) fait échouer la commande sans produire
   de bloc, et le chemin `IdentityAgent` est quoté et échappé si nécessaire ;
-  aucune clé privée n’est exposée ;
+  aucun joker `*` n’est jamais émis en `Host` généré (un commentaire ou un
+  champ `host` personnalisé en joker est refusé) : la génération automatique
+  n’émet qu’un bloc par hôte littéral ; les clés en corbeille
+  (`deletedAt` non nul) sont exclues ; aucune clé privée n’est exposée ;
 - `run --env` et `run --env-file` transmettent les secrets par l’environnement
   du processus enfant, jamais par sa ligne de commande. Ce n’est pas une barrière d’isolation : un
   processus du même utilisateur peut inspecter l’environnement (par exemple

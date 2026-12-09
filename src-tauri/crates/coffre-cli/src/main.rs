@@ -64,7 +64,8 @@ enum Command {
         #[arg(long, default_value = "git")]
         namespace: String,
     },
-    /// Génère une configuration SSH par hôte pour les clés du coffre.
+    /// Génère une configuration SSH par hôte littéral pour les clés actives
+    /// du coffre ; aucun joker « * » n’est jamais émis en `Host`.
     SshConfig {
         /// Socket de l’agent SSH Coffre.
         #[arg(long)]
@@ -470,9 +471,10 @@ fn ssh_config_host_is_valid(host: &str) -> bool {
     if host.contains(':') {
         return host.parse::<std::net::Ipv6Addr>().is_ok();
     }
-    if !host.chars().all(|character| {
-        character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '*' | '_')
-    }) {
+    if !host
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
+    {
         return false;
     }
     let labels: Vec<&str> = host.split('.').collect();
@@ -498,7 +500,7 @@ fn ssh_config_derived_host(comment: &str) -> String {
         .next()
         .filter(|value| !value.is_empty())
         .unwrap_or("coffre")
-        .replace(['/', '\\', ' ', '\t'], "-")
+        .replace(['/', '\\'], "-")
 }
 
 fn ssh_config_field_string(value: &serde_json::Value) -> Option<String> {
@@ -594,6 +596,12 @@ fn ssh_config_block(item: &OpenedItem, agent_value: &str) -> Result<String, Stri
     let host = custom_host
         .clone()
         .unwrap_or_else(|| ssh_config_derived_host(comment));
+    if host.contains('*') {
+        return Err(
+            "configuration SSH refusée : nom d’hôte invalide (joker « * » interdit : la génération automatique n’émet que des hôtes littéraux)"
+                .to_string(),
+        );
+    }
     if !ssh_config_text_is_valid(&host) || !ssh_config_host_is_valid(&host) {
         return Err("configuration SSH refusée : nom d’hôte invalide".to_string());
     }
@@ -620,9 +628,7 @@ fn ssh_config_block(item: &OpenedItem, agent_value: &str) -> Result<String, Stri
     let mut block = String::new();
     block.push_str(&format!("# Coffre — {comment} ({fingerprint})\n"));
     block.push_str(&format!("Host {host}\n"));
-    if let Some(custom_host) = &custom_host
-        && !custom_host.contains('*')
-    {
+    if let Some(custom_host) = &custom_host {
         block.push_str(&format!("  HostName {custom_host}\n"));
     }
     if let Some(user_value) = &user {
@@ -746,6 +752,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let mut generated = String::new();
             for item in opened.items.iter().filter(|item| {
                 item.content.get("type").and_then(|value| value.as_str()) == Some("ssh-key")
+                    && item.content.get("deletedAt").is_none_or(|value| {
+                        value.is_null() || value.as_str().is_some_and(|text| text.is_empty())
+                    })
             }) {
                 generated.push_str(&ssh_config_block(item, &agent_value)?);
             }

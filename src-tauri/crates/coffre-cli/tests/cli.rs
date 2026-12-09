@@ -222,6 +222,20 @@ fn refuse_git_credential_sans_approbation() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("approbation"));
 }
 fn coffre_avec_cle_ssh(comment: &str, custom_fields: serde_json::Value) -> String {
+    coffre_avec_cle_ssh_complet(
+        comment,
+        custom_fields,
+        "SHA256:empreinte-de-test",
+        serde_json::Value::Null,
+    )
+}
+
+fn coffre_avec_cle_ssh_complet(
+    comment: &str,
+    custom_fields: serde_json::Value,
+    fingerprint: &str,
+    deleted_at: serde_json::Value,
+) -> String {
     let text = std::fs::read_to_string(fixture()).expect("fixture");
     let file = coffre_core::VaultFile::parse(&text).expect("analyse");
     let mut opened = coffre_core::open(&file, PASSWORD).expect("ouverture");
@@ -234,11 +248,11 @@ fn coffre_avec_cle_ssh(comment: &str, custom_fields: serde_json::Value) -> Strin
         "tags": [],
         "customFields": custom_fields,
         "attachments": [],
-        "deletedAt": null,
+        "deletedAt": deleted_at,
         "expiresAt": "",
         "privateKey": "cle de test",
         "publicKey": "ssh-ed25519 AAAA",
-        "fingerprint": "SHA256:empreinte-de-test",
+        "fingerprint": fingerprint,
         "comment": comment,
     });
     coffre_core::create_item(
@@ -399,5 +413,183 @@ fn ssh_config_refuse_un_agent_avec_saut_de_ligne() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stderr.contains("IdentityAgent"), "{stderr}");
     assert!(!stdout.contains("ProxyCommand"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_commentaire_en_joker() {
+    let path = coffre_avec_cle_ssh("*.corp serveur de test", serde_json::json!([]));
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("hôte"), "{stderr}");
+    assert!(stderr.contains("joker"), "{stderr}");
+    assert!(!stdout.contains("Host *"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_hote_personnalise_en_joker() {
+    let path = coffre_avec_cle_ssh(
+        "serveur de test",
+        serde_json::json!([champ_personnalise("host", "*")]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("hôte"), "{stderr}");
+    assert!(stderr.contains("joker"), "{stderr}");
+    assert!(!stdout.contains("Host *"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_exclut_une_cle_en_corbeille() {
+    let path = coffre_avec_cle_ssh_complet(
+        "serveur de test",
+        serde_json::json!([]),
+        "SHA256:empreinte-de-test",
+        serde_json::json!("2026-11-08T00:00:00.000Z"),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("Host "), "{stdout}");
+    assert!(!stdout.contains("IdentityAgent"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_utilisateur_invalide() {
+    let path = coffre_avec_cle_ssh(
+        "serveur de test",
+        serde_json::json!([champ_personnalise("user", "-alice")]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("utilisateur"), "{stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_port_zero() {
+    let path = coffre_avec_cle_ssh(
+        "serveur de test",
+        serde_json::json!([champ_personnalise("port", "0")]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("port"), "{stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_port_invalide() {
+    let path = coffre_avec_cle_ssh(
+        "serveur de test",
+        serde_json::json!([champ_personnalise("port", "abc")]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("port"), "{stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_une_empreinte_avec_caractere_de_controle() {
+    let path = coffre_avec_cle_ssh_complet(
+        "serveur de test",
+        serde_json::json!([]),
+        "SHA256:empreinte\nHost *",
+        serde_json::Value::Null,
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("empreinte"), "{stderr}");
+    assert!(!stdout.contains("Host *"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_hote_personnalise_invalide() {
+    let path = coffre_avec_cle_ssh(
+        "serveur de test",
+        serde_json::json!([champ_personnalise("host", "mauvais!hote")]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("hôte"), "{stderr}");
     assert!(stdout.is_empty(), "{stdout}");
 }
