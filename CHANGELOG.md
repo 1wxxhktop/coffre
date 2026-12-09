@@ -88,6 +88,11 @@
 - Documentation de sécurité : la reconnexion de l’extension réémet la clé
   existante ; la limite (pas de rotation ni de révocation sélective) est
   décrite dans `docs/SECURITY.md`.
+- Packaging Linux (M17) : manifestes Flatpak et Snap dans `packaging/`
+  (confinement sandbox, autorisations justifiées une par une, auto-mise à
+  jour désactivée dans les builds sandbox). Non validés sur Linux : la
+  machine de développement est macOS ; procédure de build et de validation
+  sur GNOME/KDE dans `packaging/README.md`.
 
 ## 0.17.0 — 21 novembre 2026
 

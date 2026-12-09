@@ -1,0 +1,119 @@
+# Coffre — manifeste Snap (confinement strict).
+#
+# Statut : manifeste rédigé et relu, NON validé par un build Linux (la machine
+# de développement est macOS). Procédure complète et points à vérifier au
+# premier build : packaging/README.md.
+#
+# Le nom du snap et la version reprennent package.json / src-tauri/Cargo.toml
+# (« coffre », 0.17.0 au moment de la rédaction) : à resynchroniser à chaque
+# release, comme les autres fichiers de version (bun run version:check ne les
+# couvre pas encore — voir README, section « Maintenance »).
+name: coffre
+version: "0.17.0"
+summary: Gestionnaire de mots de passe local-first chiffré
+license: GPL-3.0-only
+icon: src-tauri/icons/icon.png
+
+base: core24
+confinement: strict
+grade: stable
+
+# Repris de « longDescription » de src-tauri/tauri.conf.json.
+description: |
+  Coffre est un gestionnaire de mots de passe chiffré qui conserve toutes les
+  données sur l'appareil, sans compte ni serveur.
+
+apps:
+  coffre:
+    # Même nom de binaire que le manifeste Flatpak (installé par la partie
+    # ci-dessous) : c'est aussi le mode « hôte de messagerie native » du pont
+    # navigateur (src-tauri/src/bridge.rs).
+    command: bin/app.coffre.desktop
+    desktop: usr/share/applications/app.coffre.desktop
+    # Interfaces minimales, justifiées une par une dans packaging/README.md
+    # (« Snap : interfaces »). Aucune interface « classic » n'est demandée.
+    plugs:
+      # Session graphique (portails, thème, accès D-Bus de session filtré).
+      - desktop
+      # Affichage Wayland ; repli X11/XWayland pour les sessions X11.
+      - wayland
+      - x11
+      # Dossier personnel : nécessaire à l'installation des manifestes
+      # d'hôte natif du navigateur (~/.config/<navigateur>/
+      # NativeMessagingHosts et ~/.mozilla/native-messaging-hosts, écrits par
+      # bridge.rs sous Linux) et au démarrage automatique
+      # (~/.config/autostart). C'est la concession la plus large du snap.
+      - home
+      # Réseau sortant : uniquement pour les fonctions optionnelles
+      # désactivées par défaut — recherche de mises à jour (GitHub, action
+      # explicite) et surveillance HIBP par plage (opt-in).
+      - network
+      # Écoute sur le réseau local : la synchronisation LAN ouvre un serveur
+      # TCP (src-tauri/src/lan_sync.rs) ; la découverte mDNS/UDP 5353 passe
+      # par le même accès réseau.
+      - network-bind
+
+parts:
+  coffre:
+    # Une seule partie : le frontend doit être construit avant Cargo dans le
+    # même arbre (beforeBuildCommand de Tauri), et les parties Snapcraft
+    # travaillent dans des arborescences séparées.
+    plugin: rust
+    source: .
+    build-packages:
+      # Bun téléchargé pendant le build (voir override-build).
+      - curl
+      - unzip
+      # Dépendances de compilation de la WebView Tauri 2 sous Linux.
+      - libwebkit2gtk-4.1-dev
+      - libgtk-3-dev
+      - libayatana-appindicator3-dev
+      - librsvg2-dev
+      - libssl-dev
+    stage-packages:
+      # Bibliothèques liées au binaire, embarquées dans le snap. Liste à
+      # compléter au premier build avec `ldd` sur le binaire du snap (voir
+      # packaging/README.md).
+      - libwebkit2gtk-4.1-0
+      - libgtk-3-0
+      - libayatana-appindicator3-1
+      - libxdo3
+      - libssl3
+    override-build: |
+      set -eu
+      # Bun, épinglé par « packageManager » de package.json (bun@1.4.3), pour
+      # respecter bun.lock tel quel. Les builds Snapcraft ont accès au réseau.
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        arm64) bun_arch=aarch64 ;;
+        *) bun_arch=x64 ;;
+      esac
+      curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v1.4.3/bun-linux-${bun_arch}.zip" -o bun.zip
+      mkdir -p "$CRAFT_PART_BUILD/.bun"
+      unzip -q bun.zip -d "$CRAFT_PART_BUILD/.bun"
+      export PATH="$CRAFT_PART_BUILD/.bun/bun-linux-${bun_arch}:$PATH"
+      # Frontend : mêmes commandes que le beforeBuildCommand de
+      # src-tauri/tauri.conf.json (dist/, dist-extension/, puis copie de
+      # l'extension dans les ressources desktop).
+      bun install --frozen-lockfile
+      bun run build
+      bun run extension:build
+      node scripts/stage-extension.mjs
+      # COFFRE_UPDATER_PUBKEY est volontairement retirée : sans elle,
+      # updater_info déclare les mises à jour « non configurées ». Dans un
+      # sandbox, le binaire est en lecture seule dans le snap et
+      # l'auto-remplacement de Tauri ne peut pas fonctionner (voir
+      # packaging/README.md).
+      env -u COFFRE_UPDATER_PUBKEY cargo build --release --frozen --manifest-path src-tauri/Cargo.toml
+      # Installation dans le snap : même arborescence que le manifeste
+      # Flatpak. Le fichier .desktop est partagé avec le Flatpak
+      # (packaging/flatpak/) pour n'avoir qu'une seule source à maintenir.
+      install -Dm755 src-tauri/target/release/coffre "$CRAFT_PART_INSTALL/bin/app.coffre.desktop"
+      install -Dm644 packaging/flatpak/app.coffre.desktop "$CRAFT_PART_INSTALL/usr/share/applications/app.coffre.desktop"
+      install -Dm644 src-tauri/icons/icon.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/app.coffre.desktop.png"
+      install -Dm644 src-tauri/icons/128x128@2x.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/256x256/apps/app.coffre.desktop.png"
+      install -Dm644 src-tauri/icons/128x128.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/128x128/apps/app.coffre.desktop.png"
+      install -Dm644 src-tauri/icons/64x64.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/64x64/apps/app.coffre.desktop.png"
+      install -Dm644 src-tauri/icons/32x32.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/32x32/apps/app.coffre.desktop.png"
+      cp -a src-tauri/resources/extension "$CRAFT_PART_INSTALL/usr/share/coffre/resources/extension"
+      cp -a src-tauri/resources/extension "$CRAFT_PART_INSTALL/usr/share/app.coffre.desktop/resources/extension"
+      cp -a src-tauri/resources/extension "$CRAFT_PART_INSTALL/resources/extension"
