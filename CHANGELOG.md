@@ -88,6 +88,11 @@
 - Documentation de sécurité : la reconnexion de l’extension réémet la clé
   existante ; la limite (pas de rotation ni de révocation sélective) est
   décrite dans `docs/SECURITY.md`.
+- `bun audit` repasse à **zéro vulnérabilité** pour la commande de la CI :
+  `fast-xml-parser`, `glob`, `minimatch` et `terser` montent aux versions
+  corrigées minimales dans leurs plages existantes, et `tar` est forcé vers
+  `^8.0.2` par `overrides` (chaîne de build `@cyclonedx/cyclonedx-npm` →
+  `libxmljs2` → `node-gyp`, dont aucun correctif n’existe avant `8.0.2`).
 
 ## 0.17.0 — 21 novembre 2026
 
