@@ -2,6 +2,14 @@
 
 ## Non publié
 
+- CLI : `ssh-config` est durci contre l’injection de directives (AUD-110).
+  Un commentaire, un hôte, un utilisateur, un port ou un chemin
+  `IdentityAgent` contenant un saut de ligne ou un caractère de contrôle
+  fait échouer la commande sans produire de bloc ; l’hôte est validé, les
+  champs personnalisés `host`/`user`/`port` existants sont utilisés s’ils
+  sont présents, et le chemin `IdentityAgent` est quoté et échappé si
+  nécessaire. Aucun fichier n’est écrit : la sortie reste sur stdout.
+
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

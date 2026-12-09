@@ -1041,8 +1041,11 @@ reste sur l’implémentation TypeScript.
   (variable d’environnement visible par le processus Git), signe le fichier
   fourni par Git et écrit `<fichier>.sig` ; aucune clé privée n’est écrite ;
 - `ssh-config` n’écrit aucun fichier et n’affiche que le commentaire,
-  l’empreinte et le bloc `Host`/`IdentityAgent` ; aucune clé privée n’est
-  exposée ;
+  l’empreinte et le bloc `Host`/`IdentityAgent` ; un commentaire, un hôte,
+  un utilisateur, un port ou un chemin `IdentityAgent` invalide (saut de
+  ligne ou caractère de contrôle) fait échouer la commande sans produire
+  de bloc, et le chemin `IdentityAgent` est quoté et échappé si nécessaire ;
+  aucune clé privée n’est exposée ;
 - `run --env` et `run --env-file` transmettent les secrets par l’environnement
   du processus enfant, jamais par sa ligne de commande. Ce n’est pas une barrière d’isolation : un
   processus du même utilisateur peut inspecter l’environnement (par exemple

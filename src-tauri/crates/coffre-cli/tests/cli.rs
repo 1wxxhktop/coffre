@@ -221,3 +221,183 @@ fn refuse_git_credential_sans_approbation() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("approbation"));
 }
+fn coffre_avec_cle_ssh(comment: &str, custom_fields: serde_json::Value) -> String {
+    let text = std::fs::read_to_string(fixture()).expect("fixture");
+    let file = coffre_core::VaultFile::parse(&text).expect("analyse");
+    let mut opened = coffre_core::open(&file, PASSWORD).expect("ouverture");
+    let vault_id = opened.vaults[0].id.clone();
+    let content = serde_json::json!({
+        "type": "ssh-key",
+        "title": "Serveur",
+        "favorite": false,
+        "notes": "",
+        "tags": [],
+        "customFields": custom_fields,
+        "attachments": [],
+        "deletedAt": null,
+        "expiresAt": "",
+        "privateKey": "cle de test",
+        "publicKey": "ssh-ed25519 AAAA",
+        "fingerprint": "SHA256:empreinte-de-test",
+        "comment": comment,
+    });
+    coffre_core::create_item(
+        &mut opened.file,
+        &opened.session,
+        &vault_id,
+        content,
+        "2026-11-08T00:00:00.000Z",
+    )
+    .expect("element");
+    let signed = coffre_core::sign(
+        opened.file.clone(),
+        &mut opened.session,
+        Some(&file),
+        "test-cli",
+        "2026-11-08T00:00:01.000Z",
+    )
+    .expect("signature");
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let unique = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "coffre-cli-ssh-config-{}-{unique}-{nanos}.coffre.json",
+        std::process::id()
+    ));
+    std::fs::write(&path, serde_json::to_string_pretty(&signed).unwrap()).expect("ecriture");
+    path.display().to_string()
+}
+
+fn champ_personnalise(label: &str, value: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": format!("cf-{label}"),
+        "label": label,
+        "value": value,
+        "type": "text",
+    })
+}
+
+#[test]
+fn ssh_config_refuse_une_injection_par_le_commentaire() {
+    let path = coffre_avec_cle_ssh(
+        "serveur\nHost *\n  ProxyCommand evil",
+        serde_json::json!([]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("commentaire"), "{stderr}");
+    assert!(!stdout.contains("ProxyCommand"), "{stdout}");
+    assert!(!stdout.contains("Host *"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_genere_un_bloc_avec_champs_personnalises() {
+    let path = coffre_avec_cle_ssh(
+        "serveur de test",
+        serde_json::json!([
+            champ_personnalise("host", "example.com"),
+            champ_personnalise("user", "alice"),
+            champ_personnalise("port", "2222"),
+        ]),
+    );
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("# Coffre — serveur de test (SHA256:empreinte-de-test)"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Host example.com"), "{stdout}");
+    assert!(stdout.contains("HostName example.com"), "{stdout}");
+    assert!(stdout.contains("User alice"), "{stdout}");
+    assert!(stdout.contains("Port 2222"), "{stdout}");
+    assert!(
+        stdout.contains("IdentityAgent /tmp/coffre-agent.sock"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("IdentitiesOnly yes"), "{stdout}");
+}
+
+#[test]
+fn ssh_config_quote_le_chemin_identity_agent() {
+    let path = coffre_avec_cle_ssh("serveur de test", serde_json::json!([]));
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        r#"/tmp/mon agent "coffre".sock"#,
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(r#"IdentityAgent "/tmp/mon agent \"coffre\".sock""#),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn ssh_config_refuse_un_hote_invalide() {
+    let path = coffre_avec_cle_ssh("mauvais!hôte", serde_json::json!([]));
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/coffre-agent.sock",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("hôte"), "{stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
+
+#[test]
+fn ssh_config_refuse_un_agent_avec_saut_de_ligne() {
+    let path = coffre_avec_cle_ssh("serveur de test", serde_json::json!([]));
+    let output = run_with_password(&[
+        path.as_str(),
+        "--password-stdin",
+        "ssh-config",
+        "--agent",
+        "/tmp/agent.sock\nHost *\n  ProxyCommand evil",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("IdentityAgent"), "{stderr}");
+    assert!(!stdout.contains("ProxyCommand"), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+}
