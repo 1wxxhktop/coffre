@@ -135,4 +135,54 @@ describe('SyncSettings — conflits à examiner', () => {
     expect(text).not.toContain('Conflits à examiner')
     expect(text).not.toContain('Examiner')
   })
+
+  it('ne compte pas les éléments en corbeille parmi les conflits à examiner', async () => {
+    const marker = {
+      versionId: 'ivc_perdante',
+      rev: 3,
+      writer: 'appareil-b',
+      at: '2026-12-09T10:00:00.000Z',
+    }
+    vaultMock.items = [
+      loginItem({ syncConflict: { ...marker } }),
+      loginItem({
+        id: 'i_corbeille',
+        title: 'ElementEnCorbeille',
+        deletedAt: '2026-12-09T11:00:00.000Z',
+        syncConflict: { ...marker },
+      }),
+    ]
+    act(() => {
+      root.render(createElement(SyncSettings))
+    })
+    await act(async () => {})
+
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('1 élément(s) avec un conflit de synchronisation')
+    expect(text).not.toContain('ElementEnCorbeille')
+  })
+
+  it('n’affiche pas la section si seul un élément en corbeille porte un marqueur', async () => {
+    vaultMock.items = [
+      loginItem({
+        id: 'i_corbeille',
+        title: 'ElementEnCorbeille',
+        deletedAt: '2026-12-09T11:00:00.000Z',
+        syncConflict: {
+          versionId: 'ivc_perdante',
+          rev: 3,
+          writer: 'appareil-b',
+          at: '2026-12-09T10:00:00.000Z',
+        },
+      }),
+    ]
+    act(() => {
+      root.render(createElement(SyncSettings))
+    })
+    await act(async () => {})
+
+    const text = document.body.textContent ?? ''
+    expect(text).not.toContain('Conflits à examiner')
+    expect(text).not.toContain('ElementEnCorbeille')
+  })
 })

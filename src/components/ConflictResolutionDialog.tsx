@@ -5,7 +5,8 @@ import { useVault } from '../state/VaultProvider'
 import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
 import { formatDateTime } from '../lib/settings'
-import type { VaultItem } from '../lib/types'
+import { isSecretFieldType } from '../lib/customFields'
+import type { CustomFieldType, VaultItem } from '../lib/types'
 import {
   applyConflictFieldChoices,
   conflictFieldRows,
@@ -95,10 +96,89 @@ const FIELD_LABELS: Record<string, string> = {
   codes: 'Codes de secours',
 }
 
-const SENSITIVE_KEY = /password|secret|pin|cvc|privatekey|credential|totp|iban|number|code/i
+const MASK = '••••••••'
+
+// Clés dont la valeur est un secret : mot de passe, PIN/CVC, TOTP, IBAN,
+// numéro (carte, compte, document…), code (secours, postal…), clé privée
+// et ses variantes (private_key, api_key, licenseKey…), jeton, secret, et
+// les adresses (une URL peut porter un mot de passe en clair).
+const SENSITIVE_KEY =
+  /password|passwd|secret|pin|cvc|cvv|private[_-]?key|credential|totp|iban|number|code|licen[cs]e|api[_-]?key|key|token|urls?/i
 
 function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY.test(key)
+}
+
+const URL_CREDENTIALS = /:\/\/([^/\s:@]+):[^/\s@]*@/g
+const URL_HAS_CREDENTIALS = /:\/\/[^/\s:@]+:[^/\s@]*@/
+
+function hasUrlCredentials(value: string): boolean {
+  return URL_HAS_CREDENTIALS.test(value)
+}
+
+/** Mot de passe d'une URL (://utilisateur:motdepasse@…) masqué, hôte conservé. */
+function maskUrlCredentials(value: string): string {
+  return value
+    .replace(URL_CREDENTIALS, '://$1:••••••••@')
+    .replace(/([?&]secret=)[^&\s]+/gi, '$1••••••••')
+}
+
+function isSensitiveCustomField(field: {
+  type?: unknown
+  value?: unknown
+}): boolean {
+  const type = field.type as CustomFieldType | undefined
+  if (type && isSecretFieldType(type)) return true
+  // L'IBAN est masqué comme le champ iban d'un compte bancaire, même s'il
+  // n'est pas dans isSecretFieldType ; une URL à identifiants non plus.
+  if (type === 'iban') return true
+  return typeof field.value === 'string' && hasUrlCredentials(field.value)
+}
+
+function rowSensitive(key: string, current: unknown, losing: unknown): boolean {
+  if (isSensitiveKey(key)) return true
+  if (key !== 'customFields') return false
+  for (const value of [current, losing]) {
+    if (!Array.isArray(value)) continue
+    if (
+      value.some(
+        (field) =>
+          field !== null &&
+          typeof field === 'object' &&
+          isSensitiveCustomField(field as { type?: unknown; value?: unknown }),
+      )
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Copie profonde sûre pour le repli JSON : toute valeur sous une clé
+ * sensible (ou un champ personnalisé secret) est remplacée par le masque,
+ * et le mot de passe d'une URL est masqué dans les chaînes restantes.
+ */
+function sanitizeForDisplay(value: unknown, keyHint = '', depth = 0): unknown {
+  if (depth > 6) return MASK
+  if (typeof value === 'string') {
+    return isSensitiveKey(keyHint) ? MASK : maskUrlCredentials(value)
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => sanitizeForDisplay(entry, keyHint, depth + 1))
+  }
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    const customSensitive = isSensitiveCustomField(record)
+    return Object.fromEntries(
+      Object.entries(record).map(([entryKey, entryValue]) => {
+        if (isSensitiveKey(entryKey)) return [entryKey, MASK]
+        if (entryKey === 'value' && customSensitive) return [entryKey, MASK]
+        return [entryKey, sanitizeForDisplay(entryValue, entryKey, depth + 1)]
+      }),
+    )
+  }
+  return value
 }
 
 function truncate(text: string): string {
@@ -109,6 +189,8 @@ function truncate(text: string): string {
  * Compare côte à côte la version actuelle d'un élément et la version
  * perdante d'un conflit de synchronisation, secrets masqués par défaut
  * (même patron que la fiche : révélation champ par champ, explicite).
+ * Champs personnalisés secrets (isSecretFieldType, IBAN), clés de licence,
+ * URL à identifiants et repli JSON sont masqués ou assainis de la même façon.
  * La résolution passe par updateItem : garder l'actuelle efface seulement
  * le marqueur ; tout autre choix crée une version dans l'historique.
  */
@@ -167,10 +249,12 @@ export function ConflictResolutionDialog({
 
   const formatValue = (key: string, value: unknown, showSecret: boolean): string => {
     if (value === undefined || value === null || value === '') return tt('(vide)')
-    if (isSensitiveKey(key) && !showSecret) return '••••••••'
+    if (isSensitiveKey(key) && !showSecret) return MASK
     if (typeof value === 'boolean') return value ? tt('Oui') : tt('Non')
     if (typeof value === 'number') return String(value)
-    if (typeof value === 'string') return truncate(value)
+    if (typeof value === 'string') {
+      return truncate(showSecret ? value : maskUrlCredentials(value))
+    }
     if (Array.isArray(value)) {
       if (value.length === 0) return tt('(vide)')
       if (key === 'customFields') {
@@ -178,10 +262,13 @@ export function ConflictResolutionDialog({
           value
             .map((field) => {
               const record = field as { label?: string; value?: string; type?: string }
+              const rawValue = record.value ?? ''
               const fieldValue =
-                record.type === 'password' && !showSecret
-                  ? '••••••••'
-                  : (record.value ?? '')
+                !showSecret && isSensitiveCustomField(record)
+                  ? MASK
+                  : showSecret
+                    ? rawValue
+                    : maskUrlCredentials(rawValue)
               return `${record.label ?? ''} : ${fieldValue}`
             })
             .join(' · '),
@@ -204,13 +291,21 @@ export function ConflictResolutionDialog({
         value
           .map((entry) =>
             typeof entry === 'string' || typeof entry === 'number'
-              ? String(entry)
-              : JSON.stringify(entry),
+              ? showSecret
+                ? String(entry)
+                : typeof entry === 'string'
+                  ? maskUrlCredentials(entry)
+                  : String(entry)
+              : JSON.stringify(
+                  showSecret ? entry : sanitizeForDisplay(entry, key),
+                ),
           )
           .join(', '),
       )
     }
-    return truncate(JSON.stringify(value))
+    return truncate(
+      JSON.stringify(showSecret ? value : sanitizeForDisplay(value, key)),
+    )
   }
 
   const resolve = async (merged: VaultItem) => {
@@ -334,7 +429,7 @@ export function ConflictResolutionDialog({
               {rows.map((row) => {
                 const choice = choices[row.key] ?? 'current'
                 const showSecret = Boolean(revealed[row.key])
-                const sensitive = isSensitiveKey(row.key)
+                const sensitive = rowSensitive(row.key, row.current, row.losing)
                 return (
                   <li className="history-item" key={row.key}>
                     <span className="history-item__body">

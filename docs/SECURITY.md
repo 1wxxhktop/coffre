@@ -289,10 +289,18 @@ identifiant de la version perdante archivée, révision, appareil écrivain
 contenu (format 4 inchangé, aucun bump) : les anciennes versions qui
 valident le contenu avec un schéma ignorant les champs inconnus le lisent
 et l'ignorent — elles ne voient que le contenu gagnant, sans erreur.
-C'est en revanche une application récente qui le pose, le compte dans les
-réglages de synchronisation et propose la comparaison côte à côte
-(secrets masqués par défaut, révélation explicite champ par champ, comme
-sur la fiche). Résoudre « garder la version actuelle » efface le marqueur
+C'est en revanche une application récente qui le pose, compte les
+marqueurs des éléments non supprimés (les éléments en corbeille ne sont
+pas comptés) dans les réglages de synchronisation et propose la
+comparaison côte à côte (secrets masqués par défaut, révélation explicite
+champ par champ, comme sur la fiche : mots de passe, PIN/CVC, TOTP,
+IBAN et numéros, clés privées et de licence, champs personnalisés de
+type secret au sens de `isSecretFieldType` — masqué, mot de passe, PIN,
+TOTP, carte — ainsi que les IBAN en champ personnalisé, les adresses et
+le mot de passe d'une URL `utilisateur:motdepasse@` ; tout repli
+d'affichage JSON assainit récursivement les clés sensibles et les
+identifiants d'URL avant sérialisation). Résoudre « garder la version
+actuelle » efface le marqueur
 sans créer de version d'historique (le marqueur est hors empreinte de
 version) ; restaurer la version perdante, en entier ou champ par champ,
 passe par `updateItem`, crée une version d'historique du contenu courant

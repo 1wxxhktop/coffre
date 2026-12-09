@@ -41,7 +41,9 @@ export function SyncSettings() {
   // Conflits portés par le contenu chiffré des éléments (marqueur posé lors
   // d'une fusion) : source fiable, contrairement au seul compteur local des
   // conflits archivés lors de la dernière synchronisation.
-  const pendingConflicts = items.filter((item) => item.syncConflict)
+  // Les éléments en corbeille ne sont pas comptés : ils ne sont pas
+  // proposés à l'examen tant qu'ils restent supprimés.
+  const pendingConflicts = items.filter((item) => item.syncConflict && !item.deletedAt)
   const { tt } = useI18n()
   const { toast } = useToast()
   // La configuration est relue à chaque rendu ; `syncRevision` provoque le
