@@ -200,8 +200,10 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
 - **Synchronisation par dossier** (optionnelle) : sur desktop et dans Chromium,
   un fichier chiffré par appareil dans un dossier déjà synchronisé (iCloud
   Drive, Dropbox, Syncthing, clé USB), fusion par horloges et pierres tombales,
-  vérification du MAC distant, changement d’époque de clés géré et conflits
-  archivés dans l’historique. Sur Web, le handle de dossier est conservé dans
+  vérification du MAC distant, changement d’époque de clés géré, conflits
+  archivés dans l’historique, marqués sur l’élément gagnant et résolubles
+  depuis les réglages de synchronisation (comparaison côte à côte, secrets
+  masqués). Sur Web, le handle de dossier est conservé dans
   IndexedDB ; Safari/Firefox gardent l’export/import manuel.
 - **Synchronisation locale directe** (desktop) : appairage par code/QR,
   transport TCP chiffré par Noise XX, réception à la demande et fusion avec les

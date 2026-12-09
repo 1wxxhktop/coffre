@@ -2,6 +2,17 @@
 
 ## Non publié
 
+- Synchronisation : les conflits entre appareils sont désormais **visibles et
+  résolubles**. Quand une fusion départage deux versions concurrentes d'un
+  élément, la perdante reste archivée dans l'historique et la gagnante porte
+  un marqueur de conflit dans son contenu chiffré (référence à la version
+  perdante, révision, appareil, date — champ optionnel, format inchangé,
+  ignoré par les anciennes versions). Les réglages de synchronisation
+  affichent le nombre d'éléments en conflit et permettent d'ouvrir une
+  comparaison côte à côte (secrets masqués par défaut) : garder la version
+  actuelle, restaurer la perdante ou choisir champ par champ. Toute
+  restauration crée une version d'historique réversible.
+
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

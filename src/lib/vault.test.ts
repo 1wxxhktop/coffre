@@ -14,6 +14,9 @@ import {
   openAttachment,
   openVaultFileWithMasterKey,
   parseItemContent,
+  applyConflictFieldChoices,
+  conflictFieldRows,
+  preserveConflictVersion,
   parseVaultFile,
   parseVaultFileText,
   removeAttachment,
@@ -30,6 +33,7 @@ import {
   VaultValidationError,
   WrongPasswordError,
 } from './vault'
+import { mergeVaultFiles } from './sync'
 import { deriveMasterKey, wipe } from './crypto'
 import {
   emptyDraft,
@@ -37,6 +41,7 @@ import {
   MAX_ATTACHMENTS_PER_ITEM,
   MAX_ITEM_VERSIONS,
   type ItemDraft,
+  type ItemContent,
   type LoginItem,
   type RecoveryCodesItem,
   type VaultFile,
@@ -1075,6 +1080,229 @@ describe('signature du mode voyage', () => {
     expect(travel.tombstones?.some((tombstone) => tombstone.id === safeId)).toBe(
       false,
     )
+    opened.session.lock()
+  })
+})
+
+describe('conflits de synchronisation', () => {
+  async function conflictedVault() {
+    const opened = await freshVault()
+    const created = await addLogin(opened, {
+      title: 'Base',
+      password: 'base-secret',
+    })
+    const base = await signVaultFile(created.file, opened.session, opened.file)
+    const login = created.item as LoginItem
+    const leftUpdate = await updateItem(base, opened.session, {
+      ...login,
+      title: 'Titre gauche',
+      password: 'secret-gauche',
+    })
+    const left = await signVaultFile(leftUpdate.file, opened.session, base)
+    const rightUpdate = await updateItem(base, opened.session, {
+      ...login,
+      title: 'Titre droite',
+      password: 'secret-droit',
+    })
+    const right = await signVaultFile(rightUpdate.file, opened.session, base)
+    const merged = mergeVaultFiles(left, [right])
+    expect(merged.conflicts).toHaveLength(1)
+    const conflict = merged.conflicts[0]
+    if (conflict.kind !== 'item') throw new Error('conflit attendu sur un élément')
+    const preserved = await preserveConflictVersion(
+      merged.file,
+      opened.session,
+      conflict.losing,
+    )
+    expect(preserved.warning).toBeUndefined()
+    return { opened, left, right, losing: conflict.losing, preserved }
+  }
+
+  it('pose un marqueur référençant la version perdante archivée', async () => {
+    const { opened, left, preserved, losing } = await conflictedVault()
+    expect(preserved.archived).toBe(true)
+
+    const signed = await signVaultFile(preserved.file, opened.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items[0] as LoginItem
+    expect(winner.syncConflict).toBeDefined()
+    expect(winner.syncConflict?.rev).toBe(losing.clock?.rev)
+    expect(winner.syncConflict?.writer).toBe(losing.clock?.writer)
+    expect(winner.syncConflict?.at).toBe(losing.updatedAt)
+
+    const versions = await listItemVersions(
+      reopened.file,
+      reopened.session,
+      winner.id,
+    )
+    const losingVersion = versions.find(
+      (version) => version.id === winner.syncConflict?.versionId,
+    )
+    expect(losingVersion).toBeDefined()
+    expect([winner.title, losingVersion?.content.title].sort()).toEqual([
+      'Titre droite',
+      'Titre gauche',
+    ])
+    reopened.session.lock()
+    opened.session.lock()
+  })
+
+  it('reste idempotent quand le même conflit est rejoué', async () => {
+    const { opened, preserved, losing } = await conflictedVault()
+    const again = await preserveConflictVersion(
+      preserved.file,
+      opened.session,
+      losing,
+    )
+    expect(again.archived).toBe(false)
+    expect(again.warning).toBeUndefined()
+    expect(again.file.versions).toHaveLength(preserved.file.versions.length)
+    expect(again.file.items).toEqual(preserved.file.items)
+    opened.session.lock()
+  })
+
+  it('efface le marqueur sans créer de version en gardant l’actuel', async () => {
+    const { opened, left, preserved } = await conflictedVault()
+    const signed = await signVaultFile(preserved.file, opened.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items[0] as LoginItem
+    expect(winner.syncConflict).toBeDefined()
+
+    const cleared = await updateItem(reopened.file, reopened.session, {
+      ...winner,
+      syncConflict: undefined,
+    })
+    expect(cleared.file.versions).toHaveLength(reopened.file.versions.length)
+
+    const resigned = await signVaultFile(
+      cleared.file,
+      reopened.session,
+      reopened.file,
+    )
+    const after = await unlockVaultFile(resigned, PASSWORD)
+    const kept = after.items[0] as LoginItem
+    expect(kept.syncConflict).toBeUndefined()
+    expect(kept.title).toBe(winner.title)
+    expect(kept.password).toBe(winner.password)
+    after.session.lock()
+    reopened.session.lock()
+    opened.session.lock()
+  })
+
+  it('conserve le marqueur lors d’une modification ordinaire', async () => {
+    const { opened, left, preserved } = await conflictedVault()
+    const signed = await signVaultFile(preserved.file, opened.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items[0] as LoginItem
+
+    const edited = await updateItem(reopened.file, reopened.session, {
+      ...winner,
+      notes: 'note ajoutée après le conflit',
+    })
+    const resigned = await signVaultFile(
+      edited.file,
+      reopened.session,
+      reopened.file,
+    )
+    const after = await unlockVaultFile(resigned, PASSWORD)
+    expect((after.items[0] as LoginItem).syncConflict?.versionId).toBe(
+      winner.syncConflict?.versionId,
+    )
+    // L'instantané d'historique créé par cette modification ne porte pas
+    // le marqueur : seule la version courante le porte.
+    const versions = await listItemVersions(
+      after.file,
+      after.session,
+      winner.id,
+    )
+    expect(
+      versions.every((version) => version.content.syncConflict === undefined),
+    ).toBe(true)
+    after.session.lock()
+    reopened.session.lock()
+    opened.session.lock()
+  })
+
+  it('résout champ par champ et crée une version d’historique', async () => {
+    const { opened, left, preserved } = await conflictedVault()
+    const signed = await signVaultFile(preserved.file, opened.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items[0] as LoginItem
+    const versions = await listItemVersions(
+      reopened.file,
+      reopened.session,
+      winner.id,
+    )
+    const losingVersion = versions.find(
+      (version) => version.id === winner.syncConflict?.versionId,
+    )
+    expect(losingVersion).toBeDefined()
+    if (!losingVersion) throw new Error('version perdante introuvable')
+
+    const rows = conflictFieldRows(winner, losingVersion.content)
+    expect(rows.map((row) => row.key)).toContain('password')
+    expect(rows.map((row) => row.key)).toContain('title')
+
+    const merged = applyConflictFieldChoices(winner, losingVersion.content, {
+      password: 'losing',
+    })
+    expect(merged.type).toBe('login')
+    if (merged.type !== 'login') throw new Error('type inattendu')
+    expect(merged.password).toBe(
+      (losingVersion.content as LoginItem).password,
+    )
+    expect(merged.title).toBe(winner.title)
+    expect(merged.syncConflict).toBeUndefined()
+
+    const updated = await updateItem(reopened.file, reopened.session, merged)
+    expect(updated.file.versions).toHaveLength(reopened.file.versions.length + 1)
+    const resigned = await signVaultFile(
+      updated.file,
+      reopened.session,
+      reopened.file,
+    )
+    const after = await unlockVaultFile(resigned, PASSWORD)
+    const resolved = after.items[0] as LoginItem
+    expect(resolved.title).toBe(winner.title)
+    expect(resolved.password).toBe((losingVersion.content as LoginItem).password)
+    expect(resolved.syncConflict).toBeUndefined()
+    after.session.lock()
+    reopened.session.lock()
+    opened.session.lock()
+  })
+
+  it('restaure la version entière quand les types diffèrent', async () => {
+    const { opened, left, preserved } = await conflictedVault()
+    const signed = await signVaultFile(preserved.file, opened.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items[0] as LoginItem
+    const fakeNote = {
+      ...winner,
+      type: 'note',
+    } as unknown as ItemContent
+    const merged = applyConflictFieldChoices(winner, fakeNote, {})
+    expect(merged.type).toBe('note')
+    expect(merged.id).toBe(winner.id)
+    expect(merged.syncConflict).toBeUndefined()
+    reopened.session.lock()
+    opened.session.lock()
+  })
+
+  it('valide le marqueur dans le contenu et tolère son absence', async () => {
+    const { opened, left, preserved } = await conflictedVault()
+    const signed = await signVaultFile(preserved.file, opened.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items[0] as LoginItem
+    const { id: _id, vaultId: _vaultId, createdAt: _createdAt, updatedAt: _updatedAt, ...content } = winner
+    const marker = winner.syncConflict
+    expect(marker).toBeDefined()
+    const parsed = parseItemContent({ ...content })
+    expect(parsed.syncConflict).toEqual(marker)
+    const { syncConflict: _marker, ...withoutMarker } = content as typeof content & {
+      syncConflict?: unknown
+    }
+    expect(parseItemContent(withoutMarker).syncConflict).toBeUndefined()
+    reopened.session.lock()
     opened.session.lock()
   })
 })

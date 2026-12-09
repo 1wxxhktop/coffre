@@ -278,6 +278,28 @@ ou un import volontaire abaisse la référence sans alerter. Cette protection
 détecte une substitution accidentelle ou un remplacement par une sauvegarde
 ancienne ; elle ne protège pas si l’attaquant contrôle aussi le fichier d’état.
 
+
+Conflit de synchronisation sur un élément : quand la fusion (`mergeVaultFiles`,
+appelée par `reconcileVaultFiles`) départage deux contenus concurrents à
+révision égale, le perdant est archivé dans l'historique par
+`preserveConflictVersion` avec un identifiant déterministe, puis l'élément
+gagnant reçoit un **marqueur de conflit** dans son contenu chiffré :
+identifiant de la version perdante archivée, révision, appareil écrivain
+(`writer`) et date du perdant. Le marqueur est un champ **optionnel** du
+contenu (format 4 inchangé, aucun bump) : les anciennes versions qui
+valident le contenu avec un schéma ignorant les champs inconnus le lisent
+et l'ignorent — elles ne voient que le contenu gagnant, sans erreur.
+C'est en revanche une application récente qui le pose, le compte dans les
+réglages de synchronisation et propose la comparaison côte à côte
+(secrets masqués par défaut, révélation explicite champ par champ, comme
+sur la fiche). Résoudre « garder la version actuelle » efface le marqueur
+sans créer de version d'historique (le marqueur est hors empreinte de
+version) ; restaurer la version perdante, en entier ou champ par champ,
+passe par `updateItem`, crée une version d'historique du contenu courant
+et efface le marqueur. Aucune donnée nouvelle n'est exposée hors du
+contenu chiffré : le marqueur ne contient que la référence à la version
+déjà archivée et des métadonnées d'horloge déjà présentes dans le fichier.
+
 #### Pierres tombales et fusion
 
 Les pierres tombales sont conservées jusqu’à 180 jours, même lorsqu’un
@@ -1807,7 +1829,9 @@ Dropbox, Syncthing, clé USB…). Rust crée `Coffre/<idFichier>/` avec un
   ciphertext d’époques différentes n’est fusionné sans cette étape.
 - Les conflits à révision égale sont archivés dans l’historique de l’élément
   avec un identifiant de version déterministe, ce qui évite les doublons lors
-  des synchronisations suivantes.
+  des synchronisations suivantes, et l’élément gagnant porte un marqueur de
+  conflit référençant la version perdante (voir § 2.7) : les réglages de
+  synchronisation comptent ces marqueurs et proposent la résolution.
 - L’enveloppe de récupération d’un autre appareil n’est pas adoptée : celle de
   l’appareil local est conservée si elle couvre tous les coffres, sinon elle est
   retirée avec un avertissement. Régénérez la phrase après une fusion si
