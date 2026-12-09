@@ -542,8 +542,10 @@ appairage) est conservée dans `chrome.storage.local`.
   uniquement si l’option correspondante est activée ; aucun formulaire n’est
   soumis automatiquement.
 - **Remplissage au chargement (E11a)** : désactivé par défaut et limité aux
-  sites dont l’hôte a été autorisé. Le content script vérifie seulement qu’un
-  formulaire de connexion vide est présent, puis le service worker exige
+  sites dont l’hôte a été autorisé, y compris après une navigation interne
+  sans rechargement vers une nouvelle URL (une seule fois par URL). Le
+  content script vérifie seulement qu’un formulaire de connexion vide est
+  présent, puis le service worker exige
   HTTPS, le cadre principal, une seule connexion correspondante, l’absence
   d’exclusion et aucun signal anti-hameçonnage. Le TOTP n’est jamais rempli et
   le formulaire n’est jamais soumis. Aucun secret n’est transmis avant ces

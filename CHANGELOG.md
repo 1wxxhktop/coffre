@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- Extension : le remplissage au chargement opt-in est réarmé après une
+  navigation interne sans rechargement (route SPA, nouvelle URL), une seule
+  fois par URL et avec les mêmes gardes (HTTPS, cadre principal, connexion
+  unique, TOTP jamais rempli au chargement, aucune soumission automatique).
 - Interface mobile : la barre de navigation flottante utilise un **verre
   dépoli** (fond translucide, flou et saturation), avec le rayon des grandes
   surfaces (`--radius-xl`) et non une pilule, et le contenu défile dessous.

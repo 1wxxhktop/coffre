@@ -99,6 +99,7 @@ let neverFillSites: string[] = []
 let neverSaveSites: string[] = []
 let autofillOnLoad = false
 let autofillSentFor = ''
+let autofillRouteHref = location.href
 let autofillTimer: number | undefined
 const AUTOFILL_RETRY_DELAYS = [500, 1_500, 3_000]
 const dismissedBanners = new Set<string>()
@@ -491,6 +492,21 @@ function scheduleAutofillOnLoad(): void {
   autofillTimer = window.setTimeout(run, AUTOFILL_RETRY_DELAYS[0])
 }
 
+/**
+ * Navigation interne (SPA) : quand location.href change sans
+ * rechargement, la déduplication par URL est réarmée pour la nouvelle URL
+ * et la planification existante est relancée une fois. pushState ne
+ * déclenche ni popstate ni hashchange ; le MutationObserver couvre
+ * ce cas dès que la nouvelle vue est rendue. Toutes les gardes de
+ * maybeAutofillOnLoad et du service worker restent inchangées.
+ */
+function handleAutofillRouteChange(): void {
+  if (location.href === autofillRouteHref) return
+  autofillRouteHref = location.href
+  autofillSentFor = ''
+  scheduleAutofillOnLoad()
+}
+
 async function loadContentSettings(): Promise<void> {
   const wasAutofillOnLoad = autofillOnLoad
   const settings = await loadSettings()
@@ -507,6 +523,7 @@ async function loadContentSettings(): Promise<void> {
     window.clearTimeout(autofillTimer)
   } else if (!wasAutofillOnLoad) {
     autofillSentFor = ''
+    autofillRouteHref = location.href
     scheduleAutofillOnLoad()
   }
 }
@@ -991,8 +1008,11 @@ window.addEventListener('focus', () => void refreshSaveBanner())
 window.addEventListener('pageshow', (event) => {
   if (!event.persisted) return
   autofillSentFor = ''
+  autofillRouteHref = location.href
   scheduleAutofillOnLoad()
 })
+window.addEventListener('popstate', handleAutofillRouteChange)
+window.addEventListener('hashchange', handleAutofillRouteChange)
 document.addEventListener('visibilitychange', () => {
   if (
     document.visibilityState === 'visible' &&
@@ -1016,7 +1036,10 @@ api.storage.onChanged.addListener((changes, area) => {
   }
 })
 
-const observer = new MutationObserver(scheduleDetection)
+const observer = new MutationObserver(() => {
+  handleAutofillRouteChange()
+  scheduleDetection()
+})
 observer.observe(document.documentElement, { childList: true, subtree: true })
 
 injectMainWorldScript()

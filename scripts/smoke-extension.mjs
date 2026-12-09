@@ -1049,6 +1049,30 @@ try {
   }))
   assert.equal(autofillState.otp, '')
   assert.equal(autofillState.submitted, false)
+  // Navigation SPA : pushState vers une nouvelle URL sans rechargement,
+  // puis rendu de la vue (mutation du DOM). Le remplissage au chargement
+  // doit être réarmé une fois pour la nouvelle URL.
+  await autofillPage.evaluate(() => {
+    const username = document.querySelector('#username')
+    const password = document.querySelector('#password')
+    if (username) username.value = ''
+    if (password) password.value = ''
+    history.pushState({}, '', '/connexion')
+    document.body.appendChild(document.createElement('span'))
+  })
+  await autofillPage.waitForFunction(
+    () =>
+      document.querySelector('#username')?.value === 'autofill-user' &&
+      document.querySelector('#password')?.value === 'autofill-secret!',
+    null,
+    { timeout: 15_000 },
+  )
+  const spaAutofillState = await autofillPage.evaluate(() => ({
+    otp: document.querySelector('#otp')?.value,
+    submitted: window.__submitted === true,
+  }))
+  assert.equal(spaAutofillState.otp, '')
+  assert.equal(spaAutofillState.submitted, false)
   await extensionPage.evaluate(() =>
     chrome.storage.local.set({ autofillOnLoad: false }),
   )
