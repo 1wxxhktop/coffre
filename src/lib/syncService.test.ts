@@ -273,6 +273,71 @@ describe('orchestration de synchronisation', () => {
     reopened.session.lock()
     opened.session.lock()
   })
+  it('départage deux appareils par writer et marque le perdant avec son writer', async () => {
+    const { opened, file, item } = await baseVault()
+    const leftDraft = await updateItem(file, opened.session, {
+      ...item,
+      title: 'Conflit gauche',
+    })
+    const left = await signVaultFile(leftDraft.file, opened.session, file)
+    const rightDraft = await updateItem(file, opened.session, {
+      ...item,
+      title: 'Conflit droite',
+    })
+    const right = await signVaultFile(rightDraft.file, opened.session, file)
+
+    // Sur un seul processus, WRITER_ID est fixe : on rejoue un second
+    // appareil en réécrivant le writer du distant avant de re-signer sans
+    // changement de contenu (l'horloge du distant est alors conservée).
+    const losingRecord = left.items.find((record) => record.id === item.id)
+    expect(losingRecord?.clock).toBeDefined()
+    const remoteWriter = 'zzzz-appareil-distance'
+    const tampered: VaultFile = {
+      ...right,
+      items: right.items.map((record) =>
+        record.id === item.id
+          ? {
+              ...record,
+              clock: { rev: record.clock!.rev, writer: remoteWriter },
+            }
+          : record,
+      ),
+    }
+    const remote = await signVaultFile(tampered, opened.session, tampered)
+    const remoteRecord = remote.items.find((record) => record.id === item.id)
+    expect(remoteRecord?.clock?.writer).toBe(remoteWriter)
+    expect(remoteRecord?.clock?.rev).toBe(losingRecord?.clock?.rev)
+
+    const result = await reconcileVaultFiles({
+      local: left,
+      session: opened.session,
+      remotes: [remote],
+    })
+    expect(result.conflicts).toHaveLength(1)
+
+    const signed = await signVaultFile(result.file, result.session, left)
+    const reopened = await unlockVaultFile(signed, PASSWORD)
+    const winner = reopened.items.find((entry) => entry.id === item.id)
+    // Le writer le plus grand départage à révision égale, quelle que soit
+    // l'empreinte : le distant gagne donc ici.
+    expect(winner?.title).toBe('Conflit droite')
+    expect(winner?.syncConflict?.writer).toBe(losingRecord?.clock?.writer)
+    expect(winner?.syncConflict?.writer).not.toBe(remoteWriter)
+    expect(winner?.syncConflict?.rev).toBe(losingRecord?.clock?.rev)
+    expect(winner?.syncConflict?.at).toBe(losingRecord?.updatedAt)
+
+    const versions = await listItemVersions(
+      reopened.file,
+      reopened.session,
+      item.id,
+    )
+    const losingVersion = versions.find(
+      (version) => version.id === winner?.syncConflict?.versionId,
+    )
+    expect(losingVersion?.content.title).toBe('Conflit gauche')
+    reopened.session.lock()
+    opened.session.lock()
+  })
   it('ignore un fichier appartenant à un autre coffre', async () => {
     const { opened, file } = await baseVault()
     const other = await createVaultFile(PASSWORD, 'Autre', FAST_KDF)
