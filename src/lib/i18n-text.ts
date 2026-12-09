@@ -465,6 +465,22 @@ export const EN_TEXT: Record<string, string> = {
     'An optional second key to regain access without the master password.',
   'Dossier de synchronisation configuré.': 'Sync folder configured.',
   'Synchronisation terminée.': 'Synchronization complete.',
+  'Serveur WebDAV (votre stockage)': 'WebDAV server (your storage)',
+  'Synchronisez via votre propre serveur WebDAV. Coffre y écrit un sous-dossier Coffre/<identifiant>/ ; aucun serveur Coffre n’intervient et le fichier envoyé reste chiffré.':
+    'Sync through your own WebDAV server. Coffre writes a Coffre/<id>/ subfolder there; no Coffre server is involved and the uploaded file stays encrypted.',
+  'La synchronisation WebDAV est disponible dans l’application desktop.':
+    'WebDAV sync is available in the desktop app.',
+  'Saisissez l’URL de base de votre serveur WebDAV (HTTPS requis, HTTP uniquement en local pour les tests). Vos identifiants sont chiffrés dans le coffre et ne sont jamais envoyés ailleurs qu’à ce serveur.':
+    'Enter your WebDAV server base URL (HTTPS required, HTTP on loopback only for testing). Your credentials are encrypted inside the vault and are never sent anywhere but to this server.',
+  'URL du serveur': 'Server URL',
+  'Mot de passe du serveur': 'Server password',
+  'Tester la connexion': 'Test connection',
+  'Activer la synchronisation WebDAV': 'Enable WebDAV sync',
+  'Connexion WebDAV réussie.': 'WebDAV connection succeeded.',
+  'Synchronisation WebDAV configurée.': 'WebDAV sync configured.',
+  'URL :': 'URL:',
+  'https://dav.example.com/': 'https://dav.example.com/',
+  'Identifiant :': 'Username:',
   'Synchronisation désactivée pour ce coffre.': 'Synchronization disabled for this vault.',
   'Désactiver la synchronisation ?': 'Disable synchronization?',
   'Le fichier de cet appareil reste dans le dossier, mais Coffre ne le lira ni ne l’écrira plus.':
