@@ -221,3 +221,208 @@ fn refuse_git_credential_sans_approbation() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("approbation"));
 }
+fn lance_scan(arguments: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_coffre-cli"))
+        .arg("scan")
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("lancement de scan")
+}
+
+#[test]
+fn scan_propre_renvoie_zero() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-propre-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    std::fs::write(
+        dossier.join("propre.env"),
+        "URL=https://example.com\nREF=${MA_CLE}\nVALEUR=coffre://*/GitHub/password\n",
+    )
+    .unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(
+        sortie.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    assert!(String::from_utf8_lossy(&sortie.stdout).is_empty());
+}
+
+#[test]
+fn scan_trouvailles_renvoie_un_et_masque_le_secret() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-sale-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    const SECRET: &str = "AKIAZ9Y8X7W6V5U4T3S2";
+    std::fs::write(
+        dossier.join("sale.env"),
+        format!("aws = {SECRET}\nDB_PASSWORD=FauxMotDePasse42!\n"),
+    )
+    .unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(
+        sortie.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&sortie.stdout).to_string();
+    assert!(stdout.contains("cle-aws"), "{stdout}");
+    assert!(stdout.contains("AKIA… (20 caractères)"), "{stdout}");
+    assert!(!stdout.contains(SECRET), "{stdout}");
+    assert!(!String::from_utf8_lossy(&sortie.stderr).contains(SECRET));
+    assert!(!stdout.contains("FauxMotDePasse42!"), "{stdout}");
+}
+
+#[test]
+fn scan_chemin_absent_renvoie_deux() {
+    let sortie = lance_scan(&["/chemin/inexistant/coffre-scan-q11"]);
+    assert_eq!(sortie.status.code(), Some(2));
+}
+
+#[test]
+fn scan_aide_documente_les_codes_de_sortie() {
+    let sortie = lance_scan(&["--help"]);
+    assert_eq!(sortie.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&sortie.stdout);
+    assert!(stdout.contains("Codes de sortie"), "{stdout}");
+    assert!(stdout.contains("--import"), "{stdout}");
+}
+
+#[test]
+fn scan_import_est_refuse_en_lecture_seule() {
+    let sortie = lance_scan(&[".", "--import"]);
+    assert_eq!(sortie.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&sortie.stderr).contains("pas pris en charge"));
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_gitignore_symlink_externe_secret_signale() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-gitignore-lien-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let dehors = std::env::temp_dir().join(format!(
+        "coffre-scan-gitignore-cible-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    std::fs::create_dir_all(&dehors).unwrap();
+    std::fs::write(dehors.join("cible-ignore"), "*\n").unwrap();
+    std::os::unix::fs::symlink(dehors.join("cible-ignore"), dossier.join(".gitignore")).unwrap();
+    std::fs::write(
+        dossier.join("secret.env"),
+        "DB_PASSWORD=FauxMotDePasse42!\n",
+    )
+    .unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    let _ = std::fs::remove_dir_all(&dehors);
+    // Le motif "*" du .gitignore externe ne doit pas être appliqué :
+    // le secret présent est signalé (code 1) et le .gitignore non conforme
+    // est compté dans le bilan.
+    assert_eq!(
+        sortie.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&sortie.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&sortie.stderr).to_string();
+    assert!(stdout.contains("secret.env"), "{stdout}");
+    assert!(stdout.contains("secret-en-dur"), "{stdout}");
+    assert!(!stdout.contains("FauxMotDePasse42!"), "{stdout}");
+    assert!(stderr.contains("ignoré"), "{stderr}");
+}
+
+#[test]
+fn scan_url_mot_de_passe_court_ne_revele_pas_le_secret() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-url-court-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    std::fs::write(
+        dossier.join("url.txt"),
+        "postgres://app:abc@db.invalid:5432/app\n",
+    )
+    .unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(
+        sortie.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&sortie.stdout).to_string();
+    assert!(stdout.contains("url-avec-mot-de-passe"), "{stdout}");
+    assert!(stdout.contains("(3 caractères)"), "{stdout}");
+    // Un préfixe de quatre caractères serait le secret entier (3 caractères).
+    assert!(!stdout.contains("abc…"), "{stdout}");
+    assert!(!stdout.contains(": abc"), "{stdout}");
+    assert!(!stdout.contains("app:abc"), "{stdout}");
+}
+
+#[test]
+fn scan_fichier_trop_gros_signale_dans_le_bilan() {
+    let dossier = std::env::temp_dir().join(format!(
+        "coffre-scan-gros-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut gros = "a".repeat(1_048_577);
+    gros.push_str("\naws = AKIAZ9Y8X7W6V5U4T3S2\n");
+    std::fs::write(dossier.join("gros.txt"), gros).unwrap();
+    let sortie = lance_scan(&[dossier.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dossier);
+    // Le fichier trop gros n’est pas analysé : le bilan le dit explicitement
+    // (« ignoré ») au lieu de prétendre un scan complet et propre. Le code
+    // reste 0 (aucun secret dans les fichiers analysés), jamais 2 pour cette
+    // lecture périphérique.
+    assert_eq!(
+        sortie.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    assert!(String::from_utf8_lossy(&sortie.stdout).is_empty());
+    let stderr = String::from_utf8_lossy(&sortie.stderr).to_string();
+    assert!(stderr.contains("aucun secret"), "{stderr}");
+    assert!(stderr.contains("ignoré"), "{stderr}");
+}

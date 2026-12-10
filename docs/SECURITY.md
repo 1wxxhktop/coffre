@@ -1059,6 +1059,25 @@ reste sur l’implémentation TypeScript.
 - `ssh-config` n’écrit aucun fichier et n’affiche que le commentaire,
   l’empreinte et le bloc `Host`/`IdentityAgent` ; aucune clé privée n’est
   exposée ;
+- `scan <chemin>` parcourt des fichiers en lecture seule, sans ouvrir de
+  coffre ni rien écrire ; il signale fichier:ligne:type avec un secret
+  masqué, jamais en entier, et renvoie 0 (aucun secret détecté dans les
+  fichiers analysés), 1 (trouvaille) ou 2 (erreur d’usage ou racine
+  inaccessible). Pour un secret de plus de 8 caractères, seuls ses quatre
+  premiers caractères et sa longueur sont affichés ; pour un secret de 8
+  caractères ou moins, aucun préfixe n’est affiché, seule sa longueur (un
+  préfixe de quatre caractères révélerait un secret court, par exemple un
+  mot de passe d’URL de trois caractères). Un `.gitignore` n’est lu que
+  s’il s’agit d’un fichier régulier de 1 Mio au plus dont le chemin
+  canonique reste dans l’arbre analysé ; tout autre `.gitignore` (lien
+  sortant de l’arbre, FIFO, dossier, trop gros…) est ignoré comme motif,
+  jamais ouvert — un FIFO ne peut donc pas bloquer le parcours. Les
+  fichiers ignorés pendant le parcours (trop volumineux > 1 Mio,
+  illisibles, `.gitignore` non conforme, dossier illisible) sont comptés
+  dans le bilan (« fichier(s) ignoré(s) ») et signalés comme pouvant rendre
+  le résultat incomplet ; ils ne provoquent pas le code 2, réservé à l’usage
+  et à la racine inaccessible, et ne modifient pas le code de sortie.
+  `--import` est refusé : l’import dans le coffre est reporté ;
 - `run --env` et `run --env-file` transmettent les secrets par l’environnement
   du processus enfant, jamais par sa ligne de commande. Ce n’est pas une barrière d’isolation : un
   processus du même utilisateur peut inspecter l’environnement (par exemple
