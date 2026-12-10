@@ -2,6 +2,12 @@
 
 ## Non publié
 
+- Extension : le remplissage au chargement opt-in est réarmé après une
+  navigation interne sans rechargement (route SPA, nouvelle URL), une seule
+  fois par URL et avec les mêmes gardes (HTTPS, cadre principal, connexion
+  unique, TOTP jamais rempli au chargement, aucune soumission automatique).
+  La déduplication du service worker est clé sur l’URL logique de la vue,
+  validée en HTTPS et à origine identique avant tout usage.
 - Dépendances Rust : résorption des advisories `cargo audit` / `cargo deny`
   (8 vulnérabilités) par montées ciblées dans les plages semver existantes —
   `cookie` 0.18.3, `serde_json` 1.0.157, `url` 2.5.9, `snow` 0.10.3 (correctif
