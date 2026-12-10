@@ -10,10 +10,14 @@
 //! alors sur la saisie du mot de passe dans le terminal. Le CLI ne reçoit
 //! jamais la clé maîtresse ni le mot de passe.
 
+#[cfg(unix)]
 use std::path::PathBuf;
 
+#[cfg(unix)]
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
+#[cfg(unix)]
 const REQUEST_TIMEOUT_SECS: u64 = 15;
+#[cfg(unix)]
 const PAIRING_TIMEOUT_SECS: u64 = 125;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +27,7 @@ pub struct CliListItem {
     pub username: String,
 }
 
+#[cfg(unix)]
 pub struct BridgePaths {
     pub socket: PathBuf,
     pub key_file: PathBuf,
@@ -446,9 +451,9 @@ pub fn open_with_paths(
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| "réponse du pont desktop inattendue".to_string())?
                 .to_string();
-            notice(&format!(
-                "Association du CLI : vérifiez que ce code correspond à celui affiché dans Coffre, puis autorisez-le dans l'application."
-            ));
+            notice(
+                "Association du CLI : vérifiez que ce code correspond à celui affiché dans Coffre, puis autorisez-le dans l'application.",
+            );
             notice(&format!("Code d'appairage CLI : {code}"));
             if let Ok(fingerprint) = public_key_fingerprint(&own_public_key) {
                 notice(&format!("Empreinte du CLI : {fingerprint}"));
@@ -757,8 +762,7 @@ mod tests {
             let pair_begin = read_frame_from(&mut stream);
             let client_pub = pair_begin["publicKey"].as_str().unwrap().to_string();
             let secret = p256::ecdh::EphemeralSecret::generate();
-            let server_pub =
-                to_base64(&secret.public_key().to_sec1_point(false).as_bytes().to_vec());
+            let server_pub = to_base64(secret.public_key().to_sec1_point(false).as_bytes());
             write_frame_to(
                 &mut stream,
                 &serde_json::json!({

@@ -41,7 +41,7 @@ toujours du principe que `main` a bougé depuis votre dernière lecture.
    [docs/ROADMAP.md](docs/ROADMAP.md).
 
 4. **Réserver sa tâche** : ouvrir dès le début une PR en brouillon dont le titre
-   commence par `[ID]`, par exemple `[U14] Cinq défauts visibles`. Si une PR
+   commence par `[ID]`, par exemple `[U14] Défauts visibles`. Si une PR
    ouverte porte déjà ce numéro, s’arrêter et le signaler.
 
 ---

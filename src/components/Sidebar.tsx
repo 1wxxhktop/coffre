@@ -483,7 +483,7 @@ export function Sidebar({
               type="button"
               className="sidebar__action sidebar__action--settings"
               onClick={() => {
-                onOpenSettings('sync')
+                onOpenSettings()
                 onClose()
               }}
               aria-label={t('sidebar.settings')}
