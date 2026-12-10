@@ -117,5 +117,21 @@ describe('WebDAV (S01) — sidecar chiffré', () => {
     )
     const merged = mergeVaultFiles(older, [newerSigned]).file
     expect(merged.webdavCredentials).toEqual(newerSigned.webdavCredentials)
+    // Le gagnant ne dépend pas de l’ordre local/distants : même résultat inversé.
+    expect(
+      mergeVaultFiles(newerSigned, [older]).file.webdavCredentials,
+    ).toEqual(newerSigned.webdavCredentials)
+    // L’horloge logique prime sur `updatedAt` (horloge murale de l’appareil
+    // écrivain, sujette à désynchronisation entre appareils).
+    const skewed = {
+      ...newerSigned,
+      webdavCredentials: {
+        ...newerSigned.webdavCredentials!,
+        updatedAt: '2000-01-01T00:00:00.000Z',
+      },
+    }
+    expect(mergeVaultFiles(older, [skewed]).file.webdavCredentials).toEqual(
+      skewed.webdavCredentials,
+    )
   })
 })

@@ -25,6 +25,7 @@ import type {
   EncryptedTemplateRecord,
   EncryptedVaultRecord,
   EncryptedVersionRecord,
+  EncryptedWebDavCredentialsRecord,
   RecoveryEnvelope,
   VaultFile,
   VaultTombstone,
@@ -117,6 +118,39 @@ export function compareRecordClock(
   const right = clockOf(b)
   if (left.rev !== right.rev) return left.rev - right.rev
   return left.writer.localeCompare(right.writer)
+}
+
+function webDavCredentialsFingerprint(
+  record: EncryptedWebDavCredentialsRecord,
+): string {
+  return `${record.data.n}:${record.data.c}`
+}
+
+/**
+ * Compare deux enregistrements d’identifiants WebDAV comme les autres
+ * enregistrements (voir `chooseRecord`) : horloge `{ rev, writer }` d’abord.
+ * `updatedAt` est l’horloge murale de l’appareil écrivain — deux écritures
+ * peuvent partager la même milliseconde ou des horloges désynchronisées —
+ * elle ne départage qu’à horloge égale, puis l’empreinte du ciphertext,
+ * sans dépendre de l’ordre local/distants. Un enregistrement sans horloge
+ * (fichier non encore signé) vaut `rev` 0, comme dans le manifeste d’intégrité.
+ */
+function compareWebDavCredentials(
+  a: EncryptedWebDavCredentialsRecord,
+  b: EncryptedWebDavCredentialsRecord,
+): number {
+  const left = a.clock ?? { rev: 0, writer: '' }
+  const right = b.clock ?? { rev: 0, writer: '' }
+  if (left.rev !== right.rev) return left.rev - right.rev
+  const byWriter = left.writer.localeCompare(right.writer)
+  if (byWriter !== 0) return byWriter
+  const byUpdatedAt = (a.updatedAt ?? a.createdAt).localeCompare(
+    b.updatedAt ?? b.createdAt,
+  )
+  if (byUpdatedAt !== 0) return byUpdatedAt
+  return webDavCredentialsFingerprint(a).localeCompare(
+    webDavCredentialsFingerprint(b),
+  )
 }
 
 function itemFingerprint(record: EncryptedItemRecord): string {
@@ -442,8 +476,7 @@ export function mergeVaultFiles(
     if (!candidate) continue
     if (
       !webdavCredentials ||
-      (candidate.updatedAt ?? candidate.createdAt) >
-        (webdavCredentials.updatedAt ?? webdavCredentials.createdAt)
+      compareWebDavCredentials(candidate, webdavCredentials) > 0
     ) {
       webdavCredentials = candidate
     }

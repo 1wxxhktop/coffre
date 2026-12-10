@@ -10,6 +10,11 @@
   (sidecar `webdavCredentials`, couvert par le manifeste d’intégrité) et
   jamais stockés en clair. URL HTTPS obligatoire (HTTP seulement en local
   pour les tests). Détails dans `docs/SECURITY.md`.
+- Correctif de fusion WebDAV : les identifiants `webdavCredentials` sont
+  départagés par leur horloge logique `{rev, writer}` (puis `updatedAt`)
+  plutôt que par le seul horodatage mural, afin qu’une synchronisation ne
+  conserve pas d’anciens identifiants lorsque deux appareils écrivent dans
+  la même milliseconde ou que leurs horloges sont désynchronisées.
 - Dépendances Rust : résorption des advisories `cargo audit` / `cargo deny`
   (8 vulnérabilités) par montées ciblées dans les plages semver existantes —
   `cookie` 0.18.3, `serde_json` 1.0.157, `url` 2.5.9, `snow` 0.10.3 (correctif
