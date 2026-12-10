@@ -1742,29 +1742,10 @@ détaillés dans [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Feuille de route
 
-La roadmap complète — état des lieux, matrice face à 1Password, Bitwarden, Dashlane, Proton Pass et NordPass, priorités et découpage par version — est dans [`docs/ROADMAP.md`](docs/ROADMAP.md). Les jalons ci-dessous en sont le résumé.
-
-1. ~~Interopérabilité : import Proton Pass (export JSON) et déduplication.~~ Fait
-   en 0.5.0.
-2. ~~Extension navigateur Manifest V3 et remplissage automatique.~~ Fait en
-   0.6.0 pour Chromium ; variante Firefox ajoutée en 0.8.0, validation réelle et
-   publication encore à faire.
-3. ~~Import Enpass (JSON) et compatibilité avec les CSV traditionnels
-   (1Password, LastPass, Chrome, Firefox, Safari, Dashlane, KeePass, NordPass,
-   Keeper, RoboForm, SafeInCloud).~~ Fait en 0.7.0 ; imports KDBX 4 et archives
-   1Password `.1pux` ajoutés depuis.
-4. ~~Trousseau natif desktop et interface en colonnes proche de 1Password.~~
-   Fait en 0.8.0 pour macOS ; Windows/Linux et le mobile restent à valider.
-5. Audit de sécurité externe et revue cryptographique.
-6. Validation des builds Windows/Linux, puis initialisation et tests des cibles
-   mobiles iOS/Android.
-7. Synchronisation chiffrée optionnelle : dossier synchronisé sur desktop et
-   Chromium, synchronisation locale directe sur desktop et partage ponctuel hors
-   ligne ; Safari/Firefox et mobile restent en manuel ou à faire.
-8. Optimisation du bundle et du temps de déverrouillage.
-9. Remplissage automatique au chargement, en opt-in site par site (lot E11).
-10. Publication de l’extension sur le Chrome Web Store et Firefox Add-ons
-    (lot E13), après validation réelle de la variante Firefox.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) : où va Coffre et pourquoi (état des lieux,
+  comparaison avec les concurrents, versions à venir).
+- [`docs/TACHES.md`](docs/TACHES.md) : toutes les tâches, leur ordre et leur
+  avancement.
 
 ---
 
