@@ -225,16 +225,27 @@ fn alias_key_order(entry: &serde_json::Value) -> (String, u64, String, String) {
     (created_at, rev, writer, forme)
 }
 
+fn valid_alias_service(service: &str) -> bool {
+    // Même borne que le schéma TypeScript ([a-z0-9-]{1,32}) : une entrée
+    // hors bornes serait rejetée à la relecture, elle ne doit pas naître
+    // d une fusion.
+    !service.is_empty()
+        && service.len() <= 32
+        && service
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 fn merge_alias_keys(files: &[&VaultFile]) -> Vec<serde_json::Value> {
     // Union par service, jamais limitée aux services connus : une entrée
     // distante d’un service inconnu localement ne doit pas être perdue.
-    // Les entrées sans chaîne service sont conservées telles quelles.
+    // Les entrées sans service valide sont ignorées, comme le manifeste et
+    // le schéma TypeScript les rejettent.
     let mut by_service: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    let mut sans_service: Vec<serde_json::Value> = Vec::new();
     for file in files {
         for entry in &file.alias_keys {
             match entry.get("service").and_then(|value| value.as_str()) {
-                Some(service) => {
+                Some(service) if valid_alias_service(service) => {
                     let replace = by_service
                         .get(service)
                         .map(|existing| alias_key_order(entry) > alias_key_order(existing))
@@ -243,13 +254,11 @@ fn merge_alias_keys(files: &[&VaultFile]) -> Vec<serde_json::Value> {
                         by_service.insert(service.to_string(), entry.clone());
                     }
                 }
-                None => sans_service.push(entry.clone()),
+                _ => {}
             }
         }
     }
-    let mut merged: Vec<serde_json::Value> = by_service.into_values().collect();
-    merged.extend(sans_service);
-    merged
+    by_service.into_values().collect()
 }
 
 fn merge_tombstones(files: &[&VaultFile]) -> BTreeMap<String, Tombstone> {

@@ -618,4 +618,31 @@ describe('fusion des clés d’alias', () => {
     expect(byService.get('fastmail')?.data).toEqual(sealed('fm-remote'))
     expect(byService.get('service-inconnu')?.data).toEqual(sealed('inc-remote'))
   })
+
+  it('départage à createdAt égal par horloge (rev puis writer) dans les deux sens', () => {
+    const a = baseFile()
+    a.aliasKeys = [
+      { service: 'fastmail', data: sealed('fm-rev1'), createdAt: at(5), clock: { rev: 1, writer: 'w9' } },
+    ]
+    const b = baseFile()
+    b.aliasKeys = [
+      { service: 'fastmail', data: sealed('fm-rev2'), createdAt: at(5), clock: { rev: 2, writer: 'w0' } },
+    ]
+    for (const [local, remote] of [[a, b], [b, a]] as const) {
+      const merged = mergeVaultFiles(local, [remote]).file
+      expect(merged.aliasKeys?.find((e) => e.service === 'fastmail')?.data).toEqual(sealed('fm-rev2'))
+    }
+    const c = baseFile()
+    c.aliasKeys = [
+      { service: 'addy', data: sealed('addy-w0'), createdAt: at(5), clock: { rev: 1, writer: 'w0' } },
+    ]
+    const d = baseFile()
+    d.aliasKeys = [
+      { service: 'addy', data: sealed('addy-w1'), createdAt: at(5), clock: { rev: 1, writer: 'w1' } },
+    ]
+    for (const [local, remote] of [[c, d], [d, c]] as const) {
+      const merged = mergeVaultFiles(local, [remote]).file
+      expect(merged.aliasKeys?.find((e) => e.service === 'addy')?.data).toEqual(sealed('addy-w1'))
+    }
+  })
 })

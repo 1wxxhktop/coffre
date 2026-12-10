@@ -459,11 +459,41 @@ export function mergeVaultFiles(
       activityRecords.set(event.id, list)
     }
   }
+  // Arbitrage des alias identique au cœur Rust (merge_alias_keys) :
+  // createdAt, puis horloge { rev, writer }, puis forme canonique - total
+  // et commutatif, donc deux appareils fusionnant le même couple élisent
+  // la même entrée même à égalité de createdAt.
+  const canonicalAlias = (value: unknown): string => {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? ''
+    if (Array.isArray(value)) return '[' + value.map(canonicalAlias).join(',') + ']'
+    const obj = value as Record<string, unknown>
+    return (
+      '{' +
+      Object.keys(obj)
+        .sort()
+        .map((key) => JSON.stringify(key) + ':' + canonicalAlias(obj[key]))
+        .join(',') +
+      '}'
+    )
+  }
+  const aliasKeyGreater = (
+    a: NonNullable<VaultFile['aliasKeys']>[number],
+    b: NonNullable<VaultFile['aliasKeys']>[number],
+  ): boolean => {
+    if (a.createdAt !== b.createdAt) return a.createdAt > b.createdAt
+    const revA = a.clock?.rev ?? 0
+    const revB = b.clock?.rev ?? 0
+    if (revA !== revB) return revA > revB
+    const writerA = a.clock?.writer ?? ''
+    const writerB = b.clock?.writer ?? ''
+    if (writerA !== writerB) return writerA > writerB
+    return canonicalAlias(a) > canonicalAlias(b)
+  }
   const aliasKeysById = new Map<string, NonNullable<VaultFile['aliasKeys']>[number]>()
   for (const file of files) {
     for (const entry of file.aliasKeys ?? []) {
       const previous = aliasKeysById.get(entry.service)
-      if (!previous || entry.createdAt > previous.createdAt) {
+      if (!previous || aliasKeyGreater(entry, previous)) {
         aliasKeysById.set(entry.service, entry)
       }
     }

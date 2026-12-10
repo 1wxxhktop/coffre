@@ -301,3 +301,105 @@ fn fusion_cles_alias_arbitre_par_created_at() {
     let reverse = merge(&remote, std::slice::from_ref(&local)).expect("fusion inverse");
     assert_eq!(result.file.alias_keys, reverse.file.alias_keys);
 }
+
+#[test]
+fn fusion_cles_alias_egalite_created_at_departage_par_horloge() {
+    let base = fixture();
+    let fabrique = |nonce: &str, rev: u64, writer: &str| {
+        let mut opened = open(&base, PASSWORD).expect("ouverture");
+        opened.file.alias_keys.push(cle_alias(
+            "service-inconnu",
+            nonce,
+            "alias-ciphertext",
+            "2026-11-08T22:05:00.000Z",
+            rev,
+            writer,
+        ));
+        sign(
+            opened.file,
+            &mut opened.session,
+            Some(&base),
+            writer,
+            "2026-11-08T22:06:00.000Z",
+        )
+        .expect("signature")
+    };
+    let rev1 = fabrique("alias-rev1-nonce", 1, "w9");
+    let rev2 = fabrique("alias-rev2-nonce", 2, "w0");
+    for (local, distant) in [(&rev1, &rev2), (&rev2, &rev1)] {
+        let result = merge(local, std::slice::from_ref(distant)).expect("fusion");
+        let trouvee = result
+            .file
+            .alias_keys
+            .iter()
+            .find(|entry| entry["service"].as_str() == Some("service-inconnu"))
+            .expect("entrée arbitrée");
+        assert_eq!(trouvee["data"]["n"], "alias-rev2-nonce");
+    }
+}
+
+#[test]
+fn fusion_cles_alias_ignore_les_services_invalides() {
+    let base = fixture();
+    let mut local_opened = open(&base, PASSWORD).expect("local");
+    let locale = sign(
+        local_opened.file,
+        &mut local_opened.session,
+        Some(&base),
+        "w_local",
+        "2026-11-08T22:01:00.000Z",
+    )
+    .expect("signature locale");
+
+    let mut remote_opened = open(&base, PASSWORD).expect("distant");
+    remote_opened.file.alias_keys.push(cle_alias(
+        "Fastmail",
+        "alias-majuscule-nonce",
+        "alias-ciphertext",
+        "2026-11-08T22:05:00.000Z",
+        3,
+        "w_remote",
+    ));
+    remote_opened.file.alias_keys.push(cle_alias(
+        "service_trop_long_au_dela_de_trente_deux",
+        "alias-long-nonce",
+        "alias-ciphertext",
+        "2026-11-08T22:05:00.000Z",
+        3,
+        "w_remote",
+    ));
+    remote_opened.file.alias_keys.push(cle_alias(
+        "service-valide",
+        "alias-valide-nonce",
+        "alias-ciphertext",
+        "2026-11-08T22:05:00.000Z",
+        3,
+        "w_remote",
+    ));
+    let mut remote = sign(
+        remote_opened.file,
+        &mut remote_opened.session,
+        Some(&base),
+        "w_remote",
+        "2026-11-08T22:06:00.000Z",
+    )
+    .expect("signature distante");
+    // Entrée sans service : impossible à signer (manifeste), injectée après
+    // coup pour vérifier que la fusion l ignore au lieu de la propager.
+    remote.alias_keys.push(json!({
+        "data": { "n": "alias-sans-service-nonce", "c": "alias-ciphertext" },
+        "createdAt": "2026-11-08T22:05:00.000Z",
+    }));
+
+    let result = merge(&locale, std::slice::from_ref(&remote)).expect("fusion");
+    let nonces: Vec<&str> = result
+        .file
+        .alias_keys
+        .iter()
+        .filter_map(|entry| entry["data"]["n"].as_str())
+        .collect();
+    assert!(nonces.contains(&"alias-valide-nonce"));
+    assert!(!nonces.contains(&"alias-majuscule-nonce"));
+    assert!(!nonces.contains(&"alias-long-nonce"));
+    assert!(!nonces.contains(&"alias-sans-service-nonce"));
+}
