@@ -32,6 +32,46 @@ export interface CliBridgeContext {
 
 type CliPayload = Record<string, unknown>
 
+/** Type de client d'une session du pont natif (extension ou CLI). */
+export type BridgeSessionKind = 'extension' | 'cli'
+
+/** Types réservés aux sessions CLI (appairées avec la clé CLI distincte). */
+export const CLI_BRIDGE_TYPES = new Set(['cli-list', 'cli-get', 'cli-totp'])
+
+/**
+ * Types du protocole extension traités par handlePayload (NativeBridge).
+ * Le type status chiffré y figure : l'extension l'utilise après appairage ;
+ * le status en clair des trames de navigation ne passe pas par handlePayload
+ * et reste disponible dans les deux sens.
+ */
+export const EXTENSION_BRIDGE_TYPES = new Set([
+  'search',
+  'assess-host',
+  'phishing-choice',
+  'fill',
+  'record-generated-password',
+  'save-card',
+  'save-identity',
+  'check-login',
+  'save-login',
+  'passkey-create',
+  'passkey-get',
+  'status',
+])
+
+/**
+ * Cloisonnement par kind de session : une session extension ne peut pas
+ * invoquer les types cli-* et une session CLI ne peut pas invoquer les
+ * types extension (écriture dans le coffre, passkeys, remplissage…).
+ * Tout type inconnu des deux listes est refusé dans les deux sens.
+ */
+export function cliKindAllows(kind: BridgeSessionKind, type: unknown): boolean {
+  if (typeof type !== 'string') return false
+  if (CLI_BRIDGE_TYPES.has(type)) return kind === 'cli'
+  if (EXTENSION_BRIDGE_TYPES.has(type)) return kind === 'extension'
+  return false
+}
+
 function text(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }

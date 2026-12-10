@@ -664,34 +664,13 @@ fn field_name(field: Field) -> &'static str {
     }
 }
 
-fn spawn_with_env(
-    command: &[String],
-    variables: Vec<(String, String)>,
-) -> Result<ExitCode, String> {
-    if variables.is_empty() {
-        return Err("aucune variable à injecter (--env ou --env-file)".into());
-    }
-    let (program, arguments) = command
-        .split_first()
-        .ok_or_else(|| "commande vide".to_string())?;
-    let status = ProcessCommand::new(program)
-        .args(arguments)
-        .envs(variables)
-        .status()
-        .map_err(|error| format!("lancement impossible : {error}"))?;
-    Ok(ExitCode::from(
-        status
-            .code()
-            .and_then(|code| u8::try_from(code).ok())
-            .unwrap_or(1),
-    ))
-}
-
-/// Tente de servir list/get/totp/run via l'application desktop déverrouillée
+/// Tente de servir list/get/totp via l'application desktop déverrouillée
 /// (lot X11). Le fichier .coffre ne sert qu'à identifier le coffre visé
 /// (ids de l'en-tête) : aucun mot de passe n'est lu sur ce chemin. Tout
 /// échec renvoie une erreur explicite et l'appelant retombe sur la lecture
-/// du fichier avec le mot de passe saisi dans le terminal.
+/// du fichier avec le mot de passe saisi dans le terminal. La commande
+/// run n'est volontairement pas servie par le pont : elle repasse
+/// intégralement par le chemin fichier local (parsing .env et spawn).
 fn try_bridge(file: &VaultFile, cli: &Cli, output: &mut dyn Write) -> Result<ExitCode, String> {
     let vault_ids: Vec<String> = file.vaults.iter().map(|vault| vault.id.clone()).collect();
     let mut session = bridge::open(&vault_ids)?;
@@ -716,49 +695,6 @@ fn try_bridge(file: &VaultFile, cli: &Cli, output: &mut dyn Write) -> Result<Exi
             writeln!(output, "{code}").map_err(|_| "écriture impossible".to_string())?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Run {
-            env,
-            env_file,
-            command,
-        } => {
-            let mut variables = Vec::with_capacity(env.len());
-            for raw in env {
-                let (name, query, field) = parse_env_assignment(raw)?;
-                let value = session.get(&query, field_name(field), None)?;
-                variables.push((name, value));
-            }
-            for path in env_file {
-                let text = std::fs::read_to_string(path)
-                    .map_err(|_| format!("fichier .env inaccessible : {}", path.display()))?;
-                for (line_number, line) in text.lines().enumerate() {
-                    let trimmed = line.trim();
-                    if trimmed.is_empty() || trimmed.starts_with('#') {
-                        continue;
-                    }
-                    let (name, expression) = trimmed.split_once('=').ok_or_else(|| {
-                        format!("{}:{} : variable invalide", path.display(), line_number + 1)
-                    })?;
-                    validate_env_name(name)?;
-                    let expression = expression.trim().trim_matches('"').trim_matches('\'');
-                    if !expression.starts_with("coffre://") {
-                        return Err(format!(
-                            "{}:{} : seule une référence coffre:// est acceptée",
-                            path.display(),
-                            line_number + 1
-                        ));
-                    }
-                    let (vault, item_query, field) = parse_coffre_reference(expression)?;
-                    let vault_arg = if vault == "*" {
-                        None
-                    } else {
-                        Some(vault.as_str())
-                    };
-                    let value = session.get(&item_query, &field, vault_arg)?;
-                    variables.push((name.to_string(), value));
-                }
-            }
-            spawn_with_env(command, variables)
-        }
         _ => Err("commande non servie par le pont desktop".to_string()),
     }
 }
@@ -771,7 +707,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         && !cli.password_stdin
         && matches!(
             cli.command,
-            Command::List | Command::Get { .. } | Command::Totp { .. } | Command::Run { .. }
+            Command::List | Command::Get { .. } | Command::Totp { .. }
         )
         && !matches!(
             &cli.command,

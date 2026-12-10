@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { handleCliBridgePayload, type CliBridgeContext } from './bridgeCli'
+import {
+  cliKindAllows,
+  handleCliBridgePayload,
+  type CliBridgeContext,
+} from './bridgeCli'
 import type { VaultItem } from './types'
 
 function login(overrides: Record<string, unknown> = {}): VaultItem {
@@ -33,6 +37,46 @@ function context(items: VaultItem[]): CliBridgeContext & {
     recordActivity: vi.fn(async () => undefined),
   }
 }
+
+describe('cloisonnement kind de session (cliKindAllows)', () => {
+  it('autorise chaque kind sur ses propres types', () => {
+    expect(cliKindAllows('cli', 'cli-get')).toBe(true)
+    expect(cliKindAllows('cli', 'cli-list')).toBe(true)
+    expect(cliKindAllows('cli', 'cli-totp')).toBe(true)
+    expect(cliKindAllows('extension', 'search')).toBe(true)
+    expect(cliKindAllows('extension', 'fill')).toBe(true)
+    expect(cliKindAllows('extension', 'status')).toBe(true)
+  })
+
+  it('refuse les types CLI à une session extension', () => {
+    expect(cliKindAllows('extension', 'cli-get')).toBe(false)
+    expect(cliKindAllows('extension', 'cli-list')).toBe(false)
+    expect(cliKindAllows('extension', 'cli-totp')).toBe(false)
+  })
+
+  it('refuse les types extension à une session CLI (écriture, passkeys)', () => {
+    for (const type of [
+      'search',
+      'fill',
+      'save-login',
+      'save-card',
+      'save-identity',
+      'record-generated-password',
+      'passkey-create',
+      'passkey-get',
+      'check-login',
+    ]) {
+      expect(cliKindAllows('cli', type)).toBe(false)
+    }
+  })
+
+  it('refuse les types inconnus ou non chaîne dans les deux sens', () => {
+    expect(cliKindAllows('cli', 'inconnu')).toBe(false)
+    expect(cliKindAllows('extension', 'inconnu')).toBe(false)
+    expect(cliKindAllows('cli', undefined)).toBe(false)
+    expect(cliKindAllows('extension', 42)).toBe(false)
+  })
+})
 
 describe('pont CLI (cli-list / cli-get / cli-totp)', () => {
   it('liste sans aucun secret et journalise', async () => {

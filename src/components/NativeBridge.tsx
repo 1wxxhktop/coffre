@@ -16,7 +16,11 @@ import {
   storeBridgeCliKey,
   storeBridgeKey,
 } from '../lib/keychain'
-import { handleCliBridgePayload } from '../lib/bridgeCli'
+import {
+  cliKindAllows,
+  handleCliBridgePayload,
+  type BridgeSessionKind,
+} from '../lib/bridgeCli'
 import { BRIDGE_FORGET_EVENT, extensionInstallInfo } from '../lib/extensionInstall'
 import { generateTotp, isTotpUri, parseTotpUri } from '../lib/totp'
 import { confirmSensitiveFill } from '../lib/biometrics'
@@ -463,7 +467,16 @@ export function NativeBridge() {
   )
 
   const handlePayload = useCallback(
-    async (payload: BridgePlainMessage): Promise<unknown> => {
+    async (
+      kind: BridgeSessionKind,
+      payload: BridgePlainMessage,
+    ): Promise<unknown> => {
+      // Cloisonnement par kind de session (sessionsRef, par connectionId) :
+      // une session extension ne peut pas invoquer cli-*, une session CLI ne
+      // peut pas invoquer le protocole extension (fill, save-*, passkey-*…).
+      if (!cliKindAllows(kind, payload.type)) {
+        return { type: 'protocol-error', error: 'kind-mismatch' }
+      }
       // Requêtes du CLI sur le même canal chiffré (clé distincte, voir
       // loadKeyForKind) : logique bornée et journalisée dans bridgeCli.
       if (
@@ -1172,7 +1185,7 @@ export function NativeBridge() {
 
       const response =
         statusRef.current === 'unlocked'
-          ? await handlePayload(payload)
+          ? await handlePayload(session.kind, payload)
           : { type: 'protocol-error', error: 'locked' }
       session.appCounter += 1
       try {
