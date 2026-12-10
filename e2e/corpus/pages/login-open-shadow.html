@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connexion (composant web)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 28rem; }
+    x-login { display: block; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Connexion</h1>
+  <x-login></x-login>
+</main>
+<script>
+  (() => {
+  const host = document.querySelector('x-login')
+  const root = host.attachShadow({ mode: 'open' })
+  root.innerHTML = `
+    <style>
+      form { display: grid; gap: 0.75rem; }
+      label { font-weight: 600; }
+      input, button { padding: 0.6rem; font: inherit; }
+    </style>
+    <form action="/session" method="post">
+      <label for="email">Adresse e-mail</label>
+      <input id="email" name="email" type="email" autocomplete="username" data-corpus-ref="email" />
+      <label for="password">Mot de passe</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" data-corpus-ref="password" />
+      <input type="password" name="trap" style="display: none" data-corpus-ref="trap" />
+      <button>Se connecter</button>
+    </form>`
+  })()
+</script>
+</body>
+</html>
