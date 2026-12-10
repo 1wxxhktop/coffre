@@ -21,5 +21,11 @@ describe('vecteur croisé du manifeste 2', () => {
     expect(canonicalJson(current)).toBe(
       vector('manifest-v3-sidecars.manifest.json').trim(),
     )
+    // Les services inconnus sont parsés tels quels, jamais convertis.
+    expect((file.aliasKeys ?? []).map((entry) => entry.service).sort()).toEqual([
+      'addy',
+      'fastmail',
+      'service-inconnu',
+    ])
   })
 })

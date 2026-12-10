@@ -1469,6 +1469,17 @@ Le générateur d’alias est entièrement local :
   lors d’un changement de mot de passe ; le menu de l’extension peut générer
   un alias hors ligne et le copier dans le presse-papiers, sans requête
   réseau ;
+- les entrées `aliasKeys` d’un service inconnu de cette version (nom borné
+  `[a-z0-9-]{1,32}`, inscrit par une version plus récente) sont conservées
+  telles quelles : ni déchiffrées, ni exposées, ni converties ; elles
+  survivent aux sauvegardes, aux rotations de mot de passe et aux fusions,
+  et l’ouverture le signale par un avertissement. À la fusion, l’arbitrage entre entrées
+  d’un même service est identique côté TypeScript et côté cœur Rust (createdAt, puis
+  horloge {rev, writer}, puis forme canonique), donc convergent entre appareils ; une
+  entrée devenue illisible à la rotation de mot de passe est omise avec avertissement,
+  comme pour les services connus avant cette tolérance. À l’inverse, une version
+  antérieure à cette tolérance rejette tout fichier portant un service
+  inconnu : ne rouvrez pas un tel fichier avec une version plus ancienne ;
 - aucun alias n’est envoyé sur le réseau en dehors du fichier `.coffre`
   synchronisé ou exporté.
 

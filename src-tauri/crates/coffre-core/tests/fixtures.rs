@@ -430,6 +430,57 @@ fn rotation_reescelle_les_sidecars_et_preserve_template_wraps() {
 }
 
 #[test]
+fn rotation_reescelle_une_cle_alias_de_service_inconnu() {
+    let mut base = fixture("v4.coffre.json");
+    let master = derive_master_key(PASSWORD, &base.kdf).expect("clé maîtresse");
+    let payload = serde_json::json!({ "key": "secret-alias-inconnu" });
+    let data = coffre_core::seal_bytes(
+        &serde_json::to_vec(&payload).expect("payload JSON"),
+        &master,
+        "coffre:v1:alias-key:service-inconnu",
+    )
+    .expect("scellement alias inconnu");
+    base.alias_keys.push(serde_json::json!({
+        "service": "service-inconnu",
+        "data": data,
+        "createdAt": "2026-11-11T09:59:00.000Z",
+        "clock": { "rev": 2, "writer": "w_futur" },
+    }));
+
+    let mut opened = open(&base, PASSWORD).expect("ouverture");
+    let new_password = "nouveau mot de passe de test solide";
+    let rotated = coffre_core::rotate_password(
+        &opened.file,
+        &mut opened.session,
+        new_password,
+        &opened.file.kdf,
+        "2026-11-11T10:00:00.000Z",
+    )
+    .expect("rotation");
+    let signed = sign(
+        rotated,
+        &mut opened.session,
+        Some(&base),
+        "w_rotation_alias_inconnu",
+        "2026-11-11T10:01:00.000Z",
+    )
+    .expect("signature");
+
+    let entry = signed
+        .alias_keys
+        .iter()
+        .find(|entry| entry["service"].as_str() == Some("service-inconnu"))
+        .expect("entrée alias inconnu");
+    let new_master = derive_master_key(new_password, &signed.kdf).expect("nouvelle clé");
+    let sealed: SealedValue =
+        serde_json::from_value(entry["data"].clone()).expect("ciphertext alias");
+    let plaintext = open_bytes(&sealed, &new_master, "coffre:v1:alias-key:service-inconnu")
+        .expect("déchiffrement avec la nouvelle clé");
+    let value: serde_json::Value = serde_json::from_slice(&plaintext).expect("payload JSON");
+    assert_eq!(value["key"].as_str(), Some("secret-alias-inconnu"));
+}
+
+#[test]
 fn rotation_refuse_partage_et_urgence_non_reenveloppables() {
     let mut base = fixture("v4.coffre.json");
     base.emergency = Some(serde_json::json!({

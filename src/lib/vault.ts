@@ -78,6 +78,7 @@ import type {
   SharingIdentity,
   ShareRole,
 } from './sharing'
+import { isKnownAliasKeyService } from './types'
 import type {
   ActivityEvent,
   AliasKeyService,
@@ -544,7 +545,11 @@ const templateContentSchema = z.object({
 })
 
 const aliasKeyRecordSchema = z.object({
-  service: z.enum(['simplelogin', 'addy']),
+  // Chaîne bornée plutôt qu’énumération fermée : un service inscrit par une
+  // version plus récente (ex. futur fastmail) doit rester lisible et
+  // préservé tel quel ici, sans déchiffrement ni conversion. Les bornes
+  // gardent la valeur sûre dans l’AAD, l’id de manifeste et les clés de Map.
+  service: z.string().regex(/^[a-z0-9-]{1,32}$/),
   data: sealedSchema,
   createdAt: z.string().min(1).max(40),
   clock: clockSchema.optional(),
@@ -2028,7 +2033,15 @@ export async function openVaultFileWithMasterKey(
   generatorHistory.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
   const aliasKeys: Partial<Record<AliasKeyService, string>> = {}
+  let unknownAliasKey = false
   for (const record of file.aliasKeys ?? []) {
+    if (!isKnownAliasKeyService(record.service)) {
+      // Entrée d’une version plus récente : elle reste intacte dans
+      // file.aliasKeys et n’est ni déchiffrée ni exposée à l’interface.
+      // Son nom n’est jamais journalisé.
+      unknownAliasKey = true
+      continue
+    }
     try {
       const value = await openJson<{ key?: unknown }>(
         record.data,
@@ -2039,6 +2052,11 @@ export async function openVaultFileWithMasterKey(
     } catch {
       warnings.push('Une clé API d’alias n’a pas pu être déchiffrée.')
     }
+  }
+  if (unknownAliasKey) {
+    warnings.push(
+      'La clé d’un service d’alias non pris en charge a été conservée telle quelle et n’est pas utilisée.',
+    )
   }
 
   let webDavCredentials: WebDavCredentials | null = null
