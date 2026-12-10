@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Coffre
+GenericName=Gestionnaire de mots de passe
+Comment=Gestionnaire de mots de passe local-first chiffré, sans compte ni serveur
+Exec=app.coffre.desktop
+Icon=app.coffre.desktop
+Terminal=false
+Categories=Utility;Security;
+Keywords=mots de passe;coffre;chiffrement;passwords;vault;encryption;
+StartupWMClass=app.coffre.desktop

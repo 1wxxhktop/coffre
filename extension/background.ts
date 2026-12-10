@@ -1514,12 +1514,39 @@ const AUTOFILL_ON_LOAD_INTERVAL_MS = 10_000
  */
 async function autofillOnLoad(
   sender: chrome.runtime.MessageSender,
+  message: ExtensionMessage,
 ): Promise<{ ok?: boolean; filled?: number; error?: string }> {
   const tabId = sender.tab?.id
   const frameId = sender.frameId ?? 0
-  const url = typeof sender.url === 'string' ? sender.url : ''
-  if (!validTabFrame(tabId, frameId) || frameId !== 0 || !/^https:/i.test(url)) {
+  const senderUrl = typeof sender.url === 'string' ? sender.url : ''
+  if (
+    !validTabFrame(tabId, frameId) ||
+    frameId !== 0 ||
+    !/^https:/i.test(senderUrl)
+  ) {
     return { error: 'invalid' }
+  }
+
+  // Navigation SPA : sender.url reste celle de l’injection et ne reflète
+  // pas un pushState. Le content transmet donc son URL logique, acceptée
+  // seulement en HTTPS et sur la même origine que celle déclarée par le
+  // navigateur ; elle sert de clé au throttle ci-dessous.
+  let url = senderUrl
+  const candidate = typeof message.url === 'string' ? message.url : ''
+  if (candidate) {
+    try {
+      const parsed = new URL(candidate)
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.origin !== new URL(senderUrl).origin ||
+        candidate.length > 4096
+      ) {
+        return { error: 'invalid' }
+      }
+      url = candidate
+    } catch {
+      return { error: 'invalid' }
+    }
   }
 
   const host = hostFromUrl(url)
@@ -3038,7 +3065,7 @@ async function handle(
     case 'CONTENT_CONTEXT':
       return contentContext(sender)
     case 'AUTOFILL_ON_LOAD':
-      return autofillOnLoad(sender)
+      return autofillOnLoad(sender, message)
     case 'PASSKEY_REQUEST':
       return passkeyRequest(sender, message)
     case 'PASSKEY_CANCEL': {

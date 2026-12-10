@@ -1,0 +1,119 @@
+# Coffre — manifeste Flatpak (build local depuis les sources du dépôt).
+#
+# Statut : manifeste rédigé et relu, NON validé par un build Linux (la machine
+# de développement est macOS). Procédure complète, génération des sources
+# hors-ligne et points à vérifier au premier build : packaging/README.md.
+#
+# L'identifiant reprend celui de src-tauri/tauri.conf.json
+# (« identifier": "app.coffre.desktop") : les données survivent aux mises à
+# jour du paquet dans ~/.var/app/app.coffre.desktop.
+app-id: app.coffre.desktop
+
+# Runtime : GNOME Platform 51, construit sur le socle Freedesktop SDK 26.08
+# (même branche d'extensions). Choix détaillé dans packaging/README.md :
+# org.freedesktop.Platform seul ne fournit pas WebKitGTK 4.1, qu'exige la
+# WebView Tauri 2 ; GNOME Platform le fournit.
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+
+# Le binaire est installé sous ce nom dans /app/bin (voir build-commands) ;
+# c'est aussi le mode « hôte de messagerie native » du pont navigateur
+# (src-tauri/src/bridge.rs), déclenché par les arguments du navigateur.
+command: app.coffre.desktop
+
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node22
+  - org.freedesktop.Sdk.Extension.rust-stable
+
+build-options:
+  append-path: /usr/lib/sdk/node22/bin:/usr/lib/sdk/rust-stable/bin
+
+# Autorisations minimales, justifiées une par une dans packaging/README.md
+# (« Flatpak : autorisations »). Aucun accès au dossier personnel au-delà
+# des portails : l'import/export de fichiers passe par les dialogues natifs
+# (portail de fichiers), pas par --filesystem=home.
+finish-args:
+  # Affichage de la fenêtre (Wayland, repli X11/XWayland).
+  - --socket=wayland
+  - --socket=fallback-x11
+  # Mémoire partagée X11/WebKitGTK (socket=fallback-x11 l'exige).
+  - --share=ipc
+  # Rendu accéléré WebKitGTK (EGL/GBM).
+  - --device=dri
+  # Réseau : uniquement pour les fonctions optionnelles désactivées par
+  # défaut — recherche de mises à jour (GitHub, action explicite),
+  # surveillance HIBP par plage (opt-in), synchronisation LAN + découverte
+  # mDNS (action explicite). Le coffre fonctionne hors ligne sans cela.
+  - --share=network
+  # Trousseau système : la caisse `keyring` Linux (sync-secret-service)
+  # parle au service org.freedesktop.secrets de la session D-Bus pour
+  # stocker la clé maîtresse et la clé de session du pont navigateur.
+  - --talk-name=org.freedesktop.secrets
+  # Notifications natives (tauri-plugin-notification).
+  - --talk-name=org.freedesktop.Notifications
+  # Icône de barre système (tray-icon de Tauri, src-tauri/src/tray.rs).
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-run/tray-icon:create
+
+modules:
+  - name: coffre
+    buildsystem: simple
+    build-options:
+      env:
+        CARGO_HOME: /run/build/coffre/cargo-home
+        XDG_CACHE_HOME: /run/build/coffre/flatpak-node/cache
+        npm_config_cache: /run/build/coffre/flatpak-node/npm-cache
+        npm_config_offline: "true"
+    sources:
+      # Arbre complet du dépôt (ce manifeste est dans packaging/flatpak/).
+      # Pour un build de validation, partir d'un clone propre : le contenu
+      # de l'arbre, .git compris, est copié dans l'environnement de build.
+      - type: dir
+        path: ../..
+      - type: file
+        path: app.coffre.desktop
+      - type: file
+        path: app.coffre.desktop.metainfo.xml
+      # Sources hors-ligne générées sur la machine Linux AVANT le build
+      # (flatpak-cargo-generator depuis src-tauri/Cargo.lock,
+      # flatpak-node-generator depuis un package-lock.json temporaire) :
+      # commandes exactes dans packaging/README.md. Ces deux fichiers sont
+      # absents du dépôt tant qu'ils n'ont pas été générés.
+      - cargo-sources.json
+      - node-sources.json
+    build-commands:
+      # Pointage de Cargo vers les sources vendues ci-dessus (convention du
+      # guide Flatpak de Tauri).
+      - mkdir -p src-tauri/.cargo
+      - "printf '[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.vendored-sources]\ndirectory = \"/run/build/coffre/cargo/vendor\"\n' > src-tauri/.cargo/config.toml"
+      # Frontend : mêmes scripts que `bun run ...` côté dépôt, exécutés par
+      # Node (l'extension SDK node22) à partir des dépendances hors-ligne.
+      # `build` produit dist/, `extension:build` dist-extension/, et
+      # stage-extension.mjs copie l'extension dans les ressources desktop
+      # (équivalent du beforeBuildCommand de src-tauri/tauri.conf.json).
+      - npm install --offline --ignore-scripts
+      - npm run build
+      - npm run extension:build
+      - node scripts/stage-extension.mjs
+      # COFFRE_UPDATER_PUBKEY est volontairement retirée : sans elle,
+      # updater_info déclare les mises à jour « non configurées ». Dans un
+      # sandbox, le binaire est en lecture seule et l'auto-remplacement de
+      # Tauri ne peut pas fonctionner (voir packaging/README.md).
+      - env -u COFFRE_UPDATER_PUBKEY cargo build --release --frozen --manifest-path src-tauri/Cargo.toml
+      - install -Dm755 src-tauri/target/release/coffre /app/bin/app.coffre.desktop
+      - install -Dm644 app.coffre.desktop /app/share/applications/app.coffre.desktop
+      - install -Dm644 app.coffre.desktop.metainfo.xml /app/share/metainfo/app.coffre.desktop.metainfo.xml
+      # Icônes reprises de src-tauri/icons (icon.png fait 512x512).
+      - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/app.coffre.desktop.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/app.coffre.desktop.png
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/app.coffre.desktop.png
+      - install -Dm644 src-tauri/icons/64x64.png /app/share/icons/hicolor/64x64/apps/app.coffre.desktop.png
+      - install -Dm644 src-tauri/icons/32x32.png /app/share/icons/hicolor/32x32/apps/app.coffre.desktop.png
+      # Copie embarquée de l'extension : le code la cherche dans
+      # resource_dir()/extension (extension_store.rs). L'emplacement exact
+      # sous Flatpak est à confirmer au premier lancement (voir README) ;
+      # les trois copies candidates ci-dessous seront réduites à la bonne.
+      - cp -a src-tauri/resources/extension /app/share/coffre/resources/extension
+      - cp -a src-tauri/resources/extension /app/share/app.coffre.desktop/resources/extension
+      - cp -a src-tauri/resources/extension /app/resources/extension
