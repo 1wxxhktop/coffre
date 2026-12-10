@@ -89,9 +89,10 @@ import type { VaultIntegrityReport } from '../lib/vault'
 interface SettingsDialogProps {
   onClose: () => void
   onImported?: () => void
+  initialPage?: SettingsPage
 }
 
-type SettingsPage =
+export type SettingsPage =
   | 'general'
   | 'sync'
   | 'security'
@@ -120,7 +121,7 @@ const SETTINGS_PAGES: Array<{
   { id: 'danger', label: 'Zone dangereuse', icon: Trash2 },
 ]
 
-export function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
+export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDialogProps) {
   const { settings, updateSettings } = useSettings()
   const { tt } = useI18n()
   const {
@@ -194,7 +195,7 @@ export function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
   const [showEmergencyKit, setShowEmergencyKit] = useState(false)
   const [showKdbxExport, setShowKdbxExport] = useState(false)
   const [showCxfExport, setShowCxfExport] = useState(false)
-  const [page, setPage] = useState<SettingsPage>('general')
+  const [page, setPage] = useState<SettingsPage>(initialPage ?? 'general')
   const [mobilePageOpen, setMobilePageOpen] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
 

@@ -38,6 +38,7 @@ import type { ItemFilter } from '../lib/filters'
 import { usageTimestamp, type UsageMap } from '../lib/usage'
 import { BACKUP_ALERT_TEXTS, type BackupAlert } from '../lib/backup'
 import { lowRecoveryCodeItems } from '../lib/recoveryCodes'
+import { pendingConflictItems } from '../lib/syncConflicts'
 import {
   itemSubtitle,
   itemTypeLabel,
@@ -64,7 +65,7 @@ interface DashboardProps {
   onOpenFilter: (filter: ItemFilter) => void
   onOpenVault: (vaultId: string) => void
   onAddVault: () => void
-  onOpenSettings: () => void
+  onOpenSettings: (page?: 'sync') => void
 }
 
 interface WatchCategory {
@@ -100,6 +101,7 @@ export function Dashboard({
   const { tt } = useI18n()
   const activeItems = items.filter((item) => !item.deletedAt)
   const lowRecovery = lowRecoveryCodeItems(activeItems)
+  const pendingConflicts = pendingConflictItems(items)
   const trashed = items.length - activeItems.length
   const logins = activeItems.filter((item) => item.type === 'login')
   const passkeys = activeItems.filter((item) => item.type === 'passkey')
@@ -335,6 +337,30 @@ export function Dashboard({
         </div>
       </section>
 
+      {pendingConflicts.length > 0 && (
+        <div className="dashboard-backup-alert" role="status">
+          <AlertTriangle size={18} />
+          <div className="dashboard-backup-alert__body">
+            <strong>{tt('Conflits à examiner')}</strong>
+            <p>
+              {pendingConflicts.length === 1
+                ? tt('Un élément présente un conflit de synchronisation à examiner dans vos coffres.')
+                : tt('{count} éléments présentent un conflit de synchronisation à examiner dans vos coffres.').replace(
+                    '{count}',
+                    String(pendingConflicts.length),
+                  )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            onClick={() => onOpenSettings('sync')}
+          >
+            {tt('Examiner')}
+          </button>
+        </div>
+      )}
+
       {backupAlert && (
         <div
           className={`dashboard-backup-alert dashboard-backup-alert--${backupAlert.level}`}
@@ -348,7 +374,7 @@ export function Dashboard({
           <button
             type="button"
             className="button button--secondary button--sm"
-            onClick={onOpenSettings}
+            onClick={() => onOpenSettings()}
           >
             {tt('Réglages')}
           </button>
@@ -531,7 +557,7 @@ export function Dashboard({
                 <button
                   type="button"
                   className="button button--secondary button--sm"
-                  onClick={onOpenSettings}
+                  onClick={() => onOpenSettings()}
                 >
                   {tt('Réglages')}
                 </button>

@@ -92,6 +92,8 @@ import type { StateUpdate } from '../lib/stateUpdate'
 const ItemDialog = lazy(() =>
   import('./ItemDialog').then((module) => ({ default: module.ItemDialog })),
 )
+import type { SettingsPage } from './SettingsDialog'
+
 const SettingsDialog = lazy(() =>
   import('./SettingsDialog').then((module) => ({ default: module.SettingsDialog })),
 )
@@ -215,6 +217,7 @@ export function VaultApp() {
   const [editOnOpenId, setEditOnOpenId] = useState<string | null>(null)
   const [createType, setCreateType] = useState<ItemType | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsInitialPage, setSettingsInitialPage] = useState<SettingsPage>('general')
   const [securityOpen, setSecurityOpen] = useState(false)
   const [securityCategory, setSecurityCategory] = useState<SecurityCategory | null>(null)
   // Un filtre de coffre supprimé retombe sur « tous les coffres » sans effet
@@ -1255,7 +1258,10 @@ export function VaultApp() {
         onAddVault={() => setVaultForm({ mode: 'create' })}
         onRenameVault={(vault) => setVaultForm({ mode: 'rename', vault })}
         onDeleteVault={setVaultToDelete}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={(page) => {
+                setSettingsInitialPage(page ?? 'general')
+                setSettingsOpen(true)
+              }}
         onOpenSecurity={() => setSecurityOpen(true)}
         onOpenGenerator={() => setGeneratorOpen(true)}
         securityReport={securityReport}
@@ -1515,7 +1521,10 @@ export function VaultApp() {
               onAddVault={() => setVaultForm({ mode: 'create' })}
               syncPending={syncPending}
               lastSavedAt={file?.updatedAt ?? null}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={(page) => {
+                setSettingsInitialPage(page ?? 'general')
+                setSettingsOpen(true)
+              }}
             />
           </main>
         ) : (
@@ -1973,6 +1982,7 @@ export function VaultApp() {
             onCheckBreaches={() => void checkBreaches()}
             onOpenSettings={() => {
               setSecurityOpen(false)
+              setSettingsInitialPage('general')
               setSettingsOpen(true)
             }}
             onClose={() => setSecurityOpen(false)}
@@ -1984,9 +1994,16 @@ export function VaultApp() {
       <AutoTypePicker />
 
       {settingsOpen && (
-        <Suspense fallback={<DialogLoading fullscreen onClose={() => setSettingsOpen(false)} />}>
+        <Suspense fallback={<DialogLoading fullscreen onClose={() => {
+              setSettingsOpen(false)
+              setSettingsInitialPage('general')
+            }} />}>
           <SettingsDialog
-            onClose={() => setSettingsOpen(false)}
+            initialPage={settingsInitialPage}
+            onClose={() => {
+              setSettingsOpen(false)
+              setSettingsInitialPage('general')
+            }}
             onImported={() => {
               setView('vault')
               setFilter('all')

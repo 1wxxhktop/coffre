@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
+  AlertTriangle,
   CalendarClock,
   FileText,
   Fingerprint,
@@ -39,6 +40,7 @@ import type { UsageMap } from '../lib/usage'
 import { useSettings } from '../state/SettingsProvider'
 import { securityTone, type SecurityReport } from '../lib/security'
 import { collectExpiries } from '../lib/expiry'
+import { pendingConflictItems } from '../lib/syncConflicts'
 
 interface SidebarProps {
   vaults: VaultSummary[]
@@ -55,7 +57,7 @@ interface SidebarProps {
   onAddVault: () => void
   onRenameVault: (vault: VaultSummary) => void
   onDeleteVault: (vault: VaultSummary) => void
-  onOpenSettings: () => void
+  onOpenSettings: (page?: 'sync') => void
   onOpenSecurity: () => void
   onOpenGenerator: () => void
   securityReport: SecurityReport
@@ -127,13 +129,17 @@ export function Sidebar({
   onClose,
 }: SidebarProps) {
   const { settings } = useSettings()
-  const { t } = useI18n()
+  const { t, tt } = useI18n()
   const compact = useMediaQuery('(max-width: 767px)')
   const asideRef = useRef<HTMLElement>(null)
   const tone = securityTone(securityReport.score)
   const SecurityIcon = securityReport.affected > 0 ? ShieldAlert : ShieldCheck
   const scopedItems = vaultFilter === 'all' ? items : items.filter((item) => item.vaultId === vaultFilter)
   const expiringCount = collectExpiries(scopedItems).length
+  const pendingConflicts = pendingConflictItems(scopedItems)
+  const conflictLabel = pendingConflicts.length
+    ? tt('Conflits à examiner') + ' — ' + pendingConflicts.length + ' ' + tt('élément(s) avec un conflit de synchronisation')
+    : ''
   const activeVault =
     vaultFilter === 'all'
       ? null
@@ -391,13 +397,29 @@ export function Sidebar({
         </div>
 
         <div className="sidebar__footer">
+          {pendingConflicts.length > 0 && (
+            <button
+              type="button"
+              className="sidebar__security sidebar__security--warning"
+              aria-label={conflictLabel}
+              title={conflictLabel}
+              onClick={() => {
+                onOpenSettings('sync')
+                onClose()
+              }}
+            >
+              <AlertTriangle size={16} />
+              <span>{tt('Conflits à examiner')}</span>
+              <span className="sidebar__count">{pendingConflicts.length}</span>
+            </button>
+          )}
           {syncPending && (
             <button
               type="button"
               className="sidebar__security sidebar__security--warning"
               aria-label={t('sidebar.sync')}
               onClick={() => {
-                onOpenSettings()
+                onOpenSettings('sync')
                 onClose()
               }}
             >
@@ -461,7 +483,7 @@ export function Sidebar({
               type="button"
               className="sidebar__action sidebar__action--settings"
               onClick={() => {
-                onOpenSettings()
+                onOpenSettings('sync')
                 onClose()
               }}
               aria-label={t('sidebar.settings')}
