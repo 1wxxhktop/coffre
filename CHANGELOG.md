@@ -11,6 +11,12 @@
   reste limitée aux services connus. Attention retour arrière : les versions
   antérieures rejettent toujours ces fichiers, ne les rouvrez pas avec une
   version plus ancienne.
+- Android : **passkeys via Credential Manager** (Android 14+). Coffre peut
+  signer les passkeys déjà présentes dans le coffre dans les navigateurs
+  compatibles, après authentification système. Le cache reste en mémoire,
+  seules les métadonnées sont exposées à Kotlin et la clé privée reste dans
+  Rust. La création depuis Android n’est pas encore proposée ; elle reste
+  disponible depuis le site avec l’extension. Désactivé par défaut.
 
 ## 0.18.0 — 10 décembre 2026
 
