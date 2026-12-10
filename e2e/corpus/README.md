@@ -13,16 +13,19 @@ Playwright.
 
 ## Contenu
 
-- `pages/*.html` : 50 pages autonomes, sans script ni requête externe.
+- `pages/*.html` : 54 pages autonomes, sans requête externe. Les pages
+  classiques n'ont aucun script ; les pages `*-open-shadow` ouvrent un shadow
+  root via un petit script inline, rejoué par le harnais (JSDOM ne prend pas
+  en charge le Shadow DOM déclaratif).
 - `expected/*.expected.json` : comportement attendu pour chaque page.
 - `baseline.json` : taux de référence, revu manuellement après chaque
   amélioration du détecteur.
 
 | Catégorie | Pages | Attendu |
 | --- | ---: | --- |
-| `login` | 16 | `login` |
+| `login` | 19 | `login` |
 | `signup` | 7 | `signup` |
-| `change` | 5 | `signup` (nouveau mot de passe et confirmation) |
+| `change` | 6 | `signup` (nouveau mot de passe et confirmation) |
 | `card` | 6 | `card` |
 | `identity` | 6 | `identity` |
 | `negative` | 10 | `null` |
@@ -71,9 +74,11 @@ de `name` ou de `placeholder` artificiels pour forcer un résultat.
 
 ## Limites connues
 
-- Le Shadow DOM, les iframes et les formulaires créés après un délai ne sont
-  pas encore représentés : le détecteur travaille sur un `Document` unique et
-  l’injection `allFrames` couvre les iframes.
+- Les shadow roots ouverts sont représentés (`pages/*-open-shadow.html`) et
+  traversés récursivement par le détecteur ; les shadow roots fermés restent
+  indétectables par construction. Les iframes et les formulaires créés après
+  un délai ne sont pas représentés : le détecteur travaille sur un `Document`
+  unique et l'injection `allFrames` couvre les iframes.
 - JSDOM ne calcule pas la mise en page. La visibilité est testée avec
   `hidden`, `aria-hidden`, `display`, `visibility` et `opacity`.
 - L’échantillon Playwright dédié au corpus reste à ajouter ; le smoke de

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
+  DEEP_QUERY_MAX_ROOTS,
   detectAutofillFields,
+  detectLoginFields,
   isVisible,
   type DetectedAutofill,
 } from '../../extension/detect'
@@ -86,11 +88,44 @@ function mount(html: string): Document {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   document.head.innerHTML = parsed.head.innerHTML
   document.body.innerHTML = parsed.body.innerHTML
+  // Les pages shadow créent leurs shadow roots ouverts via un script
+  // inline (JSDOM ne prend pas en charge le Shadow DOM déclaratif et
+  // n'exécute pas les scripts posés par innerHTML) : on rejoue ces
+  // scripts après montage. Les pages classiques n'ont aucun script.
+  for (const script of Array.from(document.querySelectorAll('script'))) {
+    const clone = document.createElement('script')
+    clone.textContent = script.textContent ?? ''
+    script.remove()
+    document.body.appendChild(clone)
+  }
   return document
 }
 
+/** Éléments portant data-corpus-ref, y compris dans les shadow roots ouverts. */
+function elementsByRef(ref: string): HTMLElement[] {
+  const results: HTMLElement[] = []
+  const seenRoots = new Set<object>()
+  const queue: Array<Document | ShadowRoot> = [document]
+  while (queue.length > 0) {
+    const root = queue.shift()!
+    if (seenRoots.has(root)) continue
+    seenRoots.add(root)
+    results.push(
+      ...Array.from(
+        root.querySelectorAll<HTMLElement>(`[data-corpus-ref="${ref}"]`),
+      ),
+    )
+    for (const element of Array.from(root.querySelectorAll('*'))) {
+      if (element.shadowRoot && !seenRoots.has(element.shadowRoot)) {
+        queue.push(element.shadowRoot)
+      }
+    }
+  }
+  return results
+}
+
 function byRef(ref: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-corpus-ref="${ref}"]`)
+  return elementsByRef(ref)[0] ?? null
 }
 
 function fieldRefs(
@@ -169,9 +204,7 @@ function evaluate(entry: CorpusCase): Outcome {
 }
 
 function validateReference(entry: CorpusCase, ref: string, field: string): void {
-  const elements = document.querySelectorAll(
-    `[data-corpus-ref="${ref}"]`,
-  )
+  const elements = elementsByRef(ref)
   expect(
     elements.length,
     `${entry.case} · ${field} · référence « ${ref} » absente ou ambiguë`,
@@ -180,8 +213,8 @@ function validateReference(entry: CorpusCase, ref: string, field: string): void 
 
 describe('corpus de détection de formulaires (E12)', () => {
   it('contient des paires page/attente complètes et valides', () => {
-    expect(CASES).toHaveLength(50)
-    expect(Object.keys(PAGES)).toHaveLength(50)
+    expect(CASES).toHaveLength(54)
+    expect(Object.keys(PAGES)).toHaveLength(54)
     expect(BASELINE.cases).toBe(CASES.length)
 
     const categories = new Set([
@@ -253,5 +286,47 @@ describe('corpus de détection de formulaires (E12)', () => {
         `catégorie ${category} : ${categoryRate * 100} % < ${baseline * 100} %`,
       ).toBeGreaterThanOrEqual(baseline - 1e-9)
     }
+  })
+
+  it('plafonne la traversée des shadow roots sans erreur', () => {
+    const shadowDecoy = (): void => {
+      const decoy = document.createElement('x-decoy')
+      document.body.appendChild(decoy)
+      decoy.attachShadow({ mode: 'open' }).innerHTML = '<span>piège</span>'
+    }
+    const loginHost = (): void => {
+      const host = document.createElement('x-login')
+      document.body.appendChild(host)
+      host.attachShadow({ mode: 'open' }).innerHTML = `
+        <form>
+          <input type="email" autocomplete="username" />
+          <input type="password" autocomplete="current-password" />
+        </form>`
+    }
+
+    // Formulaire réel au-delà du plafond de racines : la recherche tronque
+    // proprement (aucune erreur, aucun champ deviné dans les racines sautées).
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    for (let index = 0; index < DEEP_QUERY_MAX_ROOTS + 5; index += 1) {
+      shadowDecoy()
+    }
+    loginHost()
+    let beyond: ReturnType<typeof detectLoginFields> | undefined
+    expect(() => {
+      beyond = detectLoginFields(document)
+    }).not.toThrow()
+    expect(beyond?.password).toBeNull()
+
+    // Formulaire réel avant le plafond : il reste détecté malgré les
+    // racines piéges qui suivent.
+    document.body.innerHTML = ''
+    loginHost()
+    for (let index = 0; index < DEEP_QUERY_MAX_ROOTS + 5; index += 1) {
+      shadowDecoy()
+    }
+    const within = detectLoginFields(document)
+    expect(within.password).not.toBeNull()
+    expect(within.username).not.toBeNull()
   })
 })
