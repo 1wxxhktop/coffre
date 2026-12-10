@@ -804,6 +804,67 @@ longueur entre stdin/stdout et un socket local.
   publication sur le Chrome Web Store avec un autre identifiant exigera de
   régénérer le manifeste d’hôte natif.
 
+### 2.11.1 CLI via le pont desktop (Unix, lot X11)
+
+`coffre-cli` peut servir `list`, `get` et `totp` sans lire le mot de
+passe dans le terminal, en parlant à l'application desktop déverrouillée par
+le même socket Unix que l'extension (§ 2.11 : dossier 0700, socket 0600, même
+utilisateur). Le canal est le protocole v2 inchangé (ECDH P-256, HKDF-SHA-256,
+AES-256-GCM, AAD session/direction/compteur) ; seuls des types de messages
+additifs `cli-list`, `cli-get`, `cli-totp` sont ajoutés, de sorte qu'un desktop
+antérieur répond simplement `unknown-type` et que le CLI retombe sur la
+lecture du fichier avec le mot de passe saisi dans le terminal. Aucun bump de
+version de protocole n'est requis. Windows/named pipe est hors périmètre
+(lot séparé) : sur cette plateforme, le CLI utilise toujours le terminal. La
+commande `run` n'est pas servie par le pont : elle passe intégralement par le
+chemin fichier local existant (mot de passe terminal, parsing `--env`/`--env-file`
+et lancement du sous-processus côté CLI), sans aucun spawn via le pont.
+
+- **Appairage distinct.** Le CLI génère sa paire ECDH et demande l'association
+  (`pair-begin` avec `client: "cli"`) ; l'application affiche le code et
+  l'empreinte du CLI, le CLI affiche les mêmes valeurs sur stderr, et
+  l'utilisateur confirme dans l'application. La clé de session du CLI est
+  stockée séparément de celle de l'extension (`bridge/cli-session.key`, mode
+  0600, dossier 0700, sous Unix — y compris Linux, car le CLI doit pouvoir la
+  relire sans trousseau système) : appairer le CLI n'invalide jamais
+  l'extension, et réciproquement. La révocation du pont dans les réglages
+  efface les deux clés. Le CLI ne reçoit jamais la clé maîtresse ni le mot de
+  passe maître.
+- **Modèle de confiance, identique à celui de l'extension.** Tant que
+  l'application est déverrouillée, tout processus local du même utilisateur
+  qui possède la clé du CLI (fichier ci-dessus) peut demander des champs au
+  pont — exactement comme un processus possédant la clé de l'extension peut
+  demander des remplissages. Le socket 0600 et l'appairage ne protègent pas
+  contre un logiciel déjà exécuté dans la session de l'utilisateur ; ils
+  protègent contre les autres comptes et contre les lecteurs passifs des
+  trames. Le CLI, lui, ne demande jamais la clé maîtresse.
+- **Minimisation.** `cli-list` ne renvoie que id, type, titre et nom
+  d'utilisateur (ce que `list` affiche déjà, plus l'id qui sert à cibler
+  `cli-get`) ; `cli-get` ne renvoie que le
+  champ demandé (password, username, notes, première URL, ou champ
+  personnalisé par étiquette — liste fermée côté application) ; `cli-totp`
+  renvoie le code calculé par l'application, jamais le secret TOTP. Le champ
+  `get --field json` n'est pas servi par le pont : le CLI retombe alors sur le
+  fichier. Les requêtes portent les ids de coffres lus dans l'en-tête clair du
+  fichier passé au CLI ; sans intersection avec les coffres déverrouillés,
+  l'application refuse (le CLI retombe sur son fichier plutôt que de servir
+  silencieusement un autre coffre déverrouillé).
+- **Journalisation.** Chaque opération CLI qui révèle quelque chose est
+  inscrite au journal d'activité chiffré (`cli-access` : `list`, ou
+  `get:<titre>` / `totp:<titre>`, hôte `cli`) **avant** l'envoi de la valeur.
+  Aucun secret n'est écrit dans le journal ni en log.
+- **Pas de limitation de débit.** Le pont ne borne ni le débit ni le volume
+  des requêtes CLI : un processus local du même utilisateur qui détient la clé
+  du CLI peut vider le coffre déverrouillé champ par champ. La journalisation
+  `cli-access` rend un tel vidage visible a posteriori, mais rien ne le
+  limite — cohérent avec le modèle même-utilisateur déjà décrit ci-dessus.
+- **Repli.** Application absente, verrouillée, appairage refusé/expiré,
+  coffre différent ou réponse illisible : le CLI retombe sur la saisie du mot
+  de passe existante (terminal ou `--password-stdin`). `--no-bridge` et
+  `--password-stdin` désactivent le pont. Les autres commandes du CLI
+  (`run`, `ssh-sign`, `ssh-config`, `git-credential`, `scan`) ne passent pas
+  par le pont dans cette phase : `run` lit toujours le fichier localement.
+
 ### 2.12 Tableau de bord Sécurité
 
 L’analyse de sécurité est entièrement locale et ne conserve aucun résultat :
