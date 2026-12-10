@@ -17,6 +17,12 @@
   verrouillée ou refuse ; `--no-bridge` désactive le pont. Détails et limites
   (même modèle de confiance que le pont extension) dans `docs/SECURITY.md`
   § 2.11.1. Windows exclu pour l'instant.
+- Extension (tests navigateur) : le harnais smoke vérifie aussi le remplissage
+  automatique au chargement opt-in sur une page à shadow root ouvert
+  (/shadow-login servie en HTTPS par le segment dédié, sans interaction menu ni
+  popup) et un shadow root ouvert imbriqué dans un autre (/shadow-login-nested,
+  remplissage via le menu contextuel sur la cible HTTP, le remplissage au
+  chargement exigeant HTTPS), en navigateur réel (Chromium).
 - Android : **passkeys via Credential Manager** (Android 14+). Coffre peut
   signer les passkeys déjà présentes dans le coffre dans les navigateurs
   compatibles, après authentification système. Le cache reste en mémoire,
@@ -95,7 +101,7 @@ Version mineure : application Android (déverrouillage biométrique, remplissage
   service worker collecte récursivement les racines ouvertes, plafonné
   comme la détection) — vérifié en navigateur réel par le harnais smoke
   (page /shadow-login, remplissage via le popup et via le menu
-  contextuel). Les shadow
+  Les shadow
   roots fermés restent indétectables par construction et ne sont jamais
   contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
   le clic. La traversée est plafonnée par recherche, détection comme
