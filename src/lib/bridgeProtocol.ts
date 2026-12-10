@@ -31,6 +31,13 @@ export interface BridgePairBegin {
   type: 'pair-begin'
   publicKey: string
   /**
+   * Type de client demandeur (additif, protocole v2 inchangé). Absent =
+   * extension navigateur historique. 'cli' = coffre-cli sur Unix : l'appairage
+   * utilise alors un emplacement de clé distinct, pour ne jamais écraser la
+   * clé de l'extension.
+   */
+  client?: 'cli'
+  /**
    * Demande de récupération de la clé existante. L’application ne la traite
    * que si elle possède déjà une clé ; sinon elle refait un appairage normal.
    */
@@ -59,6 +66,8 @@ export interface BridgeHello {
   session: string
   paired: boolean
   unlocked: boolean
+  /** Écho du type de client de la connexion (additif). */
+  client?: 'extension' | 'cli'
 }
 
 export interface BridgePlainMessage {

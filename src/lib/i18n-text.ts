@@ -333,6 +333,11 @@ export const EN_TEXT: Record<string, string> = {
   Appairage: 'Pairing',
   Partage: 'Share',
   'Remplissage par l’extension': 'Extension fill',
+  'Accès par le CLI': 'CLI access',
+  'Associer le CLI Coffre': 'Pair the Coffre CLI',
+  'Le CLI Coffre demande à se connecter à ce coffre.':
+    'The Coffre CLI asks to connect to this vault.',
+  'Empreinte du CLI': 'CLI fingerprint',
   'Avertissement anti-hameçonnage': 'Phishing warning',
   'Agent SSH': 'SSH agent',
   Appel: 'Phone call',

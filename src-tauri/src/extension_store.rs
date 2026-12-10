@@ -32,6 +32,10 @@ const MAX_KEY_LENGTH: usize = 256;
 
 #[cfg(target_os = "macos")]
 const BRIDGE_KEY_FILE: &str = "bridge/session.key";
+/// Clé d'appairage du CLI (lot X11) : toujours un fichier privé sous Unix,
+/// y compris sous Linux, car coffre-cli doit pouvoir la relire sans trousseau.
+#[cfg(unix)]
+const BRIDGE_CLI_KEY_FILE: &str = "bridge/cli-session.key";
 #[cfg(not(target_os = "macos"))]
 const BRIDGE_KEY_ACCOUNT: &str = "bridge:session";
 
@@ -47,14 +51,14 @@ fn valid_key(secret: &str) -> bool {
         })
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn restrict(path: &Path, mode: u32) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).map_err(|error| error.to_string())
 }
 
 /// Écrit la clé dans un fichier privé, par remplacement atomique.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn write_key_file(path: &Path, secret: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -132,6 +136,67 @@ pub fn bridge_key_delete<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     {
         let _ = app;
         crate::keychain_delete(BRIDGE_KEY_ACCOUNT.to_string())
+    }
+}
+
+/// Relit la clé d'appairage du CLI ; `None` si aucune n'est enregistrée.
+/// Sous Unix elle vit dans un fichier privé (mode 0600) lisible par
+/// `coffre-cli` ; ailleurs le pont CLI n'est pas pris en charge (phase Unix).
+#[tauri::command]
+pub fn bridge_cli_key_load<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, String> {
+    #[cfg(unix)]
+    {
+        let path = data_dir(&app)?.join(BRIDGE_CLI_KEY_FILE);
+        match fs::read_to_string(&path) {
+            Ok(secret) => {
+                let secret = secret.trim().to_string();
+                Ok(valid_key(&secret).then_some(secret))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+/// Enregistre la clé d'appairage du CLI, dans son fichier privé distinct de
+/// celui de l'extension : appairer le CLI n'écrase jamais la session du
+/// navigateur.
+#[tauri::command]
+pub fn bridge_cli_key_store<R: Runtime>(app: AppHandle<R>, secret: String) -> Result<(), String> {
+    if !valid_key(&secret) {
+        return Err("Clé d'appairage invalide.".into());
+    }
+    #[cfg(unix)]
+    {
+        write_key_file(&data_dir(&app)?.join(BRIDGE_CLI_KEY_FILE), &secret)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+        Err("Le pont CLI n'est pas pris en charge sur cette plateforme".into())
+    }
+}
+
+/// Oublie la clé d'appairage du CLI. Une clé absente n'est pas une erreur.
+#[tauri::command]
+pub fn bridge_cli_key_delete<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        match fs::remove_file(data_dir(&app)?.join(BRIDGE_CLI_KEY_FILE)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+        Ok(())
     }
 }
 
