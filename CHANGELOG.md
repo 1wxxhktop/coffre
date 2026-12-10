@@ -14,6 +14,19 @@
   licence et mots de passe dans les URL) : garder la version actuelle,
   restaurer la perdante ou choisir champ par champ. Toute restauration
   crée une version d'historique réversible.
+- CLI : nouvelle commande `coffre scan <chemin>` en lecture seule (aucun
+  coffre ouvert, aucune écriture) qui détecte des secrets en clair dans des
+  fichiers — clés privées PEM, clés AWS, jetons GitHub/Stripe/Slack, clés
+  `sk-…`, JWT, URL avec mot de passe, affectations sensibles et chaînes à
+  haute entropie — en respectant `.gitignore`, avec retour masqué (quatre
+  premiers caractères et longueur pour les secrets de plus de 8 caractères,
+  longueur seule — aucun préfixe — pour les secrets courts) et codes de
+  sortie 0 (aucun secret dans les fichiers analysés), 1 (trouvaille), 2
+  (erreur d’usage ou racine inaccessible). Un `.gitignore` n’est lu que
+  s’il est régulier, de 1 Mio au plus et canoniquement dans l’arbre analysé ;
+  les fichiers ignorés (trop volumineux, illisibles, `.gitignore` non
+  conforme) sont comptés dans le bilan. L’import dans le coffre
+  (`--import`) est reporté.
 - Extension : la détection des formulaires perce désormais les **shadow
   roots ouverts** du document courant (connexion, code à usage unique,
   changement de mot de passe, cartes et identités), récursivement — vérifié
