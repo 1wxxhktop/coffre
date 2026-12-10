@@ -80,7 +80,7 @@ function securityReport(): SecurityReport {
 describe('Sidebar — badge des conflits de synchronisation', () => {
   let container: HTMLDivElement
   let root: Root
-  let onOpenSettings: Mock<() => void>
+  let onOpenSettings: Mock<(page?: 'sync') => void>
   let onClose: Mock<() => void>
 
   beforeEach(() => {
@@ -88,7 +88,7 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
     container = document.createElement('div')
     document.body.append(container)
     root = createRoot(container)
-    onOpenSettings = vi.fn<() => void>()
+    onOpenSettings = vi.fn<(page?: 'sync') => void>()
     onClose = vi.fn<() => void>()
   })
 
@@ -147,7 +147,17 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
       button?.click()
     })
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    expect(onOpenSettings).toHaveBeenCalledWith('sync')
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ouvre les réglages sur la page générale, pas sur la synchronisation', () => {
+    render([loginItem({ id: 'i_1' })])
+    act(() => {
+      document.querySelector<HTMLButtonElement>('.sidebar__action--settings')?.click()
+    })
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    expect(onOpenSettings).toHaveBeenCalledWith()
   })
 
   it('n’affiche pas le badge sans conflit en attente', () => {

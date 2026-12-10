@@ -304,7 +304,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| U14 | Cinq défauts visibles (Verrouiller coupé, réglages, initiales, libellé, conseil inadapté) | P0 | 0.18.x | S | À faire | — |
+| U14 | Quatre défauts visibles (Verrouiller coupé, initiales, libellé, conseil inadapté) | P0 | 0.18.x | S | À faire | — |
 | U01 | Assistant de migration | P1 | 0.19 | M | À faire | — |
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19 | S | À faire | — |
@@ -381,21 +381,19 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
 
 ### Pistes A et B — Interface
 
-#### U14 — Cinq défauts visibles
+#### U14 — Quatre défauts visibles
 
 | # | Défaut constaté | Cause | Résultat attendu |
 | --- | --- | --- | --- |
 | 1 | « Verrouiller » est coupé de moitié en bas de la barre latérale | Trois colonnes égales dans `.sidebar__footer-actions` (`app.css`). Le bouton va jusqu’à 324 px alors que la barre s’arrête à 272 px, mesuré à 1180, 1366, 1440 et 1920 px | Bouton entièrement visible et cliquable, en français et en anglais |
-| 2 | « Réglages » s’ouvre sur « Synchronisation » | `onOpenSettings('sync')` écrit en dur sur `.sidebar__action--settings` (`Sidebar.tsx`) | Ouverture sur « Général ». Les alertes de synchronisation et de conflits continuent d’ouvrir « Synchronisation » |
-| 3 | Initiales trompeuses : « Banque Postale » affiche L, « Impots.gouv » affiche G | `monogramForHost` prend l’initiale du domaine (`serviceIcons.ts`) | Initiale du **titre** ; celle du domaine seulement si le titre n’a ni lettre ni chiffre. Teinte toujours stable pour un même compte |
-| 4 | Sur le tableau de bord, le lien des « Points d’attention » s’appelle « Tableau de bord » mais ouvre le bilan de sécurité | Texte en dur, non traduit (`Dashboard.tsx`) | « Voir le bilan de sécurité », traduit |
-| 5 | « Changer le mot de passe » est proposé pour un compte sans 2FA au mot de passe solide | Le bouton s’affiche pour toute alerte dans `issueBanner` (`ItemDialog.tsx`) | Bouton réservé aux problèmes de mot de passe (`PASSWORD_ISSUE_CATEGORIES`) |
+| 2 | Initiales trompeuses : « Banque Postale » affiche L, « Impots.gouv » affiche G | `monogramForHost` prend l’initiale du domaine (`serviceIcons.ts`) | Initiale du **titre** ; celle du domaine seulement si le titre n’a ni lettre ni chiffre. Teinte toujours stable pour un même compte |
+| 3 | Sur le tableau de bord, le lien des « Points d’attention » s’appelle « Tableau de bord » mais ouvre le bilan de sécurité | Texte en dur, non traduit (`Dashboard.tsx`) | « Voir le bilan de sécurité », traduit |
+| 4 | « Changer le mot de passe » est proposé pour un compte sans 2FA au mot de passe solide | Le bouton s’affiche pour toute alerte dans `issueBanner` (`ItemDialog.tsx`) | Bouton réservé aux problèmes de mot de passe (`PASSWORD_ISSUE_CATEGORIES`) |
 
 **Tests**
 
 - e2e : le bord droit de « Verrouiller » ne dépasse pas celui de la barre
   latérale, à 1180, 1366 et 1920 px, dans les deux langues.
-- e2e : « Réglages » ouvre « Général ».
 - Vitest : initiales de « Banque Postale » (B), « Impots.gouv » (I), d’un titre
   accentué et d’un titre sans lettre. Le test actuel qui attend « E » pour
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.

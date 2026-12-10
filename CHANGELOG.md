@@ -2,6 +2,11 @@
 
 ## Non publié
 
+- Le bouton « Réglages » de la barre latérale ouvre de nouveau la page
+  « Général ». Les alertes de conflits et de synchronisation ouvrent toujours
+  « Synchronisation ».
+- CLI : le pont desktop compile de nouveau sans avertissement sur Linux, macOS et
+  Windows.
 - Conflits de synchronisation visibles hors des réglages (Q9) : la barre
   latérale affiche un badge compteur quand des éléments portent un marqueur
   de conflit de synchronisation (hors corbeille), et le tableau de bord
