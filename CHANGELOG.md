@@ -2,6 +2,23 @@
 
 ## Non publié
 
+- Extension : la détection des formulaires perce désormais les **shadow
+  roots ouverts** du document courant (connexion, code à usage unique,
+  changement de mot de passe, cartes et identités), récursivement — vérifié
+  en navigateur réel par le harnais smoke (page /shadow-login, remplissage
+  via le menu contextuel). Le remplissage par le popup, le raccourci
+  `fill-login` à correspondance unique et le remplissage automatique au
+  chargement traversent aussi ces shadow roots ouverts (l'injecteur du
+  service worker collecte récursivement les racines ouvertes, plafonné
+  comme la détection) — vérifié en navigateur réel par le harnais smoke
+  (page /shadow-login, remplissage via le popup et via le menu
+  contextuel). Les shadow
+  roots fermés restent indétectables par construction et ne sont jamais
+  contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
+  le clic. La traversée est plafonnée par recherche, détection comme
+  remplissage (256 racines et 20 000 éléments examinés) : au-delà, la
+  détection et le remplissage s'arrêtent proprement sur les résultats
+  déjà collectés.
 - Extension : le remplissage au chargement opt-in est réarmé après une
   navigation interne sans rechargement (route SPA, nouvelle URL), une seule
   fois par URL et avec les mêmes gardes (HTTPS, cadre principal, connexion
