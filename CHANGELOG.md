@@ -2,6 +2,13 @@
 
 ## Non publié
 
+- Conflits de synchronisation visibles hors des réglages (Q9) : la barre
+  latérale affiche un badge compteur quand des éléments portent un marqueur
+  de conflit de synchronisation (hors corbeille), et le tableau de bord
+  affiche un point d’attention cliquable. Dans les deux cas, le clic ouvre
+  les réglages. La liste des conflits à examiner dans les réglages de
+  synchronisation est inchangée et partage le même helper
+  (`pendingConflictItems`) ; aucun changement au marqueur ni à la fusion.
 - Synchronisation WebDAV utilisateur (S01, phase 1) : sur desktop uniquement
   et en opt-in, Coffre peut synchroniser ses fichiers chiffrés vers le
   serveur WebDAV de l’utilisateur (PROPFIND/GET/PUT avec ETag et If-Match ;

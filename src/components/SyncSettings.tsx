@@ -14,6 +14,7 @@ import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
 import { isTauriRuntime } from '../lib/external'
 import { formatDateTime } from '../lib/settings'
+import { pendingConflictItems } from '../lib/syncConflicts'
 import {
   getSyncConfig,
   syncDeviceFileName,
@@ -42,12 +43,7 @@ export function SyncSettings() {
     disableSync,
     syncNow,
   } = useVault()
-  // Conflits portés par le contenu chiffré des éléments (marqueur posé lors
-  // d'une fusion) : source fiable, contrairement au seul compteur local des
-  // conflits archivés lors de la dernière synchronisation.
-  // Les éléments en corbeille ne sont pas comptés : ils ne sont pas
-  // proposés à l'examen tant qu'ils restent supprimés.
-  const pendingConflicts = items.filter((item) => item.syncConflict && !item.deletedAt)
+  const pendingConflicts = pendingConflictItems(items)
   const { tt } = useI18n()
   const { toast } = useToast()
   // La configuration est relue à chaque rendu ; `syncRevision` provoque le

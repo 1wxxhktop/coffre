@@ -1352,6 +1352,8 @@ export const EN_TEXT: Record<string, string> = {
   "Date de délivrance": "Issue date",
   "Codes de secours": "Recovery codes",
   "Conflits à examiner": "Conflicts to review",
+  "Un élément présente un conflit de synchronisation à examiner.": "One item has a sync conflict to review.",
+  "{count} éléments présentent un conflit de synchronisation à examiner.": "{count} items have sync conflicts to review.",
   "élément(s) avec un conflit de synchronisation": "item(s) with a sync conflict",
   "Conflit du": "Conflict from",
   "Examiner": "Review",

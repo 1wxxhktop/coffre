@@ -38,6 +38,7 @@ import type { ItemFilter } from '../lib/filters'
 import { usageTimestamp, type UsageMap } from '../lib/usage'
 import { BACKUP_ALERT_TEXTS, type BackupAlert } from '../lib/backup'
 import { lowRecoveryCodeItems } from '../lib/recoveryCodes'
+import { pendingConflictItems } from '../lib/syncConflicts'
 import {
   itemSubtitle,
   itemTypeLabel,
@@ -100,6 +101,7 @@ export function Dashboard({
   const { tt } = useI18n()
   const activeItems = items.filter((item) => !item.deletedAt)
   const lowRecovery = lowRecoveryCodeItems(activeItems)
+  const pendingConflicts = pendingConflictItems(items)
   const trashed = items.length - activeItems.length
   const logins = activeItems.filter((item) => item.type === 'login')
   const passkeys = activeItems.filter((item) => item.type === 'passkey')
@@ -334,6 +336,30 @@ export function Dashboard({
           </div>
         </div>
       </section>
+
+      {pendingConflicts.length > 0 && (
+        <div className="dashboard-backup-alert" role="status">
+          <AlertTriangle size={18} />
+          <div className="dashboard-backup-alert__body">
+            <strong>{tt('Conflits à examiner')}</strong>
+            <p>
+              {pendingConflicts.length === 1
+                ? tt('Un élément présente un conflit de synchronisation à examiner.')
+                : tt('{count} éléments présentent un conflit de synchronisation à examiner.').replace(
+                    '{count}',
+                    String(pendingConflicts.length),
+                  )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            onClick={onOpenSettings}
+          >
+            {tt('Examiner')}
+          </button>
+        </div>
+      )}
 
       {backupAlert && (
         <div
