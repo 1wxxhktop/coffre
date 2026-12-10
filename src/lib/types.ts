@@ -384,6 +384,7 @@ export type ActivityKind =
   | 'pairing'
   | 'share'
   | 'extension-fill'
+  | 'cli-access'
   | 'phishing-warning'
   | 'autotype'
   | 'ssh-agent'

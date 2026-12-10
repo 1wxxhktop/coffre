@@ -8,7 +8,15 @@ import { useI18n } from '../state/I18nProvider'
 import { useSettings } from '../state/SettingsProvider'
 import { isTauriRuntime } from '../lib/external'
 import { isMobileRuntime } from '../lib/platform'
-import { deleteBridgeKey, loadBridgeKey, storeBridgeKey } from '../lib/keychain'
+import {
+  deleteBridgeCliKey,
+  deleteBridgeKey,
+  loadBridgeCliKey,
+  loadBridgeKey,
+  storeBridgeCliKey,
+  storeBridgeKey,
+} from '../lib/keychain'
+import { handleCliBridgePayload } from '../lib/bridgeCli'
 import { BRIDGE_FORGET_EVENT, extensionInstallInfo } from '../lib/extensionInstall'
 import { generateTotp, isTotpUri, parseTotpUri } from '../lib/totp'
 import { confirmSensitiveFill } from '../lib/biometrics'
@@ -59,6 +67,8 @@ interface BridgeSessionState {
   key: string | null
   extCounter: number
   appCounter: number
+  /** Type de client de la connexion : extension (défaut historique) ou CLI. */
+  kind: 'extension' | 'cli'
 }
 
 interface PendingPairing {
@@ -72,6 +82,8 @@ interface PendingPairing {
   /** Récupération de la clé existante au lieu d’en créer une nouvelle. */
   recover: boolean
   existingKey: string | null
+  /** Type de client demandeur : extension ou CLI (clé stockée séparément). */
+  kind: 'extension' | 'cli'
 }
 
 const encoder = new TextEncoder()
@@ -161,6 +173,7 @@ export function NativeBridge() {
   const [pairingError, setPairingError] = useState<string | null>(null)
 
   const sessionKeyRef = useRef<string | null>(null)
+  const cliSessionKeyRef = useRef<string | null>(null)
   const extensionVersionRef = useRef<string | null | undefined>(undefined)
   const sessionsRef = useRef(new Map<number, BridgeSessionState>())
   const pendingPairingRef = useRef<PendingPairing | null>(null)
@@ -201,6 +214,28 @@ export function NativeBridge() {
     return sessionKeyRef.current
   }, [])
 
+  const loadCliSessionKey = useCallback(async (): Promise<string | null> => {
+    if (cliSessionKeyRef.current) return cliSessionKeyRef.current
+    const stored = await loadBridgeCliKey()
+    if (stored) cliSessionKeyRef.current = stored
+    return cliSessionKeyRef.current
+  }, [])
+
+  const loadKeyForKind = useCallback(
+    async (kind: 'extension' | 'cli'): Promise<string | null> =>
+      kind === 'cli' ? loadCliSessionKey() : loadSessionKey(),
+    [loadCliSessionKey, loadSessionKey],
+  )
+
+  // L'oubli du pont (réglages extension) efface aussi l'appairage CLI : c'est
+  // le seul point de révocation du pont natif exposé dans l'interface.
+  const forgetBridgeKeys = useCallback(async (): Promise<void> => {
+    cliSessionKeyRef.current = null
+    sessionKeyRef.current = null
+    await deleteBridgeKey().catch(() => undefined)
+    await deleteBridgeCliKey().catch(() => undefined)
+  }, [])
+
   const rejectPairing = useCallback(
     (reason: 'rejected' | 'expired') => {
       const pending = pendingPairingRef.current
@@ -235,7 +270,44 @@ export function NativeBridge() {
       }
 
       const previousKey = sessionKeyRef.current
-      if (pending.recover && pending.existingKey) {
+      if (pending.kind === 'cli') {
+        // Appairage CLI : clé dérivée comme pour l'extension mais stockée
+        // dans l'emplacement CLI distinct. La clé de l'extension n'est
+        // jamais touchée (ni en mémoire, ni dans le trousseau/fichier).
+        const previousCliKey = cliSessionKeyRef.current
+        const key = await deriveBridgeSessionKey(
+          pending.appPrivateKey,
+          pending.appPublicKey,
+          pending.extensionPublicKey,
+        )
+        cliSessionKeyRef.current = key
+        session.key = key
+        session.extCounter = 0
+        session.appCounter = 0
+        const stored = await storeBridgeCliKey(key)
+        if (!stored) {
+          cliSessionKeyRef.current = previousCliKey
+          session.key = previousCliKey
+          throw new Error(
+            'La clé du pont CLI n’a pas pu être enregistrée.',
+          )
+        }
+        const sent = await send(pending.connectionId, {
+          id: pending.id,
+          type: 'pair-accepted',
+          session: session.session,
+        })
+        if (!sent) {
+          cliSessionKeyRef.current = previousCliKey
+          session.key = previousCliKey
+          if (previousCliKey) {
+            await storeBridgeCliKey(previousCliKey)
+          } else {
+            await deleteBridgeCliKey()
+          }
+          throw new Error('La session du pont natif a expiré. Réessayez.')
+        }
+      } else if (pending.recover && pending.existingKey) {
         // L’extension a perdu sa copie de la clé mais le desktop la possède
         // encore. On réutilise la clé existante : les autres contextes qui
         // l’ont déjà ne sont pas invalidés, et l’extension n’a pas besoin de
@@ -357,8 +429,11 @@ export function NativeBridge() {
         }
       }
 
+      const kind: 'extension' | 'cli' =
+        message.client === 'cli' ? 'cli' : 'extension'
       const pair = await createBridgeKeyPair()
-      const existingKey = message.recover ? await loadSessionKey() : null
+      const existingKey =
+        kind === 'extension' && message.recover ? await loadSessionKey() : null
       const pending: PendingPairing = {
         connectionId,
         id: message.id,
@@ -369,6 +444,7 @@ export function NativeBridge() {
         appPublicKey: pair.publicKey,
         recover: Boolean(existingKey),
         existingKey,
+        kind,
       }
       clearPairingTimer()
       pendingPairingRef.current = pending
@@ -388,6 +464,19 @@ export function NativeBridge() {
 
   const handlePayload = useCallback(
     async (payload: BridgePlainMessage): Promise<unknown> => {
+      // Requêtes du CLI sur le même canal chiffré (clé distincte, voir
+      // loadKeyForKind) : logique bornée et journalisée dans bridgeCli.
+      if (
+        payload.type === 'cli-list' ||
+        payload.type === 'cli-get' ||
+        payload.type === 'cli-totp'
+      ) {
+        return handleCliBridgePayload(payload, {
+          items: itemsRef.current,
+          vaults: vaultsRef.current,
+          recordActivity,
+        })
+      }
       switch (payload.type) {
         case 'search': {
           const query = typeof payload.query === 'string' ? payload.query : ''
@@ -1025,7 +1114,7 @@ export function NativeBridge() {
         })
         return
       }
-      const key = session.key ?? (await loadSessionKey())
+      const key = session.key ?? (await loadKeyForKind(session.kind))
       session.key = key
       if (!key) {
         await send(connectionId, {
@@ -1109,7 +1198,7 @@ export function NativeBridge() {
         })
       }
     },
-    [handlePayload, loadSessionKey, send],
+    [handlePayload, loadKeyForKind, send],
   )
 
   const handleFrame = useCallback(
@@ -1123,13 +1212,16 @@ export function NativeBridge() {
       if (typeof message.id !== 'string' || typeof message.type !== 'string') return
 
       if (message.type === 'hello') {
-        const key = await loadSessionKey()
+        const kind: 'extension' | 'cli' =
+          message.client === 'cli' ? 'cli' : 'extension'
+        const key = await loadKeyForKind(kind)
         const session = bridgeRandomId()
         sessionsRef.current.set(connectionId, {
           session,
           key,
           extCounter: 0,
           appCounter: 0,
+          kind,
         })
         await send(connectionId, {
           id: message.id,
@@ -1137,6 +1229,7 @@ export function NativeBridge() {
           session,
           paired: Boolean(key),
           unlocked: statusRef.current === 'unlocked',
+          client: kind,
         })
         return
       }
@@ -1161,7 +1254,8 @@ export function NativeBridge() {
       }
 
       if (message.type === 'status') {
-        const key = await loadSessionKey()
+        const kind = sessionsRef.current.get(connectionId)?.kind ?? 'extension'
+        const key = await loadKeyForKind(kind)
         await send(connectionId, {
           id: message.id,
           type: 'status',
@@ -1186,6 +1280,7 @@ export function NativeBridge() {
     [
       handleEncrypted,
       handlePairBegin,
+      loadKeyForKind,
       loadSessionKey,
       managedExtensionVersion,
       send,
@@ -1247,19 +1342,29 @@ export function NativeBridge() {
   useEffect(() => {
     const forget = () => {
       sessionKeyRef.current = null
+      cliSessionKeyRef.current = null
       sessionsRef.current.clear()
       if (pendingPairingRef.current) rejectPairing('rejected')
+      void forgetBridgeKeys()
     }
     window.addEventListener(BRIDGE_FORGET_EVENT, forget)
     return () => window.removeEventListener(BRIDGE_FORGET_EVENT, forget)
-  }, [rejectPairing])
+  }, [forgetBridgeKeys, rejectPairing])
 
   if (!pendingPairing) return null
 
   return (
     <Modal
-      title={tt('Associer l’extension navigateur')}
-      description={tt('Une extension demande à se connecter à ce coffre.')}
+      title={tt(
+        pendingPairing.kind === 'cli'
+          ? 'Associer le CLI Coffre'
+          : 'Associer l’extension navigateur',
+      )}
+      description={tt(
+        pendingPairing.kind === 'cli'
+          ? 'Le CLI Coffre demande à se connecter à ce coffre.'
+          : 'Une extension demande à se connecter à ce coffre.',
+      )}
       size="sm"
       onClose={() => {
         if (!pairingBusy) rejectPairing('rejected')
@@ -1281,17 +1386,31 @@ export function NativeBridge() {
             disabled={pairingBusy}
             data-autofocus
           >
-            {pairingBusy ? 'Association…' : 'Autoriser l’extension'}
+            {pairingBusy
+              ? 'Association…'
+              : pendingPairing.kind === 'cli'
+                ? 'Autoriser le CLI'
+                : 'Autoriser l’extension'}
           </button>
         </>
       }
     >
       <div style={{ display: 'grid', gap: '14px', justifyItems: 'center' }}>
-        <p>
-          Vérifiez que le code et l’empreinte affichés dans l’extension sont
-          identiques, puis autorisez l’accès. L’extension pourra demander des
-          identifiants uniquement lorsque ce coffre est déverrouillé.
-        </p>
+        {pendingPairing.kind === 'cli' ? (
+          <p>
+            Vérifiez que le code et l’empreinte affichés dans le terminal sont
+            identiques, puis autorisez l’accès. Le CLI pourra lister les
+            éléments et révéler le champ demandé d’un élément uniquement
+            lorsque ce coffre est déverrouillé ; chaque révélation est
+            journalisée. Il ne reçoit jamais le mot de passe maître.
+          </p>
+        ) : (
+          <p>
+            Vérifiez que le code et l’empreinte affichés dans l’extension sont
+            identiques, puis autorisez l’accès. L’extension pourra demander des
+            identifiants uniquement lorsque ce coffre est déverrouillé.
+          </p>
+        )}
         <strong
           className="mono"
           style={{
@@ -1304,7 +1423,12 @@ export function NativeBridge() {
           {pendingPairing.code}
         </strong>
         <p className="field__hint">
-          {tt('Empreinte de l’extension')} :{' '}
+          {tt(
+            pendingPairing.kind === 'cli'
+              ? 'Empreinte du CLI'
+              : 'Empreinte de l’extension',
+          )}
+          :{' '}
           <span className="mono">{pendingPairing.extensionFingerprint}</span>
         </p>
         {pairingError && <p className="form-error">{pairingError}</p>}
