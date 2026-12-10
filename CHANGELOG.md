@@ -8,6 +8,12 @@
   popup) et un shadow root ouvert imbriqué dans un autre (/shadow-login-nested,
   remplissage via le menu contextuel sur la cible HTTP, le remplissage au
   chargement exigeant HTTPS), en navigateur réel (Chromium).
+- Android : **passkeys via Credential Manager** (Android 14+). Coffre peut
+  signer les passkeys déjà présentes dans le coffre dans les navigateurs
+  compatibles, après authentification système. Le cache reste en mémoire,
+  seules les métadonnées sont exposées à Kotlin et la clé privée reste dans
+  Rust. La création depuis Android n’est pas encore proposée ; elle reste
+  disponible depuis le site avec l’extension. Désactivé par défaut.
 
 ## 0.18.0 — 10 décembre 2026
 
