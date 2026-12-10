@@ -13,6 +13,8 @@ use std::io::Write;
 use std::process::{Command as ProcessCommand, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod scan;
+
 #[derive(Parser)]
 #[command(
     name = "coffre-cli",
@@ -743,6 +745,12 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
 }
 
 fn main() -> ExitCode {
+    // `coffre scan` ne prend pas de fichier `.coffre` : il est intercepté
+    // avant l’analyse de la ligne de commande du coffre.
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).is_some_and(|premier| premier == "scan") {
+        return ExitCode::from(scan::run(&arguments[2..]));
+    }
     let cli = Cli::parse();
     match run(cli) {
         Ok(code) => code,
