@@ -48,6 +48,7 @@ import {
   disableRecovery,
   enableRecovery,
   listItemVersions,
+  mergeDuplicateItem as mergeDuplicateItemInFile,
   moveItem as moveItemInFile,
   openAttachment,
   openVaultFileWithMasterKey,
@@ -73,6 +74,7 @@ import {
   type VaultSession,
 } from '../lib/vault'
 import { deriveMasterKey, fromBase64, randomBytes, toBase64, wipe } from '../lib/crypto'
+import type { MergeSummary } from '../lib/mergeItems'
 import {
   deleteBridgeKey,
   deleteVaultKey,
@@ -342,6 +344,10 @@ interface VaultContextValue extends ProviderState {
   addItem: (draft: ItemDraft) => Promise<VaultItem>
   updateItem: (item: VaultItem) => Promise<VaultItem>
   moveItem: (itemId: string, targetVaultId: string) => Promise<VaultItem>
+  mergeDuplicateItem: (
+    survivorId: string,
+    duplicateId: string,
+  ) => Promise<{ item: VaultItem; trashed: VaultItem; summary: MergeSummary }>
   trashItem: (itemId: string) => Promise<VaultItem>
   trashItems: (itemIds: string[]) => Promise<number>
   favoriteItems: (itemIds: string[], favorite: boolean) => Promise<number>
@@ -2423,6 +2429,44 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  const mergeDuplicateItem = useCallback(
+    (survivorId: string, duplicateId: string) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        const survivor = current.items.find((item) => item.id === survivorId)
+        const duplicate = current.items.find((item) => item.id === duplicateId)
+        if (!survivor || !duplicate) throw new VaultValidationError('Élément introuvable')
+        const epoch = epochRef.current
+        const result = await mergeDuplicateItemInFile(
+          current.file,
+          current.session,
+          survivorId,
+          duplicateId,
+        )
+        const file = await persist(current.file, result.file)
+        if (epochRef.current !== epoch) {
+          return { item: result.item, trashed: result.trashedItem, summary: result.summary }
+        }
+        apply((previous) => ({
+          ...previous,
+          file,
+          items: previous.items.map((item) => {
+            if (item.id === result.item.id) return result.item
+            if (item.id === result.trashedItem.id) return result.trashedItem
+            return item
+          }),
+          vaults: previous.vaults.map((vault) =>
+            vault.id === duplicate.vaultId && !duplicate.deletedAt
+              ? { ...vault, itemCount: Math.max(0, vault.itemCount - 1) }
+              : vault,
+          ),
+        }))
+        return { item: result.item, trashed: result.trashedItem, summary: result.summary }
+      }),
+    [apply, enqueue, persist],
+  )
+
   const trashItem = useCallback(
     (itemId: string) =>
       enqueue(async () => {
@@ -3975,6 +4019,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     addItem,
     updateItem,
     moveItem,
+    mergeDuplicateItem,
     trashItem,
     trashItems,
     favoriteItems,

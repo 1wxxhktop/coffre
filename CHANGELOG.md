@@ -15,6 +15,73 @@
   plutôt que par le seul horodatage mural, afin qu’une synchronisation ne
   conserve pas d’anciens identifiants lorsque deux appareils écrivent dans
   la même milliseconde ou que leurs horloges sont désynchronisées.
+- CLI : `ssh-config` est durci contre l’injection de directives (AUD-110).
+  Un commentaire, un hôte, un utilisateur, un port ou un chemin
+  `IdentityAgent` contenant un saut de ligne ou un caractère de contrôle
+  fait échouer la commande sans produire de bloc ; l’hôte est validé, les
+  champs personnalisés `host`/`user`/`port` existants sont utilisés s’ils
+  sont présents, et le chemin `IdentityAgent` est quoté et échappé si
+  nécessaire. Aucun fichier n’est écrit : la sortie reste sur stdout.
+  Aucun joker `*` n’est émis en `Host` généré (commentaire ou champ `host`
+  personnalisé en joker refusé) et les clés SSH en corbeille sont exclues.
+- Synchronisation : les conflits entre appareils sont désormais **visibles et
+  résolubles**. Quand une fusion départage deux versions concurrentes d'un
+  élément, la perdante reste archivée dans l'historique et la gagnante porte
+  un marqueur de conflit dans son contenu chiffré (référence à la version
+  perdante, révision, appareil, date — champ optionnel, format inchangé,
+  ignoré par les anciennes versions). Les réglages de synchronisation
+  affichent le nombre d'éléments en conflit (hors corbeille) et permettent
+  d'ouvrir une comparaison côte à côte (secrets masqués par défaut, y
+  compris champs personnalisés masqués/PIN/TOTP/carte/IBAN, clés de
+  licence et mots de passe dans les URL) : garder la version actuelle,
+  restaurer la perdante ou choisir champ par champ. Toute restauration
+  crée une version d'historique réversible.
+- Sécurité : **fusion réversible des doublons** depuis le tableau de bord
+  Sécurité. L’élément à conserver est choisi parmi les éléments d’un même
+  site ; les champs manquants, étiquettes, favori, champs personnalisés,
+  adresses, pièces jointes (dédupliquées par SHA-256) et éléments liés des
+  doublons sont repris sans écraser les valeurs du survivant. Son contenu
+  précédent est archivé, le contenu et l’historique des perdants sont
+  rechiffrés sous sa clé, puis les perdants passent en corbeille — aucune
+  suppression définitive, restauration possible. Toute fusion impliquant
+  une passkey est refusée ; le marqueur de conflit de synchronisation
+  d’un doublon n’est jamais recopié sur le survivant.
+- CLI : nouvelle commande `coffre scan <chemin>` en lecture seule (aucun
+  coffre ouvert, aucune écriture) qui détecte des secrets en clair dans des
+  fichiers — clés privées PEM, clés AWS, jetons GitHub/Stripe/Slack, clés
+  `sk-…`, JWT, URL avec mot de passe, affectations sensibles et chaînes à
+  haute entropie — en respectant `.gitignore`, avec retour masqué (quatre
+  premiers caractères et longueur pour les secrets de plus de 8 caractères,
+  longueur seule — aucun préfixe — pour les secrets courts) et codes de
+  sortie 0 (aucun secret dans les fichiers analysés), 1 (trouvaille), 2
+  (erreur d’usage ou racine inaccessible). Un `.gitignore` n’est lu que
+  s’il est régulier, de 1 Mio au plus et canoniquement dans l’arbre analysé ;
+  les fichiers ignorés (trop volumineux, illisibles, `.gitignore` non
+  conforme) sont comptés dans le bilan. L’import dans le coffre
+  (`--import`) est reporté.
+- Extension : la détection des formulaires perce désormais les **shadow
+  roots ouverts** du document courant (connexion, code à usage unique,
+  changement de mot de passe, cartes et identités), récursivement — vérifié
+  en navigateur réel par le harnais smoke (page /shadow-login, remplissage
+  via le menu contextuel). Le remplissage par le popup, le raccourci
+  `fill-login` à correspondance unique et le remplissage automatique au
+  chargement traversent aussi ces shadow roots ouverts (l'injecteur du
+  service worker collecte récursivement les racines ouvertes, plafonné
+  comme la détection) — vérifié en navigateur réel par le harnais smoke
+  (page /shadow-login, remplissage via le popup et via le menu
+  contextuel). Les shadow
+  roots fermés restent indétectables par construction et ne sont jamais
+  contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
+  le clic. La traversée est plafonnée par recherche, détection comme
+  remplissage (256 racines et 20 000 éléments examinés) : au-delà, la
+  détection et le remplissage s'arrêtent proprement sur les résultats
+  déjà collectés.
+- Extension : le remplissage au chargement opt-in est réarmé après une
+  navigation interne sans rechargement (route SPA, nouvelle URL), une seule
+  fois par URL et avec les mêmes gardes (HTTPS, cadre principal, connexion
+  unique, TOTP jamais rempli au chargement, aucune soumission automatique).
+  La déduplication du service worker est clé sur l’URL logique de la vue,
+  validée en HTTPS et à origine identique avant tout usage.
 - Dépendances Rust : résorption des advisories `cargo audit` / `cargo deny`
   (8 vulnérabilités) par montées ciblées dans les plages semver existantes —
   `cookie` 0.18.3, `serde_json` 1.0.157, `url` 2.5.9, `snow` 0.10.3 (correctif
@@ -108,6 +175,11 @@
 - Documentation de sécurité : la reconnexion de l’extension réémet la clé
   existante ; la limite (pas de rotation ni de révocation sélective) est
   décrite dans `docs/SECURITY.md`.
+- Packaging Linux (M17) : manifestes Flatpak et Snap dans `packaging/`
+  (confinement sandbox, autorisations justifiées une par une, auto-mise à
+  jour désactivée dans les builds sandbox). Non validés sur Linux : la
+  machine de développement est macOS ; procédure de build et de validation
+  sur GNOME/KDE dans `packaging/README.md`.
 - `bun audit` repasse à **zéro vulnérabilité** pour la commande de la CI :
   `fast-xml-parser`, `glob`, `minimatch` et `terser` montent aux versions
   corrigées minimales dans leurs plages existantes, et `tar` est forcé vers

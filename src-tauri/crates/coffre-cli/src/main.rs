@@ -13,6 +13,8 @@ use std::io::Write;
 use std::process::{Command as ProcessCommand, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod scan;
+
 #[derive(Parser)]
 #[command(
     name = "coffre-cli",
@@ -64,7 +66,8 @@ enum Command {
         #[arg(long, default_value = "git")]
         namespace: String,
     },
-    /// Génère une configuration SSH par hôte pour les clés du coffre.
+    /// Génère une configuration SSH par hôte littéral pour les clés actives
+    /// du coffre ; aucun joker « * » n’est jamais émis en `Host`.
     SshConfig {
         /// Socket de l’agent SSH Coffre.
         #[arg(long)]
@@ -459,6 +462,188 @@ fn read_password(stdin: bool) -> Result<String, String> {
     }
 }
 
+fn ssh_config_text_is_valid(value: &str) -> bool {
+    !value.chars().any(|character| character.is_control())
+}
+
+fn ssh_config_host_is_valid(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 || !host.is_ascii() {
+        return false;
+    }
+    if host.contains(':') {
+        return host.parse::<std::net::Ipv6Addr>().is_ok();
+    }
+    if !host
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
+    {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.iter().any(|label| {
+        label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-')
+    }) {
+        return false;
+    }
+    if labels.len() == 4
+        && labels
+            .iter()
+            .all(|label| label.chars().all(|character| character.is_ascii_digit()))
+        && host.parse::<std::net::Ipv4Addr>().is_err()
+    {
+        return false;
+    }
+    true
+}
+
+fn ssh_config_derived_host(comment: &str) -> String {
+    comment
+        .split_whitespace()
+        .next()
+        .filter(|value| !value.is_empty())
+        .unwrap_or("coffre")
+        .replace(['/', '\\'], "-")
+}
+
+fn ssh_config_field_string(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+fn ssh_custom_field_value(item: &OpenedItem, keys: &[&str], labels: &[&str]) -> Option<String> {
+    for key in keys {
+        if let Some(value) = item.content.get(*key).and_then(ssh_config_field_string) {
+            return Some(value);
+        }
+    }
+    let fields = item.content.get("customFields")?.as_array()?;
+    for field in fields {
+        let Some(label) = field.get("label").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        let normalized = label.trim().to_lowercase();
+        if labels.contains(&normalized.as_str())
+            && let Some(value) = field.get("value").and_then(ssh_config_field_string)
+        {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn ssh_config_user_is_valid(user: &str) -> bool {
+    !user.is_empty()
+        && user.len() <= 128
+        && !user.starts_with(['-', '.'])
+        && user.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '@' | '\\')
+        })
+}
+
+fn ssh_identity_agent_value(agent: &str) -> Result<String, String> {
+    if agent.trim().is_empty() || !ssh_config_text_is_valid(agent) {
+        return Err(
+            "configuration SSH refusée : chemin IdentityAgent invalide (saut de ligne ou caractère de contrôle interdit)"
+                .to_string(),
+        );
+    }
+    let needs_quote = agent.chars().any(|character| {
+        character.is_whitespace() || matches!(character, '"' | '\'' | '\\' | '#' | '=')
+    });
+    if !needs_quote {
+        return Ok(agent.to_string());
+    }
+    let escaped = agent.replace('\\', "\\\\").replace('"', "\\\"");
+    Ok(format!("\"{escaped}\""))
+}
+
+fn ssh_config_block(item: &OpenedItem, agent_value: &str) -> Result<String, String> {
+    let fingerprint = item
+        .content
+        .get("fingerprint")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    let comment = item
+        .content
+        .get("comment")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    if !ssh_config_text_is_valid(comment) {
+        return Err(
+            "configuration SSH refusée : commentaire de clé invalide (saut de ligne ou caractère de contrôle interdit)"
+                .to_string(),
+        );
+    }
+    if !ssh_config_text_is_valid(fingerprint) {
+        return Err(
+            "configuration SSH refusée : empreinte de clé invalide (saut de ligne ou caractère de contrôle interdit)"
+                .to_string(),
+        );
+    }
+    let custom_host = ssh_custom_field_value(
+        item,
+        &["host", "hostname"],
+        &["host", "hostname", "hôte", "hote"],
+    );
+    let host = custom_host
+        .clone()
+        .unwrap_or_else(|| ssh_config_derived_host(comment));
+    if host.contains('*') {
+        return Err(
+            "configuration SSH refusée : nom d’hôte invalide (joker « * » interdit : la génération automatique n’émet que des hôtes littéraux)"
+                .to_string(),
+        );
+    }
+    if !ssh_config_text_is_valid(&host) || !ssh_config_host_is_valid(&host) {
+        return Err("configuration SSH refusée : nom d’hôte invalide".to_string());
+    }
+    let user = ssh_custom_field_value(
+        item,
+        &["user", "username"],
+        &["user", "username", "utilisateur"],
+    );
+    if let Some(user_value) = &user
+        && !ssh_config_user_is_valid(user_value)
+    {
+        return Err("configuration SSH refusée : utilisateur SSH invalide".to_string());
+    }
+    let port = match ssh_custom_field_value(item, &["port"], &["port"]) {
+        Some(value) => Some(
+            value
+                .parse::<u16>()
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or_else(|| "configuration SSH refusée : port SSH invalide".to_string())?,
+        ),
+        None => None,
+    };
+    let mut block = String::new();
+    block.push_str(&format!("# Coffre — {comment} ({fingerprint})\n"));
+    block.push_str(&format!("Host {host}\n"));
+    if let Some(custom_host) = &custom_host {
+        block.push_str(&format!("  HostName {custom_host}\n"));
+    }
+    if let Some(user_value) = &user {
+        block.push_str(&format!("  User {user_value}\n"));
+    }
+    if let Some(port_value) = port {
+        block.push_str(&format!("  Port {port_value}\n"));
+    }
+    block.push_str(&format!("  IdentityAgent {agent_value}\n"));
+    block.push_str("  IdentitiesOnly yes\n\n");
+    Ok(block)
+}
+
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let text = std::fs::read_to_string(&cli.file)
         .map_err(|_| format!("fichier inaccessible : {}", cli.file))?;
@@ -565,34 +750,19 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             write!(output, "{pem}").map_err(|_| "écriture impossible".to_string())?;
         }
         Command::SshConfig { agent } => {
+            let agent_value = ssh_identity_agent_value(&agent)?;
+            let mut generated = String::new();
             for item in opened.items.iter().filter(|item| {
                 item.content.get("type").and_then(|value| value.as_str()) == Some("ssh-key")
+                    && item.content.get("deletedAt").is_none_or(|value| {
+                        value.is_null() || value.as_str().is_some_and(|text| text.is_empty())
+                    })
             }) {
-                let fingerprint = item
-                    .content
-                    .get("fingerprint")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("");
-                let comment = item
-                    .content
-                    .get("comment")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("");
-                let host = comment
-                    .split_whitespace()
-                    .next()
-                    .filter(|value| !value.is_empty())
-                    .unwrap_or("coffre")
-                    .replace(['/', '\\', ' ', '\t'], "-");
-                writeln!(output, "# Coffre — {comment} ({fingerprint})")
-                    .map_err(|_| "écriture impossible".to_string())?;
-                writeln!(output, "Host {host}").map_err(|_| "écriture impossible".to_string())?;
-                writeln!(output, "  IdentityAgent {agent}")
-                    .map_err(|_| "écriture impossible".to_string())?;
-                writeln!(output, "  IdentitiesOnly yes")
-                    .map_err(|_| "écriture impossible".to_string())?;
-                writeln!(output).map_err(|_| "écriture impossible".to_string())?;
+                generated.push_str(&ssh_config_block(item, &agent_value)?);
             }
+            output
+                .write_all(generated.as_bytes())
+                .map_err(|_| "écriture impossible".to_string())?;
         }
         Command::GitCredential { action, approve } => {
             let mut fields = std::collections::HashMap::new();
@@ -743,6 +913,12 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
 }
 
 fn main() -> ExitCode {
+    // `coffre scan` ne prend pas de fichier `.coffre` : il est intercepté
+    // avant l’analyse de la ligne de commande du coffre.
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).is_some_and(|premier| premier == "scan") {
+        return ExitCode::from(scan::run(&arguments[2..]));
+    }
     let cli = Cli::parse();
     match run(cli) {
         Ok(code) => code,

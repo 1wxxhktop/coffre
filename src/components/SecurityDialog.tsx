@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Fingerprint,
+  GitMerge,
   KeyRound,
   Link2,
   ShieldAlert,
@@ -13,8 +14,10 @@ import {
   ShieldQuestion,
 } from 'lucide-react'
 import { Modal } from './Modal'
+import { MergeDuplicatesDialog } from './MergeDuplicatesDialog'
 import { SecurityHistoryChart } from './SecurityHistoryChart'
 import { useI18n } from '../state/I18nProvider'
+import { useVault } from '../state/VaultProvider'
 import { pluralKey, type MessageKey } from '../lib/i18n'
 import {
   loadSecurityHistory,
@@ -24,6 +27,7 @@ import {
 } from '../lib/securityHistory'
 import {
   securityTone,
+  type DuplicateUrlGroup,
   type SecurityCategory,
   type SecurityReport,
 } from '../lib/security'
@@ -80,6 +84,8 @@ export function SecurityDialog({
   onOpenCategory,
 }: SecurityDialogProps) {
   const { t } = useI18n()
+  const { mergeDuplicateItem } = useVault()
+  const [mergeGroup, setMergeGroup] = useState<DuplicateUrlGroup | null>(null)
   const [initialHistory] = useState<SecuritySnapshot[]>(() => loadSecurityHistory())
   // L’instantané courant est dérivé du rapport ; l’effet ne fait que persister.
   const history = useMemo(
@@ -281,6 +287,56 @@ export function SecurityDialog({
         </section>
       )}
 
+      {report.duplicates.length > 0 && (
+        <section className="security-plan" aria-labelledby="security-duplicates-title">
+          <div className="security-plan__head">
+            <div>
+              <p className="security-plan__title" id="security-duplicates-title">
+                {t('security.duplicates')}
+              </p>
+              <p className="security-plan__copy">{t('security.duplicates.hint')}</p>
+            </div>
+          </div>
+          <ul className="security-plan__list">
+            {report.duplicates.map((group, groupIndex) => {
+              const titles = group.items
+                .map((item) => item.title.trim())
+                .filter(Boolean)
+                .join(' · ')
+              const copy =
+                t(
+                  pluralKey(
+                    group.items.length,
+                    'merge.duplicates.copy.one',
+                    'merge.duplicates.copy.other',
+                  ),
+                  { count: group.items.length },
+                ) + (titles ? ' · ' + titles : '')
+              return (
+                <li
+                  key={group.url + '-' + (group.items[0]?.id ?? groupIndex)}
+                  className="security-plan__item"
+                >
+                  <GitMerge size={17} aria-hidden="true" />
+                  <span className="security-plan__body">
+                    <strong>{group.url}</strong>
+                    <small>{copy}</small>
+                  </span>
+                  <button
+                    type="button"
+                    className="button button--secondary button--sm"
+                    onClick={() => setMergeGroup(group)}
+                  >
+                    <GitMerge size={14} aria-hidden="true" />
+                    {t('merge.action')}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
       <SecurityHistoryChart history={history} />
 
       <div
@@ -362,6 +418,14 @@ export function SecurityDialog({
       )}
 
       <p className="security-footnote">{t('security.footnote')}</p>
+      {mergeGroup && (
+        <MergeDuplicatesDialog
+          items={mergeGroup.items}
+          onClose={() => setMergeGroup(null)}
+          onMerge={(survivorId, duplicateId) =>
+            mergeDuplicateItem(survivorId, duplicateId)}
+        />
+      )}
     </Modal>
   )
 }

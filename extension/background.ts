@@ -797,15 +797,85 @@ async function injectCredentials(
           input.dispatchEvent(new Event('change', { bubbles: true }))
         }
 
-        const password = Array.from(
-          document.querySelectorAll<HTMLInputElement>('input[type="password"]'),
+        // Shadow roots OUVERTS uniquement (A08) : element.shadowRoot vaut
+        // null pour un shadow root fermé, jamais contourné ici. Plafonds
+        // alignés sur DEEP_QUERY_MAX_ROOTS / DEEP_QUERY_MAX_ELEMENTS de
+        // detect.ts (256 racines, 20 000 éléments visités par recherche) :
+        // au-delà, on rend les résultats déjà collectés, sans erreur.
+        // Cette fonction est sérialisée par scripting.executeScript : elle
+        // ne capture aucune variable externe, tout est déclaré dans son corps.
+        const MAX_ROOTS = 256
+        const MAX_ELEMENTS = 20000
+        type SearchRoot = Document | ShadowRoot | Element
+        const collectRoots = (start: SearchRoot): SearchRoot[] => {
+          const roots: SearchRoot[] = []
+          const seenRoots = new Set<object>()
+          const queue: SearchRoot[] = [start]
+          let visitedRoots = 0
+          let visitedElements = 0
+          let truncated = false
+          while (queue.length > 0 && !truncated) {
+            const root = queue.shift()!
+            if (seenRoots.has(root)) continue
+            if (visitedRoots >= MAX_ROOTS) break
+            seenRoots.add(root)
+            visitedRoots += 1
+            roots.push(root)
+            const hasRoomForRoot = (): boolean =>
+              visitedRoots + queue.length < MAX_ROOTS
+            if (
+              root instanceof Element &&
+              root.shadowRoot &&
+              !seenRoots.has(root.shadowRoot) &&
+              hasRoomForRoot()
+            ) {
+              queue.push(root.shadowRoot)
+            }
+            for (const element of Array.from(root.querySelectorAll('*'))) {
+              visitedElements += 1
+              if (visitedElements > MAX_ELEMENTS) {
+                truncated = true
+                break
+              }
+              if (
+                element.shadowRoot &&
+                !seenRoots.has(element.shadowRoot) &&
+                hasRoomForRoot()
+              ) {
+                queue.push(element.shadowRoot)
+              }
+            }
+          }
+          return roots
+        }
+        const deepQueryAll = <T extends Element>(
+          start: SearchRoot,
+          selector: string,
+        ): T[] => {
+          const results: T[] = []
+          for (const root of collectRoots(start)) {
+            results.push(...Array.from(root.querySelectorAll<T>(selector)))
+          }
+          return results
+        }
+
+        const password = deepQueryAll<HTMLInputElement>(
+          document,
+          'input[type="password"]',
         ).find(visible)
 
         let username: HTMLInputElement | undefined
         if (password) {
-          const scope = password.closest('form') ?? document
-          const candidates = Array.from(
-            scope.querySelectorAll<HTMLInputElement>('input'),
+          const rootNode = password.getRootNode()
+          const form = password.closest('form')
+          const scope: SearchRoot = form
+            ? form
+            : rootNode instanceof ShadowRoot
+              ? rootNode.host
+              : document
+          const candidates = deepQueryAll<HTMLInputElement>(
+            scope,
+            'input',
           ).filter(
             (input) =>
               input !== password &&
@@ -819,10 +889,9 @@ async function injectCredentials(
               ),
             ) ?? candidates[0]
         } else {
-          username = Array.from(
-            document.querySelectorAll<HTMLInputElement>(
-              'input[type="text"], input[type="email"]',
-            ),
+          username = deepQueryAll<HTMLInputElement>(
+            document,
+            'input[type="text"], input[type="email"]',
           ).find(visible)
         }
 
@@ -836,10 +905,9 @@ async function injectCredentials(
           filled += 1
         }
         if (values.totp) {
-          const otp = Array.from(
-            document.querySelectorAll<HTMLInputElement>(
-              'input[autocomplete="one-time-code"], input[name*="otp" i], input[name*="totp" i], input[id*="otp" i]',
-            ),
+          const otp = deepQueryAll<HTMLInputElement>(
+            document,
+            'input[autocomplete="one-time-code"], input[name*="otp" i], input[name*="totp" i], input[id*="otp" i]',
           ).find(visible)
           if (otp) {
             setValue(otp, values.totp)
@@ -1446,12 +1514,39 @@ const AUTOFILL_ON_LOAD_INTERVAL_MS = 10_000
  */
 async function autofillOnLoad(
   sender: chrome.runtime.MessageSender,
+  message: ExtensionMessage,
 ): Promise<{ ok?: boolean; filled?: number; error?: string }> {
   const tabId = sender.tab?.id
   const frameId = sender.frameId ?? 0
-  const url = typeof sender.url === 'string' ? sender.url : ''
-  if (!validTabFrame(tabId, frameId) || frameId !== 0 || !/^https:/i.test(url)) {
+  const senderUrl = typeof sender.url === 'string' ? sender.url : ''
+  if (
+    !validTabFrame(tabId, frameId) ||
+    frameId !== 0 ||
+    !/^https:/i.test(senderUrl)
+  ) {
     return { error: 'invalid' }
+  }
+
+  // Navigation SPA : sender.url reste celle de l’injection et ne reflète
+  // pas un pushState. Le content transmet donc son URL logique, acceptée
+  // seulement en HTTPS et sur la même origine que celle déclarée par le
+  // navigateur ; elle sert de clé au throttle ci-dessous.
+  let url = senderUrl
+  const candidate = typeof message.url === 'string' ? message.url : ''
+  if (candidate) {
+    try {
+      const parsed = new URL(candidate)
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.origin !== new URL(senderUrl).origin ||
+        candidate.length > 4096
+      ) {
+        return { error: 'invalid' }
+      }
+      url = candidate
+    } catch {
+      return { error: 'invalid' }
+    }
   }
 
   const host = hostFromUrl(url)
@@ -2970,7 +3065,7 @@ async function handle(
     case 'CONTENT_CONTEXT':
       return contentContext(sender)
     case 'AUTOFILL_ON_LOAD':
-      return autofillOnLoad(sender)
+      return autofillOnLoad(sender, message)
     case 'PASSKEY_REQUEST':
       return passkeyRequest(sender, message)
     case 'PASSKEY_CANCEL': {
