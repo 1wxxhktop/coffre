@@ -14,6 +14,12 @@
   licence et mots de passe dans les URL) : garder la version actuelle,
   restaurer la perdante ou choisir champ par champ. Toute restauration
   crée une version d'historique réversible.
+- Extension : le remplissage au chargement opt-in est réarmé après une
+  navigation interne sans rechargement (route SPA, nouvelle URL), une seule
+  fois par URL et avec les mêmes gardes (HTTPS, cadre principal, connexion
+  unique, TOTP jamais rempli au chargement, aucune soumission automatique).
+  La déduplication du service worker est clé sur l’URL logique de la vue,
+  validée en HTTPS et à origine identique avant tout usage.
 - Dépendances Rust : résorption des advisories `cargo audit` / `cargo deny`
   (8 vulnérabilités) par montées ciblées dans les plages semver existantes —
   `cookie` 0.18.3, `serde_json` 1.0.157, `url` 2.5.9, `snow` 0.10.3 (correctif
@@ -107,6 +113,11 @@
 - Documentation de sécurité : la reconnexion de l’extension réémet la clé
   existante ; la limite (pas de rotation ni de révocation sélective) est
   décrite dans `docs/SECURITY.md`.
+- Packaging Linux (M17) : manifestes Flatpak et Snap dans `packaging/`
+  (confinement sandbox, autorisations justifiées une par une, auto-mise à
+  jour désactivée dans les builds sandbox). Non validés sur Linux : la
+  machine de développement est macOS ; procédure de build et de validation
+  sur GNOME/KDE dans `packaging/README.md`.
 - `bun audit` repasse à **zéro vulnérabilité** pour la commande de la CI :
   `fast-xml-parser`, `glob`, `minimatch` et `terser` montent aux versions
   corrigées minimales dans leurs plages existantes, et `tar` est forcé vers

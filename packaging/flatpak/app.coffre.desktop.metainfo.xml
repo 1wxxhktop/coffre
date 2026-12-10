@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Métadonnées AppStream minimales pour le manifeste Flatpak.
+     À compléter avant toute publication Flathub (captures d'écran épinglées,
+     etc.) : voir packaging/README.md, section « Reste à valider ». -->
+<component type="desktop-application">
+  <id>app.coffre.desktop</id>
+  <launchable type="desktop-id">app.coffre.desktop.desktop</launchable>
+  <name>Coffre</name>
+  <developer id="app.coffre.desktop">
+    <name>Contributeurs de Coffre</name>
+  </developer>
+  <summary>Gestionnaire de mots de passe local-first chiffré</summary>
+  <description>
+    <p>Coffre est un gestionnaire de mots de passe chiffré qui conserve toutes
+    les données sur l'appareil, sans compte ni serveur.</p>
+  </description>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <url type="homepage">https://github.com/1wxxhktop/coffre</url>
+  <url type="bugtracker">https://github.com/1wxxhktop/coffre/issues</url>
+  <categories>
+    <category>Utility</category>
+    <category>Security</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.17.0" date="2026-11-21">
+      <description>
+        <p>Version mineure : nouveau type d'élément (compte bancaire),
+        associations entre fiches, barre latérale générateur. Voir le journal
+        des changements du dépôt pour le détail.</p>
+      </description>
+    </release>
+  </releases>
+</component>

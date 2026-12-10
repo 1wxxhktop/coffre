@@ -99,6 +99,7 @@ let neverFillSites: string[] = []
 let neverSaveSites: string[] = []
 let autofillOnLoad = false
 let autofillSentFor = ''
+let autofillRouteHref = location.href
 let autofillTimer: number | undefined
 const AUTOFILL_RETRY_DELAYS = [500, 1_500, 3_000]
 const dismissedBanners = new Set<string>()
@@ -469,9 +470,24 @@ function maybeAutofillOnLoad(): boolean {
   autofillSentFor = location.href
   void send<{ ok?: boolean; error?: string }>({
     type: 'AUTOFILL_ON_LOAD',
-  }).catch(() => {
-    if (autofillSentFor === location.href) autofillSentFor = ''
+    // URL logique de la vue courante : le service worker s’en sert comme clé
+    // de déduplication après une navigation SPA (sender.url ne suit pas
+    // pushState) et la valide sur la même origine avant tout usage.
+    url: location.href,
   })
+    .then((response) => {
+      // Un refus de throttle ne doit pas consommer l’unique tentative de
+      // cette URL : un déclencheur ultérieur (visibilité, route) réessaiera.
+      if (
+        response?.error === 'throttled' &&
+        autofillSentFor === location.href
+      ) {
+        autofillSentFor = ''
+      }
+    })
+    .catch(() => {
+      if (autofillSentFor === location.href) autofillSentFor = ''
+    })
   return true
 }
 
@@ -491,6 +507,21 @@ function scheduleAutofillOnLoad(): void {
   autofillTimer = window.setTimeout(run, AUTOFILL_RETRY_DELAYS[0])
 }
 
+/**
+ * Navigation interne (SPA) : quand location.href change sans
+ * rechargement, la déduplication par URL est réarmée pour la nouvelle URL
+ * et la planification existante est relancée une fois. pushState ne
+ * déclenche ni popstate ni hashchange ; le MutationObserver couvre
+ * ce cas dès que la nouvelle vue est rendue. Toutes les gardes de
+ * maybeAutofillOnLoad et du service worker restent inchangées.
+ */
+function handleAutofillRouteChange(): void {
+  if (location.href === autofillRouteHref) return
+  autofillRouteHref = location.href
+  autofillSentFor = ''
+  scheduleAutofillOnLoad()
+}
+
 async function loadContentSettings(): Promise<void> {
   const wasAutofillOnLoad = autofillOnLoad
   const settings = await loadSettings()
@@ -507,6 +538,7 @@ async function loadContentSettings(): Promise<void> {
     window.clearTimeout(autofillTimer)
   } else if (!wasAutofillOnLoad) {
     autofillSentFor = ''
+    autofillRouteHref = location.href
     scheduleAutofillOnLoad()
   }
 }
@@ -991,8 +1023,11 @@ window.addEventListener('focus', () => void refreshSaveBanner())
 window.addEventListener('pageshow', (event) => {
   if (!event.persisted) return
   autofillSentFor = ''
+  autofillRouteHref = location.href
   scheduleAutofillOnLoad()
 })
+window.addEventListener('popstate', handleAutofillRouteChange)
+window.addEventListener('hashchange', handleAutofillRouteChange)
 document.addEventListener('visibilitychange', () => {
   if (
     document.visibilityState === 'visible' &&
@@ -1016,7 +1051,10 @@ api.storage.onChanged.addListener((changes, area) => {
   }
 })
 
-const observer = new MutationObserver(scheduleDetection)
+const observer = new MutationObserver(() => {
+  handleAutofillRouteChange()
+  scheduleDetection()
+})
 observer.observe(document.documentElement, { childList: true, subtree: true })
 
 injectMainWorldScript()
