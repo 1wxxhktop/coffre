@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "generated": "2026-11-13",
-  "cases": 50,
+  "cases": 54,
   "overall": 1,
   "byCategory": {
     "login": 1,
