@@ -13,6 +13,7 @@ use std::io::Write;
 use std::process::{Command as ProcessCommand, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod bridge;
 mod scan;
 
 #[derive(Parser)]
@@ -24,9 +25,14 @@ mod scan;
 struct Cli {
     /// Fichier `.coffre`.
     file: String,
-    /// Lit le mot de passe sur stdin plutôt que sur le terminal.
+    /// Lit le mot de passe sur stdin plutôt que sur le terminal. Avec cette
+    /// option, le pont desktop n'est pas consulté.
     #[arg(long)]
     password_stdin: bool,
+    /// N'utilise pas l'application desktop déverrouillée : lit toujours le
+    /// fichier avec le mot de passe saisi dans le terminal.
+    #[arg(long)]
+    no_bridge: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -335,7 +341,7 @@ fn item_matches_host(item: &OpenedItem, host: &str) -> bool {
         })
 }
 
-fn resolve_coffre_reference(opened: &OpenedVault, raw: &str) -> Result<String, String> {
+fn parse_coffre_reference(raw: &str) -> Result<(String, String, String), String> {
     let rest = raw
         .strip_prefix("coffre://")
         .ok_or_else(|| "référence coffre:// attendue".to_string())?;
@@ -346,6 +352,11 @@ fn resolve_coffre_reference(opened: &OpenedVault, raw: &str) -> Result<String, S
     if vault.is_empty() || item_query.is_empty() {
         return Err("référence coffre:// incomplète (coffre/élément/champ)".into());
     }
+    Ok((vault, item_query, field))
+}
+
+fn resolve_coffre_reference(opened: &OpenedVault, raw: &str) -> Result<String, String> {
+    let (vault, item_query, field) = parse_coffre_reference(raw)?;
     let vault_id = if vault == "*" || vault.is_empty() {
         None
     } else {
@@ -644,10 +655,79 @@ fn ssh_config_block(item: &OpenedItem, agent_value: &str) -> Result<String, Stri
     Ok(block)
 }
 
+fn field_name(field: Field) -> &'static str {
+    match field {
+        Field::Password => "password",
+        Field::Username => "username",
+        Field::Notes => "notes",
+        Field::Json => "json",
+    }
+}
+
+/// Tente de servir list/get/totp via l'application desktop déverrouillée
+/// (lot X11). Le fichier .coffre ne sert qu'à identifier le coffre visé
+/// (ids de l'en-tête) : aucun mot de passe n'est lu sur ce chemin. Tout
+/// échec renvoie une erreur explicite et l'appelant retombe sur la lecture
+/// du fichier avec le mot de passe saisi dans le terminal. La commande
+/// run n'est volontairement pas servie par le pont : elle repasse
+/// intégralement par le chemin fichier local (parsing .env et spawn).
+fn try_bridge(file: &VaultFile, cli: &Cli, output: &mut dyn Write) -> Result<ExitCode, String> {
+    let vault_ids: Vec<String> = file.vaults.iter().map(|vault| vault.id.clone()).collect();
+    let mut session = bridge::open(&vault_ids)?;
+    match &cli.command {
+        Command::List => {
+            for item in session.list()? {
+                writeln!(output, "{}\t{}\t{}", item.kind, item.title, item.username)
+                    .map_err(|_| "écriture impossible".to_string())?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Get { query, field } => {
+            if matches!(field, Field::Json) {
+                return Err("champ JSON non servi par le pont desktop".to_string());
+            }
+            let value = session.get(query, field_name(*field), None)?;
+            writeln!(output, "{value}").map_err(|_| "écriture impossible".to_string())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Totp { query } => {
+            let code = session.totp(query)?;
+            writeln!(output, "{code}").map_err(|_| "écriture impossible".to_string())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Err("commande non servie par le pont desktop".to_string()),
+    }
+}
+
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let text = std::fs::read_to_string(&cli.file)
         .map_err(|_| format!("fichier inaccessible : {}", cli.file))?;
     let file = VaultFile::parse(&text).map_err(|error| error.to_string())?;
+    let bridge_eligible = !cli.no_bridge
+        && !cli.password_stdin
+        && matches!(
+            cli.command,
+            Command::List | Command::Get { .. } | Command::Totp { .. }
+        )
+        && !matches!(
+            &cli.command,
+            Command::Get {
+                field: Field::Json,
+                ..
+            }
+        );
+    if bridge_eligible {
+        let stdout = std::io::stdout();
+        let mut output = stdout.lock();
+        match try_bridge(&file, &cli, &mut output) {
+            Ok(code) => return Ok(code),
+            Err(error) => {
+                eprintln!(
+                    "coffre-cli : pont desktop indisponible ({error}), lecture du fichier avec le mot de passe…"
+                );
+            }
+        }
+    }
     let password = read_password(cli.password_stdin)?;
     let opened: OpenedVault = open(&file, &password).map_err(|error| error.to_string())?;
     let stdout = std::io::stdout();

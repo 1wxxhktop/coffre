@@ -104,6 +104,50 @@ describe('protocole du pont natif', () => {
     ).rejects.toBeInstanceOf(BridgeCryptoError)
   })
 
+  it('dérive la clé attendue pour les scalaires P-256 1 et 2 (vecteur du CLI Rust)', async () => {
+    // Vecteur calculé indépendamment : les deux côtés (TS ici, Rust dans
+    // coffre-cli) doivent dériver exactement la même clé de session.
+    const PUB_1 =
+      'BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU='
+    const PUB_2 =
+      'BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E='
+    const jwk = (x: string, y: string, d: string): JsonWebKey => ({
+      kty: 'EC',
+      crv: 'P-256',
+      x,
+      y,
+      d,
+    })
+    const key1 = await crypto.subtle.importKey(
+      'jwk',
+      jwk(
+        'axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY',
+        'T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU',
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE',
+      ),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      true,
+      ['deriveBits'],
+    )
+    const key2 = await crypto.subtle.importKey(
+      'jwk',
+      jwk(
+        'fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg',
+        'B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E',
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI',
+      ),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      true,
+      ['deriveBits'],
+    )
+    await expect(deriveBridgeSessionKey(key1, PUB_1, PUB_2)).resolves.toBe(
+      'dLDLNh1/Uqu5I4yl3sDo+gjfBVomAj8NCF4EYZOFAOs=',
+    )
+    await expect(deriveBridgeSessionKey(key2, PUB_2, PUB_1)).resolves.toBe(
+      'dLDLNh1/Uqu5I4yl3sDo+gjfBVomAj8NCF4EYZOFAOs=',
+    )
+  })
+
   it('génère un code d’appairage à six chiffres', () => {
     for (let index = 0; index < 20; index++) {
       expect(bridgePairingCode()).toMatch(/^\d{6}$/)

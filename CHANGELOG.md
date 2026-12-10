@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- CLI via l'application desktop déverrouillée (X11, phase Unix) :
+  `coffre-cli list|get|totp` peut désormais être servi par le pont natif
+  de l'application déverrouillée, sans saisir le mot de passe dans le terminal
+  et sans que le CLI reçoive jamais la clé maîtresse. La commande `run` n'est
+  pas servie par le pont : elle reste exécutée localement, fichier lu avec le
+  mot de passe saisi dans le terminal. Appairage du CLI
+  distinct de celui de l'extension (clé séparée, confirmation dans
+  l'application), messages additifs uniquement (protocole v2 inchangé),
+  minimisation (list ne révèle aucun secret, get ne renvoie que le champ
+  demandé, totp renvoie le code calculé par l'application) et journalisation
+  de chaque révélation dans le journal d'activité chiffré (`cli-access`).
+  Repli automatique sur le mot de passe terminal si l'application est absente,
+  verrouillée ou refuse ; `--no-bridge` désactive le pont. Détails et limites
+  (même modèle de confiance que le pont extension) dans `docs/SECURITY.md`
+  § 2.11.1. Windows exclu pour l'instant.
 - Extension (tests navigateur) : le harnais smoke vérifie aussi le remplissage
   automatique au chargement opt-in sur une page à shadow root ouvert
   (/shadow-login servie en HTTPS par le segment dédié, sans interaction menu ni

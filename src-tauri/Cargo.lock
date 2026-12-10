@@ -1046,9 +1046,12 @@ dependencies = [
 name = "coffre-cli"
 version = "0.18.0"
 dependencies = [
+ "aes-gcm",
+ "base64 0.23.1",
  "clap",
  "coffre-core",
  "hmac",
+ "p256",
  "rpassword",
  "serde_json",
  "sha1",
