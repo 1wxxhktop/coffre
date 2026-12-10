@@ -2,6 +2,13 @@
 
 ## Non publié
 
+- Extension (tests navigateur) : le harnais smoke vérifie aussi le remplissage
+  automatique au chargement opt-in sur une page à shadow root ouvert
+  (/shadow-login servie en HTTPS par le segment dédié, sans interaction menu ni
+  popup) et un shadow root ouvert imbriqué dans un autre (/shadow-login-nested,
+  remplissage via le menu contextuel sur la cible HTTP, le remplissage au
+  chargement exigeant HTTPS), en navigateur réel (Chromium).
+
 ## 0.18.0 — 10 décembre 2026
 
 Version mineure : application Android (déverrouillage biométrique, remplissage automatique des identifiants web, blocage des captures d'écran, mises à jour intégrées par APK signé, coque mobile refondue), synchronisation WebDAV opt-in par le stockage de l'utilisateur, conflits de synchronisation visibles et résolubles, fusion réversible des doublons, commande `coffre scan`, détection des formulaires dans les shadow roots ouverts et remplissage après navigation SPA, génération ssh-config durcie et manifestes Flatpak/Snap. Le format `.coffre` reste en version `4`, le manifeste en `3` et les protocoles locaux en `2` : les fichiers des versions antérieures restent lisibles. Le sidecar `webdavCredentials` (identifiants du serveur WebDAV, chiffrés) est nouveau dans cette version : mettez à jour tous vos appareils avant d'activer la synchronisation WebDAV.
@@ -73,13 +80,6 @@ Version mineure : application Android (déverrouillage biométrique, remplissage
   service worker collecte récursivement les racines ouvertes, plafonné
   comme la détection) — vérifié en navigateur réel par le harnais smoke
   (page /shadow-login, remplissage via le popup et via le menu
-  contextuel). Le remplissage automatique au chargement opt-in sur cette
-  même page shadow (page /shadow-login servie en HTTPS par le segment
-  dédié du harnais smoke, corps relu depuis la cible de smoke en HTTP,
-  sans interaction menu ni popup) et un shadow root ouvert imbriqué dans
-  un autre (page /shadow-login-nested, remplissage via le menu
-  contextuel sur la cible HTTP, le remplissage au chargement exigeant
-  HTTPS) sont aussi vérifiés en navigateur réel par le harnais smoke.
   Les shadow
   roots fermés restent indétectables par construction et ne sont jamais
   contournés ; aucune permission n'est ajoutée et aucun secret n'est lu avant
