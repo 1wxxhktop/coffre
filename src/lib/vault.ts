@@ -59,6 +59,12 @@ import {
   wipe,
 } from './crypto'
 import { normalizeDateOnly } from './expiry'
+import {
+  assertMergeableItems,
+  mergeDuplicateItems,
+  MergeRefusedError,
+  type MergeSummary,
+} from './mergeItems'
 import { normalizeRecoveryPhrase } from './recovery'
 import { openSharingIdentity, resealSharingIdentity } from './sharingVault'
 import { parseSharedVaultPackage, type SharedVaultPackage } from './sharingPackage'
@@ -2964,6 +2970,466 @@ export async function updateItem(
   }
 }
 
+/**
+ * Fusionne un élément doublon dans le survivant, de façon réversible (C08).
+ *
+ * Le survivant reçoit les champs manquants du doublon (voir `mergeItems`),
+ * une nouvelle version d’historique pour son contenu précédent, puis le
+ * contenu actuel du perdant et ses anciennes versions sont rechiffrés sous
+ * la clé du survivant — même principe que `preserveConflictVersion`. Ses
+ * pièces jointes inline sont déchiffrées, dédupliquées par SHA-256 puis
+ * rechiffrées sous la clé du survivant ; les pièces jointes blob voyagent
+ * par leurs métadonnées (la clé du blob reste dans le contenu chiffré).
+ * Le perdant n’est jamais supprimé définitivement : il passe en corbeille
+ * (`deletedAt` dans son contenu chiffré, aucune pierre tombale), avec ses
+ * versions et pièces jointes d’origine, donc restaurable tel quel.
+ * Toute fusion impliquant une passkey est refusée avant toute réécriture.
+ */
+export async function mergeDuplicateItem(
+  file: VaultFile,
+  session: VaultSession,
+  survivorId: string,
+  duplicateId: string,
+): Promise<{
+  file: VaultFile
+  item: VaultItem
+  trashedItem: VaultItem
+  summary: MergeSummary
+}> {
+  assertUnlocked(session)
+  if (survivorId === duplicateId) {
+    throw new VaultValidationError(
+      'Un élément ne peut pas être fusionné avec lui-même',
+    )
+  }
+  const survivorRecord = file.items.find((record) => record.id === survivorId)
+  const duplicateRecord = file.items.find((record) => record.id === duplicateId)
+  if (!survivorRecord || !duplicateRecord) {
+    throw new VaultValidationError('Élément introuvable')
+  }
+  assertVaultWritable(session, survivorRecord.vaultId)
+  assertVaultWritable(session, duplicateRecord.vaultId)
+  if (
+    !session.hasVaultKey(survivorRecord.vaultId) ||
+    !session.hasVaultKey(duplicateRecord.vaultId)
+  ) {
+    throw new VaultValidationError(
+      'La clé de l’un des coffres est indisponible.',
+    )
+  }
+
+  let survivorKey: Uint8Array | null = null
+  let duplicateKey: Uint8Array | null = null
+  try {
+    survivorKey = await openBytes(
+      survivorRecord.key,
+      session.vaultKey(survivorRecord.vaultId),
+      itemKeyAad(survivorRecord.vaultId, survivorRecord.id),
+    )
+    duplicateKey = await openBytes(
+      duplicateRecord.key,
+      session.vaultKey(duplicateRecord.vaultId),
+      itemKeyAad(duplicateRecord.vaultId, duplicateRecord.id),
+    )
+
+    const now = new Date().toISOString()
+    const toHex = (bytes: Uint8Array): string =>
+      [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
+    const survivorRaw = await openJson<ItemContent>(
+      survivorRecord.content,
+      survivorKey,
+      itemContentAad(survivorRecord.vaultId, survivorRecord.id),
+    )
+    const duplicateRaw = await openJson<ItemContent>(
+      duplicateRecord.content,
+      duplicateKey,
+      itemContentAad(duplicateRecord.vaultId, duplicateRecord.id),
+    )
+    const survivorContent = {
+      ...survivorRaw,
+      deletedAt: normalizeDeletedAt(survivorRaw.deletedAt),
+    } as ItemContent
+    const duplicateContent = {
+      ...duplicateRaw,
+      deletedAt: normalizeDeletedAt(duplicateRaw.deletedAt),
+    } as ItemContent
+    const survivorItem = {
+      ...survivorContent,
+      id: survivorRecord.id,
+      vaultId: survivorRecord.vaultId,
+      createdAt: survivorRecord.createdAt,
+      updatedAt: survivorRecord.updatedAt,
+    } as VaultItem
+    const duplicateItem = {
+      ...duplicateContent,
+      id: duplicateRecord.id,
+      vaultId: duplicateRecord.vaultId,
+      createdAt: duplicateRecord.createdAt,
+      updatedAt: duplicateRecord.updatedAt,
+    } as VaultItem
+
+    // Refus explicites (passkey, types différents, corbeille) avant tout.
+    try {
+      assertMergeableItems(survivorItem, duplicateItem)
+    } catch (error) {
+      if (error instanceof MergeRefusedError) {
+        throw new VaultValidationError(error.message)
+      }
+      throw error
+    }
+
+    const survivorAttachments = survivorContent.attachments ?? []
+    const duplicateAttachments = duplicateContent.attachments ?? []
+    const knownSurvivorInlineIds = new Set(
+      file.attachments
+        .filter((attachment) => attachment.itemId === survivorRecord.id)
+        .map((attachment) => attachment.id),
+    )
+
+    // Empreintes du survivant : SHA-256 recalculé pour les pièces inline
+    // qui n’en portent pas, afin de dédupliquer avec celles du perdant.
+    const survivorByKey = new Map<string, string>()
+    const rememberSurvivorAttachment = (meta: AttachmentMeta): void => {
+      if (meta.sha256) survivorByKey.set('sha256:' + meta.sha256.trim().toLowerCase(), meta.id)
+      if (meta.blobId) survivorByKey.set('blob:' + meta.blobId, meta.id)
+      survivorByKey.set('id:' + meta.id, meta.id)
+    }
+    const enrichedSurvivorAttachments: AttachmentMeta[] = []
+    for (const meta of survivorAttachments) {
+      if (attachmentIsBlob(meta) || !knownSurvivorInlineIds.has(meta.id)) {
+        enrichedSurvivorAttachments.push(meta)
+        rememberSurvivorAttachment(meta)
+        continue
+      }
+      const record = file.attachments.find(
+        (attachment) =>
+          attachment.id === meta.id &&
+          attachment.itemId === survivorRecord.id &&
+          attachment.vaultId === survivorRecord.vaultId,
+      )
+      if (!record) {
+        enrichedSurvivorAttachments.push(meta)
+        rememberSurvivorAttachment(meta)
+        continue
+      }
+      const bytes = await openBytes(
+        record.data,
+        survivorKey,
+        itemAttachmentAad(survivorRecord.vaultId, survivorRecord.id, meta.id),
+      )
+      try {
+        if (bytes.length !== meta.size) {
+          throw new VaultValidationError(
+            'La pièce jointe déchiffrée est incohérente',
+          )
+        }
+        const enriched = meta.sha256
+          ? meta
+          : { ...meta, sha256: toHex(await sha256(bytes)) }
+        enrichedSurvivorAttachments.push(enriched)
+        rememberSurvivorAttachment(enriched)
+      } finally {
+        wipe(bytes)
+      }
+    }
+
+    // Transfert des pièces jointes du perdant : déduplication par SHA-256
+    // (contenu réel pour les inline), rechiffrement sous la clé du survivant.
+    const newAttachmentRecords: EncryptedAttachmentRecord[] = []
+    const remapAttachmentId = new Map<string, string>()
+    const transferredAttachments: AttachmentMeta[] = []
+    let transferredInlineBytes = 0
+    const projectedBytes = (): number =>
+      attachmentBytesUsed([...enrichedSurvivorAttachments, ...transferredAttachments])
+    const checkAttachmentCapacity = (size: number): void => {
+      if (
+        enrichedSurvivorAttachments.length + transferredAttachments.length >=
+        MAX_ATTACHMENTS_PER_ITEM
+      ) {
+        throw new VaultValidationError(
+          "Un élément ne peut pas contenir plus de " + MAX_ATTACHMENTS_PER_ITEM + ' pièces jointes',
+        )
+      }
+      if (projectedBytes() + size > MAX_ATTACHMENTS_TOTAL_BYTES) {
+        throw new VaultValidationError(
+          'Les pièces jointes fusionnées dépassent 25 Mo',
+        )
+      }
+    }
+    for (const meta of duplicateAttachments) {
+      if (attachmentIsBlob(meta)) {
+        const existingId =
+          (meta.sha256
+            ? survivorByKey.get('sha256:' + meta.sha256.trim().toLowerCase())
+            : undefined) ??
+          (meta.blobId ? survivorByKey.get('blob:' + meta.blobId) : undefined) ??
+          survivorByKey.get('id:' + meta.id)
+        if (existingId) {
+          remapAttachmentId.set(meta.id, existingId)
+          continue
+        }
+        checkAttachmentCapacity(meta.size)
+        const copy = { ...meta, id: randomId('a') }
+        transferredAttachments.push(copy)
+        remapAttachmentId.set(meta.id, copy.id)
+        rememberSurvivorAttachment(copy)
+        continue
+      }
+      const record = file.attachments.find(
+        (attachment) =>
+          attachment.id === meta.id &&
+          attachment.itemId === duplicateRecord.id &&
+          attachment.vaultId === duplicateRecord.vaultId,
+      )
+      if (!record) continue
+      const bytes = await openBytes(
+        record.data,
+        duplicateKey,
+        itemAttachmentAad(duplicateRecord.vaultId, duplicateRecord.id, meta.id),
+      )
+      try {
+        if (bytes.length !== meta.size) {
+          throw new VaultValidationError(
+            'La pièce jointe déchiffrée est incohérente',
+          )
+        }
+        const hex = toHex(await sha256(bytes))
+        const existingId = survivorByKey.get('sha256:' + hex)
+        if (existingId) {
+          remapAttachmentId.set(meta.id, existingId)
+          continue
+        }
+        checkAttachmentCapacity(bytes.length)
+        const newId = randomId('a')
+        newAttachmentRecords.push({
+          id: newId,
+          itemId: survivorRecord.id,
+          vaultId: survivorRecord.vaultId,
+          data: await sealBytes(
+            bytes,
+            survivorKey,
+            itemAttachmentAad(survivorRecord.vaultId, survivorRecord.id, newId),
+          ),
+          createdAt: now,
+        })
+        transferredInlineBytes += bytes.length
+        const copy = { ...meta, id: newId, sha256: hex }
+        transferredAttachments.push(copy)
+        remapAttachmentId.set(meta.id, newId)
+        rememberSurvivorAttachment(copy)
+      } finally {
+        wipe(bytes)
+      }
+    }
+    const storedAttachmentBytes = file.attachments.reduce(
+      (total, attachment) => total + Math.floor((attachment.data.c.length * 3) / 4),
+      0,
+    )
+    if (
+      storedAttachmentBytes + transferredInlineBytes + 16 >
+      MAX_VAULT_ATTACHMENT_BYTES
+    ) {
+      throw new VaultValidationError(
+        'Le coffre ne peut pas contenir plus de 50 Mo de pièces jointes',
+      )
+    }
+
+    const merged = mergeDuplicateItems(
+      { ...survivorItem, attachments: enrichedSurvivorAttachments },
+      { ...duplicateItem, attachments: transferredAttachments },
+    )
+    const cleaned = itemContentOfDraft(
+      merged.item as unknown as ItemDraft,
+    )
+    const knownFinalInlineIds = new Set([
+      ...knownSurvivorInlineIds,
+      ...newAttachmentRecords.map((record) => record.id),
+    ])
+    const finalContent = {
+      ...cleaned,
+      deletedAt: null,
+      attachments: retainKnownAttachments(
+        cleaned.attachments,
+        knownFinalInlineIds,
+      ),
+    } as ItemContent
+
+    // Historique : contenu précédent du survivant, contenu du perdant
+    // archivé comme une version du survivant, puis ses anciennes versions
+    // rechiffrées — les originaux du perdant restent attachés au perdant.
+    const previousContent = {
+      ...survivorContent,
+      attachments: retainKnownAttachments(
+        survivorAttachments,
+        knownSurvivorInlineIds,
+      ),
+    } as ItemContent
+    let versions =
+      versionFingerprint(previousContent) === versionFingerprint(finalContent)
+        ? file.versions
+        : await appendItemVersion(
+            file.versions,
+            survivorRecord,
+            survivorKey,
+            previousContent,
+            now,
+          )
+
+    const remappedAttachments = (
+      list: AttachmentMeta[],
+    ): AttachmentMeta[] =>
+      list.map((meta) => {
+        const mapped = remapAttachmentId.get(meta.id)
+        return mapped ? { ...meta, id: mapped } : meta
+      })
+
+    const transferredVersions: EncryptedVersionRecord[] = []
+    for (const version of file.versions.filter(
+      (candidate) => candidate.itemId === duplicateRecord.id,
+    )) {
+      const raw = await openJson<ItemContent>(
+        version.content,
+        duplicateKey,
+        itemVersionAad(duplicateRecord.vaultId, duplicateRecord.id, version.id),
+      )
+      const content = {
+        ...raw,
+        deletedAt: normalizeDeletedAt(raw.deletedAt),
+        attachments: remappedAttachments(raw.attachments ?? []),
+      } as ItemContent
+      const versionId = versions.some((candidate) => candidate.id === version.id)
+        ? randomId('iv')
+        : version.id
+      transferredVersions.push({
+        id: versionId,
+        itemId: survivorRecord.id,
+        vaultId: survivorRecord.vaultId,
+        content: await sealJson(
+          content,
+          survivorKey,
+          itemVersionAad(survivorRecord.vaultId, survivorRecord.id, versionId),
+        ),
+        createdAt: version.createdAt,
+      })
+    }
+
+    const archivedVersionId = 'ivc_' + toBase64(
+      await sha256(
+        utf8(
+          [
+            duplicateRecord.id,
+            duplicateRecord.vaultId,
+            duplicateRecord.key.n,
+            duplicateRecord.key.c,
+            duplicateRecord.content.n,
+            duplicateRecord.content.c,
+            duplicateRecord.updatedAt,
+            duplicateRecord.clock?.rev ?? 0,
+            duplicateRecord.clock?.writer ?? '',
+          ].join(':'),
+        ),
+      ),
+    )
+      .replace(/[+/=]/g, '')
+      .slice(0, 32)
+    const archivedVersions: EncryptedVersionRecord[] = versions.some(
+      (candidate) => candidate.id === archivedVersionId,
+    ) || transferredVersions.some((candidate) => candidate.id === archivedVersionId)
+      ? []
+      : [
+          {
+            id: archivedVersionId,
+            itemId: survivorRecord.id,
+            vaultId: survivorRecord.vaultId,
+            content: await sealJson(
+              {
+                ...duplicateContent,
+                attachments: remappedAttachments(duplicateAttachments),
+              } as ItemContent,
+              survivorKey,
+              itemVersionAad(
+                survivorRecord.vaultId,
+                survivorRecord.id,
+                archivedVersionId,
+              ),
+            ),
+            createdAt: now,
+          },
+        ]
+
+    versions = [...versions, ...transferredVersions, ...archivedVersions]
+    const ownVersions = sortNewestFirst(
+      versions.filter((candidate) => candidate.itemId === survivorRecord.id),
+    )
+    const keepSurvivorVersions = new Set(
+      ownVersions.slice(0, MAX_ITEM_VERSIONS).map((candidate) => candidate.id),
+    )
+    versions = versions.filter(
+      (candidate) =>
+        candidate.itemId !== survivorRecord.id ||
+        keepSurvivorVersions.has(candidate.id),
+    )
+    if (versions.length > MAX_STORED_VERSIONS) {
+      versions = sortNewestFirst(versions).slice(0, MAX_STORED_VERSIONS)
+    }
+
+    const survivorRecordUpdated: EncryptedItemRecord = {
+      ...survivorRecord,
+      content: await sealJson(
+        finalContent,
+        survivorKey,
+        itemContentAad(survivorRecord.vaultId, survivorRecord.id),
+      ),
+      updatedAt: now,
+    }
+    const trashedContent = {
+      ...duplicateContent,
+      deletedAt: now,
+    } as ItemContent
+    const duplicateRecordTrashed: EncryptedItemRecord = {
+      ...duplicateRecord,
+      content: await sealJson(
+        trashedContent,
+        duplicateKey,
+        itemContentAad(duplicateRecord.vaultId, duplicateRecord.id),
+      ),
+      updatedAt: now,
+    }
+
+    return {
+      file: {
+        ...file,
+        updatedAt: now,
+        items: file.items.map((candidate) => {
+          if (candidate.id === survivorRecordUpdated.id) return survivorRecordUpdated
+          if (candidate.id === duplicateRecordTrashed.id) return duplicateRecordTrashed
+          return candidate
+        }),
+        attachments: [...file.attachments, ...newAttachmentRecords],
+        versions,
+      },
+      item: {
+        ...finalContent,
+        id: survivorRecord.id,
+        vaultId: survivorRecord.vaultId,
+        createdAt: survivorRecord.createdAt,
+        updatedAt: now,
+      } as VaultItem,
+      trashedItem: {
+        ...trashedContent,
+        id: duplicateRecord.id,
+        vaultId: duplicateRecord.vaultId,
+        createdAt: duplicateRecord.createdAt,
+        updatedAt: now,
+      } as VaultItem,
+      summary: merged.summary,
+    }
+  } finally {
+    if (survivorKey) wipe(survivorKey)
+    if (duplicateKey) wipe(duplicateKey)
+  }
+}
 /**
  * Déplace un élément vers un autre coffre.
  *
