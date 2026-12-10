@@ -14,6 +14,16 @@
   licence et mots de passe dans les URL) : garder la version actuelle,
   restaurer la perdante ou choisir champ par champ. Toute restauration
   crée une version d'historique réversible.
+- Sécurité : **fusion réversible des doublons** depuis le tableau de bord
+  Sécurité. L’élément à conserver est choisi parmi les éléments d’un même
+  site ; les champs manquants, étiquettes, favori, champs personnalisés,
+  adresses, pièces jointes (dédupliquées par SHA-256) et éléments liés des
+  doublons sont repris sans écraser les valeurs du survivant. Son contenu
+  précédent est archivé, le contenu et l’historique des perdants sont
+  rechiffrés sous sa clé, puis les perdants passent en corbeille — aucune
+  suppression définitive, restauration possible. Toute fusion impliquant
+  une passkey est refusée ; le marqueur de conflit de synchronisation
+  d’un doublon n’est jamais recopié sur le survivant.
 - CLI : nouvelle commande `coffre scan <chemin>` en lecture seule (aucun
   coffre ouvert, aucune écriture) qui détecte des secrets en clair dans des
   fichiers — clés privées PEM, clés AWS, jetons GitHub/Stripe/Slack, clés

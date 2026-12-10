@@ -558,6 +558,15 @@ ouvre la liste filtrée correspondante. L’**export du rapport** produit un JSO
 agrégé (score, compteurs, historique) sans titre d’élément, identifiant, URL ni
 secret.
 
+Les **sites en doublon** peuvent être fusionnés depuis ce tableau de bord :
+l’élément à conserver est choisi, les champs manquants (identifiant, mot de
+passe absent, TOTP, notes, champs personnalisés, étiquettes, adresses,
+pièces jointes et éléments liés) sont repris des doublons sans écraser
+ceux du survivant, et les autres éléments passent en corbeille. La fusion
+est réversible : les perdants restent restaurables et leur contenu est
+conservé dans l’historique du survivant. Les passkeys ne sont jamais
+fusionnées.
+
 Le tableau de bord conserve aussi un **historique local du score** : une mesure
 par jour, avec le score et les compteurs de faiblesses, réutilisations, absence
 de 2FA et éléments affectés. Seuls des nombres et des dates sont stockés dans
