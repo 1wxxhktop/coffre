@@ -117,7 +117,7 @@ Les estimations sont en **personne-semaines** pour une personne à temps plein, 
 | Desktop | macOS universel, Touch ID + Windows Hello, barre de menus, auto-type, verrouillage système, mises à jour signées, mode voyage. |
 | Développeurs | CLI (dont `coffre scan` Q11 en lecture seule depuis la 0.18.0, `--import` reporté), agent SSH, génération `ssh-config` par hôte durcie (X10/AUD-110, 0.18.0), signature Git, `coffre run`, exports CXF/KDBX/CSV. |
 | Qualité | Tests Vitest, Playwright Chromium/WebKit, smoke extension, Rust, SBOM, builds reproductibles, bêta par PR, release stable ; `bun audit` et `cargo audit`/`cargo deny` à zéro vulnérabilité en 0.18.0, test du verrouillage système (`VaultProvider.systemLock.test.ts`) corrigé en 0.18.0. |
-| Android (0.18.0) | Application livrée en 0.18.0 (bêta signée, hors Play Store) : déverrouillage biométrique par empreinte (clé chiffrée Android Keystore via `biometricCipher`), autofill web Android 8+ (cache en mémoire expirant au verrouillage, désactivé par défaut), blocage des captures par `FLAG_SECURE` par défaut (désactivable), mises à jour intégrées par APK signé (SHA-256 puis installateur système, aucune installation silencieuse), coque mobile refondue, APK bêta à chaque PR interne. Passkeys mobiles : non livrées en 0.18.0, PR #166 ouverte (= en cours). |
+| Android (0.18.0) | Application livrée en 0.18.0 (bêta signée, hors Play Store) : déverrouillage biométrique par empreinte (clé chiffrée Android Keystore via `biometricCipher`), autofill web Android 8+ (cache en mémoire expirant au verrouillage, désactivé par défaut), blocage des captures par `FLAG_SECURE` par défaut (désactivable), mises à jour intégrées par APK signé (SHA-256 puis installateur système, aucune installation silencieuse), coque mobile refondue, APK bêta à chaque PR interne. Passkeys mobiles : connexion fusionnée après la 0.18.0 (PR #166), création non livrée (M18). |
 | Synchronisation WebDAV (phase 1, 0.18.0) | Desktop uniquement et opt-in : fichiers `.coffre` chiffrés vers le WebDAV de l’utilisateur (`PROPFIND`/`GET`/`PUT` conditionnel, ETag/`If-Match`, conflit 412 sans écrasement), identifiants chiffrés dans le sidecar `webdavCredentials` (manifeste 3). **Partiel explicite** : les blobs (pièces jointes) ne sont pas synchronisés via WebDAV et aucun test sur serveur WebDAV réel n’est documenté. |
 | Conflits et doublons (0.18.0) | Conflits de synchronisation visibles et résolubles (Q9 : marqueur sur la version gagnante, comparaison, restauration ou choix champ par champ, historique réversible) ; fusion réversible des doublons (C08) depuis le tableau de bord Sécurité, refusée si une passkey est impliquée. |
 | Packaging Linux (0.18.0) | Manifestes Flatpak et Snap dans `packaging/` (M17, confinement sandbox, auto-mise à jour désactivée dans les builds sandbox). **Non validés sur Linux** : la machine de développement est macOS. |
@@ -126,7 +126,7 @@ Les estimations sont en **personne-semaines** pour une personne à temps plein, 
 
 | Manque | Statut | Impact |
 | --- | --- | --- |
-| Passkeys Android (Credential Manager) | Absent en 0.18.0 ; PR #166 ouverte (en cours) | Très haut |
+| Passkeys Android (Credential Manager) | Connexion fusionnée après la 0.18.0 (PR #166) ; création (M18) et validation sur appareil à faire | Très haut |
 | Application iOS / AutoFill système Apple | Absent ; hors programme sans compte Apple développeur (aucun achat) | Très haut |
 | Safari / AutoFill système macOS/iOS | Absent ; bloqué par compte Apple | Très haut |
 | Publication Firefox / Chrome Web Store / Edge / Play Store | Paquets, APK bêta signé et fiche prêts ; aucune soumission faite (Chrome/Firefox/Play non soumis ; comptes requis) | Haut |
@@ -400,7 +400,7 @@ après la stable et rattaché à la 0.17 pour ne pas retarder la release.
 
 **Objectif :** première plateforme mobile, avec autofill et passkeys.
 
-**Statut : livrée le 10 décembre 2026** (voir `CHANGELOG.md`, § 0.18.0 ; format `4`, manifeste `3`, protocoles `2`, nouveau sidecar `webdavCredentials`). Application Android, biométrie Keystore, autofill web, `FLAG_SECURE` et mises à jour APK signées livrés ; **écarts au critère de sortie initial** : pas de Play Store, validation sur appareils réels partielle (émulateur documenté), passkeys mobiles en PR #166 ouverte.
+**Statut : livrée le 10 décembre 2026** (voir `CHANGELOG.md`, § 0.18.0 ; format `4`, manifeste `3`, protocoles `2`, nouveau sidecar `webdavCredentials`). Application Android, biométrie Keystore, autofill web, `FLAG_SECURE` et mises à jour APK signées livrés ; **écarts au critère de sortie initial** : pas de Play Store, validation sur appareils réels partielle (émulateur documenté), passkeys mobiles fusionnées seulement après la release (PR #166).
 
 - Application Android livrée en 0.18.0 (coque mobile sur le socle Tauri existant, bêta signée hors Play Store) ; l’architecture « Kotlin/Compose + UniFFI » envisagée en section 6.4 n’a pas été retenue telle quelle.
 - Coffre local, déverrouillage biométrique, générateur, TOTP.
@@ -409,17 +409,16 @@ après la stable et rattaché à la 0.17 pour ne pas retarder la release.
   correspondance de domaine et écran de réglages. Restent la validation sur
   appareils réels, l’authentification par proposition, les applications
   natives sans domaine et les codes TOTP.
-- Passkeys via Credential Manager / provider Android 14+. **Non livrées en 0.18.0 : PR #166 ouverte au 10 décembre 2026 (en cours).**
-- Passkeys via Credential Manager / provider Android 14+. **Assertion livrée**
-  (fournisseur, cache mémoire, authentification, navigateurs de confiance) ;
-  création depuis Android et validation appareil restent à faire.
+- Passkeys via Credential Manager / provider Android 14+. **Connexion livrée
+  après la 0.18.0** (PR #166, fusionnée le 10 décembre 2026 : fournisseur, cache mémoire, authentification, navigateurs de confiance) ;
+  création depuis Android (M18) et validation appareil restent à faire.
 - Sync dossier, LAN, QR d’appairage.
 - CXP Android (Play Services 26.21+). **Non livré** : CXP reste différé (spécification instable, voir § 6.9).
 - Mode voyage, verrouillage, **capture d’écran bloquée (livrée)**,
   presse-papiers.
 - Play Store : fiche, politique de confidentialité, data safety. **Non livré** : APK distribué en bêta signée hors Play Store, aucune soumission.
 
-**Sortie réelle :** 0.18.0 livrée avec une bêta Android signée (hors Play Store) et un autofill web livré ; passkeys mobiles non livrées (PR #166) et validation sur appareils réels partielle — le critère « autofill et passkeys validés sur appareils réels » n’est donc pas atteint en l’état.
+**Sortie réelle :** 0.18.0 livrée avec une bêta Android signée (hors Play Store) et un autofill web livré ; passkeys mobiles fusionnées après la release (PR #166) et validation sur appareils réels partielle — le critère « autofill et passkeys validés sur appareils réels » n’est donc pas atteint en l’état.
 
 ### 5.4 `0.19.0` — Partage et synchronisation utilisateur (mois 4–6)
 
@@ -748,6 +747,8 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 ## 7. Backlog exhaustif
 
 > Les lignes déjà livrées sont dans la section 2. Ce tableau liste les fonctions **manquantes ou à renforcer**, avec une priorité et un horizon indicatifs.
+>
+> **Quoi confier à un agent maintenant ?** [PLAN-EXCELLENCE.md](PLAN-EXCELLENCE.md) choisit les tâches prioritaires, leur ordre et celles qui peuvent avancer en parallèle. Prompt à copier : [PROMPT-AGENT-EXCELLENCE.md](PROMPT-AGENT-EXCELLENCE.md).
 
 ### 7.1 Coffre et organisation
 
@@ -765,6 +766,7 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M |
 | C11 | Épinglage et accès rapide personnalisable | P2 | 0.19 | S |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S |
+| C13 | Archivage d’un élément (note de conception avec C01) | P2 | À décider | M |
 
 ### 7.2 Remplissage et navigateur
 
@@ -778,13 +780,16 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | A06 | Safari WebExtension | P1 | 1.0 (conditionnel) | L |
 | A07 | Autofill SPA / routes internes | P1 | 0.18.0 (livré) | M |
 | A08 | Détection Shadow DOM avancée | P1 | 0.18.0 (livré : shadow roots ouverts ; fermés indétectables) | M |
-| A09 | Remplissage des formulaires multi-étapes | P1 | 0.17 | M |
+| A09 | Remplissage des formulaires multi-étapes | P0 | 0.19 | M |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.17 | S |
 | A11 | AutoFill système macOS/iOS | P1 | 1.0 (conditionnel) | XL |
 | A12 | AutoFill Android | P0 | 0.18.0 (livré web, partiel) | L |
 | A13 | AutoFill Windows (application) | P2 | 0.20 | M |
 | A14 | Remplissage de fichiers / documents | P3 | 1.0+ | M |
 | A15 | Détection de formulaire de changement de mot de passe | P1 | 0.17 | M |
+| A16 | Menu de champ utilisable au clavier | P1 | 0.19 | S |
+| A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19 | M |
+| A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M |
 
 ### 7.3 Synchronisation et partage
 
@@ -805,6 +810,7 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | S13 | Audit partagé et export | P2 | 0.20 | M |
 | S14 | Sync P2P Internet | P3 | 1.0+ | XL |
 | S15 | Appareils et révocation à distance | P2 | 0.20 | M |
+| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M |
 
 ### 7.4 Passkeys et sécurité
 
@@ -825,6 +831,9 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | P13 | Journal d’audit à chaîne de hachage | P2 | 0.20 | M |
 | P14 | Fuzzing des parseurs | P1 | 0.17 (partiel) | M |
 | P15 | Bug bounty | P2 | 1.0 | M |
+| P16 | Menu de l’extension protégé du détournement de clic | P0 | 0.18.x | M |
+| P17 | Prudence quand le navigateur est piloté | P2 | 0.20 | M |
+| P18 | Revue d’attaque interne avant l’audit | P1 | 0.19 | M |
 
 ### 7.5 Plateformes
 
@@ -832,7 +841,7 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | --- | --- | --- | --- | --- |
 | M01 | Application Android | P0 | 0.18.0 (livré) | XL |
 | M02 | AutoFill Android | P0 | 0.18.0 (livré web, partiel) | L |
-| M03 | Passkeys Android | P0 | en cours (PR #166 ouverte) | L |
+| M03 | Passkeys Android | P0 | connexion fusionnée (PR #166) ; création : M18 | L |
 | M04 | CXP Android | P1 | 0.18 | M |
 | M05 | Application iOS | P1 | 1.0 (conditionnel) | XL |
 | M06 | AutoFill iOS | P1 | 1.0 (conditionnel) | XL |
@@ -847,6 +856,8 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | M15 | Signature/notarisation macOS | P1 | 1.0 (conditionnel) | M |
 | M16 | Signature Windows | P1 | 0.20 | M |
 | M17 | Flatpak/Snap | P1 | 0.18.0 (livré, non validé sur Linux) | M |
+| M18 | Créer une passkey depuis Android | P1 | 0.19 | L |
+| M19 | Remplissage Android : accord par proposition | P1 | 0.19 | M |
 
 ### 7.6 Développeurs
 
@@ -890,6 +901,16 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | U17 | Alertes plus calmes | P1 | 0.19 | S |
 | U18 | Premier lancement en trois étapes (précise U02, ouvre sur U01) | P1 | 0.19 | M |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M |
+| U20 | Annuler une suppression | P1 | 0.19 | S |
+| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M |
+| U22 | Recherche qui tolère les fautes | P1 | 0.19 | S |
+| U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L |
+| U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M |
+| U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S |
+| U26 | Démarrage plus léger | P1 | 0.19 | M |
+| U27 | Liste fluide avec 10 000 éléments | P1 | 0.19 | L |
+| U28 | Analyse de sécurité hors de l’interface | P2 | 0.20 | M |
+| U29 | Parcours complet sans souris | P1 | 0.20 | M |
 
 U14 à U19 sont détaillées dans [PLAN-UX.md](PLAN-UX.md) (causes, critères
 d’acceptation, tests, ordre) et se confient à un agent avec
@@ -933,6 +954,9 @@ d’acceptation, tests, ordre) et se confient à un agent avec
 | O08 | Support/SLA | P2 | 1.0 | M |
 | O09 | Reproductibilité mobile | P3 | 1.0+ | M |
 | O10 | Provenance SLSA | P2 | 0.20 | M |
+| O11 | Budgets de poids et de vitesse | P0 | 0.18.x | S |
+| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L |
+| O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L |
 
 ---
 
@@ -989,7 +1013,7 @@ Le chemin critique est : **Android → AutoFill/passkeys → sync/partage → au
 
 ## 10. Prochaines deux semaines
 
-1. **Vague 3 — relecture et fusion en cours** : poursuivre la relecture des lots ouverts (dont les passkeys mobiles, PR #166 ouverte) et ne fusionner qu’avec l’accord explicite du mainteneur, lot par lot.
+1. **Vague 3 — relecture et fusion en cours** : poursuivre la relecture des lots ouverts et ne fusionner qu’avec l’accord explicite du mainteneur, lot par lot.
 2. **Validations humaines** : WebDAV phase 1 sur un serveur réel, appareil Android physique (au-delà de l’émulateur documenté), Linux GNOME/KDE réel (Flatpak/Snap livrés en 0.18.0 mais non validés sur Linux) et Windows réel ; consigner les résultats dans la dette de validation (§ 2.3).
 3. **Décisions à prendre** : audit externe (budget et consultation à partir du périmètre prêt) et publication sur les stores (Chrome Web Store, Firefox AMO, Edge Add-ons, Google Play) — aucune soumission n’a été faite à ce jour.
 4. **WebDAV phase 2 (préparer la 0.19.0)** : blobs synchronisés et validation sur serveur réel en tête, puis S3/Nextcloud et partage familial temps réel (voir § 5.4).
