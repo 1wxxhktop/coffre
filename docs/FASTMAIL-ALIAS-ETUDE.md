@@ -12,8 +12,7 @@
 > elle-même (lot B) est un ajout borné au patron SimpleLogin/addy.io déjà
 > livré, sous réserve de la validation du compte du mainteneur (lot C).
 
-Référence roadmap : ligne E03 « Alias Fastmail » ([ROADMAP.md](ROADMAP.md),
-§7.8) et §6.13 point 1 ([ROADMAP.md](ROADMAP.md) §6.13). Cette étude répond
+Suivi : ligne E03 « Alias Fastmail » de [TACHES.md](TACHES.md). Cette étude répond
 au lot E01-E04 du pilotage pour le seul cas Fastmail ; Proton est traité en
 §7 pour justifier son exclusion.
 

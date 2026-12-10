@@ -36,8 +36,13 @@ toujours du principe que `main` a bougé depuis votre dernière lecture.
 
 3. **Lire avant d’écrire** : [CONTRIBUTING.md](CONTRIBUTING.md) (processus de
    PR, nettoyage, règles), [docs/VERSIONING.md](docs/VERSIONING.md) (quelle
-   version pour quel changement), et le plan concerné dans `docs/`
-   (`ROADMAP.md`, `PLAN-*.md`).
+   version pour quel changement) et [docs/TACHES.md](docs/TACHES.md) : **le seul
+   suivi des tâches** (ordre, statut, fiches). Le pourquoi est dans
+   [docs/ROADMAP.md](docs/ROADMAP.md).
+
+4. **Réserver sa tâche** : ouvrir dès le début une PR en brouillon dont le titre
+   commence par `[ID]`, par exemple `[U14] Cinq défauts visibles`. Si une PR
+   ouverte porte déjà ce numéro, s’arrêter et le signaler.
 
 ---
 
@@ -116,6 +121,8 @@ Une tâche n’est **terminée** que lorsque toutes ces cases sont cochées
 3. **Documentation** : `CHANGELOG.md` (section **Non publié**), `README.md`,
    `docs/SECURITY.md` si la surface change, traductions anglaises
    (`src/lib/i18n-text.ts`, `extension/public/_locales/`).
+   **Suivi** : mettre à jour la ligne de la tâche dans `docs/TACHES.md`. Ne créer
+   aucun autre fichier de plan, de prompt ou de suivi.
 4. **PR** remplie avec le modèle : ce qui est fait, ce qui a été vérifié, et
    **ce qui ne l’a pas été** (section « Non vérifié »). Une PR qui touche
    l’interface, le natif ou l’extension prend le label **`full-ci`**.

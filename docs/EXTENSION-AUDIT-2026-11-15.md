@@ -19,6 +19,9 @@
 > stockage ne persiste, l’association reste valable pour la session. Reste à
 > valider sur Orion réel et à compléter la matrice navigateurs.
 
+> **Suivi.** Rapport daté, laissé tel quel. Ce qui reste ouvert est suivi dans
+> [TACHES.md](TACHES.md) : P19, P20, M09 et M20.
+
 ### Plan en une page
 
 | Priorité | Chantier | Délai | Critère de sortie |
