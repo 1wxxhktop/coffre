@@ -11,6 +11,41 @@
   nécessaire. Aucun fichier n’est écrit : la sortie reste sur stdout.
   Aucun joker `*` n’est émis en `Host` généré (commentaire ou champ `host`
   personnalisé en joker refusé) et les clés SSH en corbeille sont exclues.
+- Synchronisation : les conflits entre appareils sont désormais **visibles et
+  résolubles**. Quand une fusion départage deux versions concurrentes d'un
+  élément, la perdante reste archivée dans l'historique et la gagnante porte
+  un marqueur de conflit dans son contenu chiffré (référence à la version
+  perdante, révision, appareil, date — champ optionnel, format inchangé,
+  ignoré par les anciennes versions). Les réglages de synchronisation
+  affichent le nombre d'éléments en conflit (hors corbeille) et permettent
+  d'ouvrir une comparaison côte à côte (secrets masqués par défaut, y
+  compris champs personnalisés masqués/PIN/TOTP/carte/IBAN, clés de
+  licence et mots de passe dans les URL) : garder la version actuelle,
+  restaurer la perdante ou choisir champ par champ. Toute restauration
+  crée une version d'historique réversible.
+- Sécurité : **fusion réversible des doublons** depuis le tableau de bord
+  Sécurité. L’élément à conserver est choisi parmi les éléments d’un même
+  site ; les champs manquants, étiquettes, favori, champs personnalisés,
+  adresses, pièces jointes (dédupliquées par SHA-256) et éléments liés des
+  doublons sont repris sans écraser les valeurs du survivant. Son contenu
+  précédent est archivé, le contenu et l’historique des perdants sont
+  rechiffrés sous sa clé, puis les perdants passent en corbeille — aucune
+  suppression définitive, restauration possible. Toute fusion impliquant
+  une passkey est refusée ; le marqueur de conflit de synchronisation
+  d’un doublon n’est jamais recopié sur le survivant.
+- CLI : nouvelle commande `coffre scan <chemin>` en lecture seule (aucun
+  coffre ouvert, aucune écriture) qui détecte des secrets en clair dans des
+  fichiers — clés privées PEM, clés AWS, jetons GitHub/Stripe/Slack, clés
+  `sk-…`, JWT, URL avec mot de passe, affectations sensibles et chaînes à
+  haute entropie — en respectant `.gitignore`, avec retour masqué (quatre
+  premiers caractères et longueur pour les secrets de plus de 8 caractères,
+  longueur seule — aucun préfixe — pour les secrets courts) et codes de
+  sortie 0 (aucun secret dans les fichiers analysés), 1 (trouvaille), 2
+  (erreur d’usage ou racine inaccessible). Un `.gitignore` n’est lu que
+  s’il est régulier, de 1 Mio au plus et canoniquement dans l’arbre analysé ;
+  les fichiers ignorés (trop volumineux, illisibles, `.gitignore` non
+  conforme) sont comptés dans le bilan. L’import dans le coffre
+  (`--import`) est reporté.
 - Extension : la détection des formulaires perce désormais les **shadow
   roots ouverts** du document courant (connexion, code à usage unique,
   changement de mot de passe, cartes et identités), récursivement — vérifié

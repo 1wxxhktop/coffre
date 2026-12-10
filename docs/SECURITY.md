@@ -142,6 +142,20 @@ modification réelle :
   l’opération réversible ;
 - limites : 20 versions par élément et 2 000 versions par coffre.
 
+La fusion de doublons proposée depuis le tableau de bord Sécurité est
+réversible : les champs manquants du survivant sont repris des doublons,
+son contenu précédent est archivé, puis le contenu actuel et l’historique
+du perdant sont rechiffrés sous la clé du survivant (AAD de version du
+survivant). Ses pièces jointes inline sont dédupliquées par SHA-256 du
+contenu déchiffré puis rechiffrées sous cette clé ; les pièces jointes
+blob voyagent par leurs métadonnées chiffrées. Le perdant est ensuite
+placé en corbeille (`deletedAt` dans son contenu chiffré) : aucune pierre
+tombale n’est créée et rien n’est supprimé définitivement, donc il reste
+restaurable avec ses versions et pièces jointes d’origine. Toute fusion
+impliquant une passkey est refusée avant réécriture ; le marqueur de
+conflit de synchronisation d’un doublon n’est jamais recopié sur le
+survivant.
+
 ### 2.4 Pièces jointes
 
 Chaque pièce jointe est chiffrée séparément avec la clé de son élément et une
@@ -277,6 +291,36 @@ explicite est ajouté. Une restauration volontaire depuis l’écran des sauvega
 ou un import volontaire abaisse la référence sans alerter. Cette protection
 détecte une substitution accidentelle ou un remplacement par une sauvegarde
 ancienne ; elle ne protège pas si l’attaquant contrôle aussi le fichier d’état.
+
+
+Conflit de synchronisation sur un élément : quand la fusion (`mergeVaultFiles`,
+appelée par `reconcileVaultFiles`) départage deux contenus concurrents à
+révision égale, le perdant est archivé dans l'historique par
+`preserveConflictVersion` avec un identifiant déterministe, puis l'élément
+gagnant reçoit un **marqueur de conflit** dans son contenu chiffré :
+identifiant de la version perdante archivée, révision, appareil écrivain
+(`writer`) et date du perdant. Le marqueur est un champ **optionnel** du
+contenu (format 4 inchangé, aucun bump) : les anciennes versions qui
+valident le contenu avec un schéma ignorant les champs inconnus le lisent
+et l'ignorent — elles ne voient que le contenu gagnant, sans erreur.
+C'est en revanche une application récente qui le pose, compte les
+marqueurs des éléments non supprimés (les éléments en corbeille ne sont
+pas comptés) dans les réglages de synchronisation et propose la
+comparaison côte à côte (secrets masqués par défaut, révélation explicite
+champ par champ, comme sur la fiche : mots de passe, PIN/CVC, TOTP,
+IBAN et numéros, clés privées et de licence, champs personnalisés de
+type secret au sens de `isSecretFieldType` — masqué, mot de passe, PIN,
+TOTP, carte — ainsi que les IBAN en champ personnalisé, les adresses et
+le mot de passe d'une URL `utilisateur:motdepasse@` ; tout repli
+d'affichage JSON assainit récursivement les clés sensibles et les
+identifiants d'URL avant sérialisation). Résoudre « garder la version
+actuelle » efface le marqueur
+sans créer de version d'historique (le marqueur est hors empreinte de
+version) ; restaurer la version perdante, en entier ou champ par champ,
+passe par `updateItem`, crée une version d'historique du contenu courant
+et efface le marqueur. Aucune donnée nouvelle n'est exposée hors du
+contenu chiffré : le marqueur ne contient que la référence à la version
+déjà archivée et des métadonnées d'horloge déjà présentes dans le fichier.
 
 #### Pierres tombales et fusion
 
@@ -1065,6 +1109,25 @@ reste sur l’implémentation TypeScript.
   champ `host` personnalisé en joker est refusé) : la génération automatique
   n’émet qu’un bloc par hôte littéral ; les clés en corbeille
   (`deletedAt` non nul) sont exclues ; aucune clé privée n’est exposée ;
+- `scan <chemin>` parcourt des fichiers en lecture seule, sans ouvrir de
+  coffre ni rien écrire ; il signale fichier:ligne:type avec un secret
+  masqué, jamais en entier, et renvoie 0 (aucun secret détecté dans les
+  fichiers analysés), 1 (trouvaille) ou 2 (erreur d’usage ou racine
+  inaccessible). Pour un secret de plus de 8 caractères, seuls ses quatre
+  premiers caractères et sa longueur sont affichés ; pour un secret de 8
+  caractères ou moins, aucun préfixe n’est affiché, seule sa longueur (un
+  préfixe de quatre caractères révélerait un secret court, par exemple un
+  mot de passe d’URL de trois caractères). Un `.gitignore` n’est lu que
+  s’il s’agit d’un fichier régulier de 1 Mio au plus dont le chemin
+  canonique reste dans l’arbre analysé ; tout autre `.gitignore` (lien
+  sortant de l’arbre, FIFO, dossier, trop gros…) est ignoré comme motif,
+  jamais ouvert — un FIFO ne peut donc pas bloquer le parcours. Les
+  fichiers ignorés pendant le parcours (trop volumineux > 1 Mio,
+  illisibles, `.gitignore` non conforme, dossier illisible) sont comptés
+  dans le bilan (« fichier(s) ignoré(s) ») et signalés comme pouvant rendre
+  le résultat incomplet ; ils ne provoquent pas le code 2, réservé à l’usage
+  et à la racine inaccessible, et ne modifient pas le code de sortie.
+  `--import` est refusé : l’import dans le coffre est reporté ;
 - `run --env` et `run --env-file` transmettent les secrets par l’environnement
   du processus enfant, jamais par sa ligne de commande. Ce n’est pas une barrière d’isolation : un
   processus du même utilisateur peut inspecter l’environnement (par exemple
@@ -1829,7 +1892,9 @@ Dropbox, Syncthing, clé USB…). Rust crée `Coffre/<idFichier>/` avec un
   ciphertext d’époques différentes n’est fusionné sans cette étape.
 - Les conflits à révision égale sont archivés dans l’historique de l’élément
   avec un identifiant de version déterministe, ce qui évite les doublons lors
-  des synchronisations suivantes.
+  des synchronisations suivantes, et l’élément gagnant porte un marqueur de
+  conflit référençant la version perdante (voir § 2.7) : les réglages de
+  synchronisation comptent ces marqueurs et proposent la résolution.
 - L’enveloppe de récupération d’un autre appareil n’est pas adoptée : celle de
   l’appareil local est conservée si elle couvre tous les coffres, sinon elle est
   retirée avec un avertissement. Régénérez la phrase après une fusion si

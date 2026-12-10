@@ -23,18 +23,27 @@ import {
   webSyncAvailable,
 } from '../lib/syncWebStorage'
 import { ConfirmDialog } from './ConfirmDialog'
+import { ConflictResolutionDialog } from './ConflictResolutionDialog'
+import type { VaultItem } from '../lib/types'
 import { LanSyncSettings } from './LanSyncSettings'
 import { TravelModeSettings } from './TravelModeSettings'
 
 export function SyncSettings() {
   const {
     file,
+    items,
     syncPending,
     configureSync,
     configureWebSync,
     disableSync,
     syncNow,
   } = useVault()
+  // Conflits portés par le contenu chiffré des éléments (marqueur posé lors
+  // d'une fusion) : source fiable, contrairement au seul compteur local des
+  // conflits archivés lors de la dernière synchronisation.
+  // Les éléments en corbeille ne sont pas comptés : ils ne sont pas
+  // proposés à l'examen tant qu'ils restent supprimés.
+  const pendingConflicts = items.filter((item) => item.syncConflict && !item.deletedAt)
   const { tt } = useI18n()
   const { toast } = useToast()
   // La configuration est relue à chaque rendu ; `syncRevision` provoque le
@@ -45,6 +54,7 @@ export function SyncSettings() {
   const [needsPassword, setNeedsPassword] = useState(false)
   const [password, setPassword] = useState('')
   const [showDisable, setShowDisable] = useState(false)
+  const [conflictItem, setConflictItem] = useState<VaultItem | null>(null)
 
   const chooseFolder = async () => {
     if (!file || busy) return
@@ -148,6 +158,42 @@ export function SyncSettings() {
       <TravelModeSettings />
 
       <LanSyncSettings />
+
+      {pendingConflicts.length > 0 && (
+        <section className="settings-section">
+          <div className="settings-section__head">
+            <span className="settings-section__icon">
+              <AlertTriangle size={18} />
+            </span>
+            <div>
+              <h3>{tt('Conflits à examiner')}</h3>
+              <p>
+                {pendingConflicts.length} {tt('élément(s) avec un conflit de synchronisation')}
+              </p>
+            </div>
+          </div>
+          <ul className="history-list">
+            {pendingConflicts.map((item) => (
+              <li className="history-item" key={item.id}>
+                <span className="history-item__body">
+                  <span className="history-item__title">{item.title}</span>
+                  <span className="history-item__meta">
+                    {tt('Conflit du')}{' '}
+                    {item.syncConflict?.at ? formatDateTime(item.syncConflict.at) : ''}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="button button--secondary button--sm"
+                  onClick={() => setConflictItem(item)}
+                >
+                  {tt('Examiner')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="settings-section">
         <div className="settings-section__head">
@@ -304,6 +350,14 @@ export function SyncSettings() {
           </>
         )}
       </section>
+
+      {conflictItem && (
+        <ConflictResolutionDialog
+          item={conflictItem}
+          onClose={() => setConflictItem(null)}
+          onResolved={() => setConflictItem(null)}
+        />
+      )}
 
       {showDisable && (
         <ConfirmDialog
