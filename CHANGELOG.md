@@ -2,6 +2,13 @@
 
 ## Non publié
 
+- Android : **passkeys via Credential Manager** (Android 14+). Coffre peut
+  signer les passkeys déjà présentes dans le coffre dans les navigateurs
+  compatibles, après authentification système. Le cache reste en mémoire,
+  seules les métadonnées sont exposées à Kotlin et la clé privée reste dans
+  Rust. La création depuis Android n’est pas encore proposée ; elle reste
+  disponible depuis le site avec l’extension. Désactivé par défaut.
+
 ## 0.18.0 — 10 décembre 2026
 
 Version mineure : application Android (déverrouillage biométrique, remplissage automatique des identifiants web, blocage des captures d'écran, mises à jour intégrées par APK signé, coque mobile refondue), synchronisation WebDAV opt-in par le stockage de l'utilisateur, conflits de synchronisation visibles et résolubles, fusion réversible des doublons, commande `coffre scan`, détection des formulaires dans les shadow roots ouverts et remplissage après navigation SPA, génération ssh-config durcie et manifestes Flatpak/Snap. Le format `.coffre` reste en version `4`, le manifeste en `3` et les protocoles locaux en `2` : les fichiers des versions antérieures restent lisibles. Le sidecar `webdavCredentials` (identifiants du serveur WebDAV, chiffrés) est nouveau dans cette version : mettez à jour tous vos appareils avant d'activer la synchronisation WebDAV.
@@ -107,12 +114,6 @@ Version mineure : application Android (déverrouillage biométrique, remplissage
   expirant avec le verrouillage automatique ; rien n’est écrit sur le disque et
   Coffre ne capture pas les mots de passe saisis ailleurs. Désactivé par
   défaut ; nécessite de laisser le coffre déverrouillé en arrière-plan.
-- Android : **passkeys via Credential Manager** (Android 14+). Coffre peut
-  signer les passkeys déjà présentes dans le coffre dans les navigateurs
-  compatibles, après authentification système. Le cache reste en mémoire,
-  seules les métadonnées sont exposées à Kotlin et la clé privée reste dans
-  Rust. La création depuis Android n’est pas encore proposée ; elle reste
-  disponible depuis le site avec l’extension. Désactivé par défaut.
 - Android : **captures d’écran bloquées par défaut** avec `FLAG_SECURE`. Les
   captures, les enregistrements et l’aperçu dans les applications récentes sont
   masqués ; le choix est mémorisé côté natif et appliqué dès le démarrage. Il
