@@ -554,18 +554,18 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 
 ### 6.2 Windows : parité desktop
 
-**Pourquoi.** Windows est le premier parc desktop. Aujourd’hui : build CI, pas de validation, pas de pont natif, pas de Windows Hello.
+**Pourquoi.** Windows est le premier parc desktop. Aujourd’hui : build CI, pas de validation sur machine réelle, pas de pont natif ; Windows Hello est livré (déverrouillage biométrique avec consentement vérifié avant lecture du trousseau), reste sa validation sur Windows réel.
 
 1. **Pont natif** : implémenter le named pipe dans `src-tauri/src/bridge.rs` (`CreateNamedPipe` ou `tokio::net::windows::named_pipe`), avec les mêmes frames et le même chiffrement.
 2. **Manifeste** : écrire la clé de registre `HKCU\Software\Google\Chrome\NativeMessagingHosts\app.coffre.bridge` (et Edge/Brave) pointant vers le JSON.
 3. **Extension** : vérifier `connectNative` sur Windows, l’ouverture de l’app et le statut.
-4. **Windows Hello** : utiliser `UserConsentVerifier` ou un plugin Tauri ; envelopper la clé de session avec DPAPI/Hello ; repli mot de passe maître.
+4. **Windows Hello** : livré (consentement vérifié avant chaque lecture de l’entrée Credential Manager protégée par DPAPI, repli mot de passe maître) ; reste la validation sur machines Windows réelles.
 5. **Auto-type** : valider l’existant, corriger les dispositions clavier, tester UAC et élévation.
 6. **Packaging** : MSI/NSIS signés, winget, mise à jour signée.
 7. **Validation** : VM Windows 10/11, écrans 100/125/150 %, clavier AZERTY/QWERTY.
 8. **Docs** : installation, SmartScreen, permissions, limites.
 
-**Acceptation :** installation propre, extension appairée, Hello fonctionnel, auto-type validé, mise à jour testée.
+**Acceptation :** installation propre, extension appairée, Hello validé sur machine réelle, auto-type validé, mise à jour testée.
 
 ### 6.3 Linux : finitions
 
