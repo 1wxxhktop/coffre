@@ -93,6 +93,30 @@
         "rev": 2,
         "writer": "w_manifest_vector"
       }
+    },
+    {
+      "service": "fastmail",
+      "data": {
+        "n": "alias-fastmail-nonce",
+        "c": "alias-fastmail-ciphertext"
+      },
+      "createdAt": "2026-11-09T15:00:00.000Z",
+      "clock": {
+        "rev": 2,
+        "writer": "w_manifest_vector"
+      }
+    },
+    {
+      "service": "service-inconnu",
+      "data": {
+        "n": "alias-inconnu-nonce",
+        "c": "alias-inconnu-ciphertext"
+      },
+      "createdAt": "2026-11-09T15:00:00.000Z",
+      "clock": {
+        "rev": 2,
+        "writer": "w_manifest_vector"
+      }
     }
   ],
   "sharing": {

@@ -79,6 +79,20 @@ const file: VaultFile = {
       createdAt: NOW,
       clock: { rev: 2, writer: WRITER },
     },
+    {
+      // Service d’une version plus récente : doit rester couvert par le
+      // manifeste et préservé tel quel par cette version.
+      service: 'fastmail',
+      data: sealed('alias-fastmail-nonce', 'alias-fastmail-ciphertext'),
+      createdAt: NOW,
+      clock: { rev: 2, writer: WRITER },
+    },
+    {
+      service: 'service-inconnu',
+      data: sealed('alias-inconnu-nonce', 'alias-inconnu-ciphertext'),
+      createdAt: NOW,
+      clock: { rev: 2, writer: WRITER },
+    },
   ],
   sharing: {
     version: 1,
@@ -114,6 +128,7 @@ const file: VaultFile = {
 
 const manifest = await computeManifest(file, 2)
 const legacy = await computeManifest(file, 1)
+const current = await computeManifest(file, 3)
 writeFileSync(
   join(import.meta.dir, 'manifest-v2-sidecars.file.json'),
   `${JSON.stringify(file, null, 2)}\n`,
@@ -125,6 +140,10 @@ writeFileSync(
 writeFileSync(
   join(import.meta.dir, 'manifest-v1-sidecars.manifest.json'),
   `${canonicalJson(legacy)}\n`,
+)
+writeFileSync(
+  join(import.meta.dir, 'manifest-v3-sidecars.manifest.json'),
+  `${canonicalJson(current)}\n`,
 )
 console.log(
   `Vecteur sidecars : ${manifest.records.length} enregistrements, manifestes ${legacy.manifest}/${manifest.manifest}`,

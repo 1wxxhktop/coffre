@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Migration tolérante des clés d’alias (`aliasKeys`) : le nom de service n’est
+  plus une énumération fermée mais une chaîne bornée (`[a-z0-9-]{1,32}`). Une
+  entrée d’un service inconnu (par exemple un futur `fastmail` écrit par une
+  version plus récente) est préservée à l’identique — jamais déchiffrée,
+  exposée ni convertie — et survit aux sauvegardes, à la rotation du mot de
+  passe et aux fusions ; l’ouverture signale un avertissement. La création
+  reste limitée aux services connus. Attention retour arrière : les versions
+  antérieures rejettent toujours ces fichiers, ne les rouvrez pas avec une
+  version plus ancienne.
+
 ## 0.18.0 — 10 décembre 2026
 
 Version mineure : application Android (déverrouillage biométrique, remplissage automatique des identifiants web, blocage des captures d'écran, mises à jour intégrées par APK signé, coque mobile refondue), synchronisation WebDAV opt-in par le stockage de l'utilisateur, conflits de synchronisation visibles et résolubles, fusion réversible des doublons, commande `coffre scan`, détection des formulaires dans les shadow roots ouverts et remplissage après navigation SPA, génération ssh-config durcie et manifestes Flatpak/Snap. Le format `.coffre` reste en version `4`, le manifeste en `3` et les protocoles locaux en `2` : les fichiers des versions antérieures restent lisibles. Le sidecar `webdavCredentials` (identifiants du serveur WebDAV, chiffrés) est nouveau dans cette version : mettez à jour tous vos appareils avant d'activer la synchronisation WebDAV.
