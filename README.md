@@ -8,15 +8,16 @@ La synchronisation et la vérification des fuites sont optionnelles ; cette
 dernière, désactivée par défaut, n’envoie qu’un préfixe SHA-1 de 5 caractères.
 L’interface est disponible en français et en anglais.
 
-> **État du projet — 0.17.0 (comptes bancaires, éléments associés, notes Markdown, sécurité v2, panneau latéral de l’extension, manifeste 3).**
-> La version web/PWA est fonctionnelle et couverte par 969 tests unitaires et
+> **État du projet — 0.18.0 (Android, synchronisation WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow roots ouverts, manifeste 3).**
+> La version web/PWA est fonctionnelle et couverte par plus de 1000 tests unitaires et
 > des parcours Playwright exécutés sur Chromium et WebKit. Une intégration
 > continue vérifie lint, types, tests et build sur Linux, macOS et Windows ;
 > les bundles desktop des trois systèmes sont compilés à chaque PR et à chaque
 > push sur `main`. Le desktop Tauri v2 est distribué signé ad hoc (sans compte
 > Apple), avec mises à jour automatiques signées, déverrouillage par Touch ID ou
-> Windows Hello et une disposition en colonnes proche de 1Password ; le mobile
-> n’est pas encore initialisé (iOS hors programme faute de compte Apple).
+> Windows Hello et une disposition en colonnes proche de 1Password ; l'application
+> Android est disponible en bêta signée (hors Play Store ; iOS hors programme
+> faute de compte Apple).
 > Voir [Plateformes](#plateformes).
 
 ---
