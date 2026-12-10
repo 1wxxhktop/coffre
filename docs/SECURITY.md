@@ -1832,6 +1832,15 @@ depuis Android.
   (plafonné à 24 h ; aucune expiration si l’auto-lock est désactivé) et est
   vidé au verrouillage ou à la désactivation du réglage. Un coffre verrouillé
   ne propose rien.
+- **Limites connues.** Le compteur de signature n’est pas incrémenté après une
+  assertion (la valeur stockée, typiquement 0, est renvoyée telle quelle) : la
+  détection de clonage par compteur WebAuthn est donc inopérante. La liste des
+  passkeys d’un domaine est énumérée avant l’authentification système (l’origine
+  n’est vérifiée qu’au moment de signer) : une application appelante peut sonder
+  l’existence d’une passkey Coffre pour un domaine donné. Le zeroize ne couvre
+  que la copie Rust du cache (remplacement/verrouillage) : la fermeture du
+  processus ne vide pas les statics, et les copies côté JavaScript (heap de la
+  WebView) ne sont pas effaçables par zeroize.
 - **Surface Tauri.** Quatre commandes (`android_passkeys_publish`,
   `android_passkeys_touch`, `android_passkeys_clear`,
   `android_passkeys_open_settings`) sont autorisées à la fenêtre ; aucune
