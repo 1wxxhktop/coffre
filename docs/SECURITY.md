@@ -394,7 +394,18 @@ appairage) est conservée dans `chrome.storage.local`.
   `autocomplete`, noms, libellés et position. Les champs masqués par `display`,
   `visibility`, `opacity`, `hidden` ou `aria-hidden` sont ignorés ; les
   formulaires à plusieurs mots de passe (inscription, changement) ne proposent
-  pas le menu.
+  pas le menu. Les shadow roots **ouverts** du document courant sont traversés
+  récursivement (leurs libellés restent ceux du même arbre) ; les shadow roots
+  **fermés** restent indétectables par construction et ne sont jamais
+  contournés. Aucune permission n'est ajoutée et la détection ne lit aucun
+  secret avant le clic dans le menu. Le remplissage injecté par le service
+  worker (`injectCredentials`, chemin popup et raccourci `fill-login` à
+  correspondance unique) suit la même règle : il collecte récursivement les
+  shadow roots ouverts de la page (256 racines et 20 000 éléments visités au
+  plus par recherche, comme la détection), ignore les shadow roots fermés
+  (`shadowRoot === null`) et ne remplit que les champs visibles sélectionnés
+  avec les mêmes critères que dans le DOM léger. Le remplissage automatique
+  au chargement passe par la détection du content script ci-dessus.
 - Le menu est rendu dans une **iframe d’origine extension** placée dans un
   shadow root fermé. La page ne peut ni lire son DOM, ni envoyer un message
   valide : le content script vérifie `event.source` et `event.origin`. Aucun
