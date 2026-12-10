@@ -884,6 +884,16 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | U11 | Performance unlock/recherche | P1 | 0.17 | M |
 | U12 | Thèmes/densité/typo | P2 | 0.19 | S |
 | U13 | Mode RTL | P3 | 1.0+ | M |
+| U14 | Cinq défauts visibles (Verrouiller coupé, réglages, initiales, libellé, conseil inadapté) | P0 | 0.18.x | S |
+| U15 | Fiche : actions utiles en premier | P1 | 0.19 | S |
+| U16 | Formulaire : l’essentiel d’abord | P1 | 0.19 | M |
+| U17 | Alertes plus calmes | P1 | 0.19 | S |
+| U18 | Premier lancement en trois étapes (précise U02, ouvre sur U01) | P1 | 0.19 | M |
+| U19 | Accueil et barre latérale allégés | P1 | 0.19 | M |
+
+U14 à U19 sont détaillées dans [PLAN-UX.md](PLAN-UX.md) (causes, critères
+d’acceptation, tests, ordre) et se confient à un agent avec
+[PROMPT-AGENT-UX.md](PROMPT-AGENT-UX.md).
 
 ### 7.8 Écosystème et entreprise
 
