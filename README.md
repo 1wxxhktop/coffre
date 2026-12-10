@@ -1364,7 +1364,10 @@ demande le mot de passe sur le terminal.
 **Configuration SSH.** `ssh-config --agent <socket>` imprime un bloc `Host`
 par clé SSH du coffre, avec `IdentityAgent` et `IdentitiesOnly yes`. Le socket
 doit être servi par l’agent SSH Coffre ; aucun fichier de clé privée n’est
-écrit.
+écrit. Les champs personnalisés `host`, `user` et `port` d’une clé, s’ils
+existent, fournissent `Host`/`HostName`, `User` et `Port` ; un commentaire,
+un hôte, un utilisateur, un port ou un chemin invalide fait échouer la
+commande sans sortie, afin d’éviter toute directive injectée.
 
 ```bash
 ./src-tauri/target/release/coffre-cli ~/Documents/vault.coffre \

@@ -1101,8 +1101,14 @@ reste sur l’implémentation TypeScript.
   (variable d’environnement visible par le processus Git), signe le fichier
   fourni par Git et écrit `<fichier>.sig` ; aucune clé privée n’est écrite ;
 - `ssh-config` n’écrit aucun fichier et n’affiche que le commentaire,
-  l’empreinte et le bloc `Host`/`IdentityAgent` ; aucune clé privée n’est
-  exposée ;
+  l’empreinte et le bloc `Host`/`IdentityAgent` ; un commentaire, un hôte,
+  un utilisateur, un port ou un chemin `IdentityAgent` invalide (saut de
+  ligne ou caractère de contrôle) fait échouer la commande sans produire
+  de bloc, et le chemin `IdentityAgent` est quoté et échappé si nécessaire ;
+  aucun joker `*` n’est jamais émis en `Host` généré (un commentaire ou un
+  champ `host` personnalisé en joker est refusé) : la génération automatique
+  n’émet qu’un bloc par hôte littéral ; les clés en corbeille
+  (`deletedAt` non nul) sont exclues ; aucune clé privée n’est exposée ;
 - `scan <chemin>` parcourt des fichiers en lecture seule, sans ouvrir de
   coffre ni rien écrire ; il signale fichier:ligne:type avec un secret
   masqué, jamais en entier, et renvoie 0 (aucun secret détecté dans les

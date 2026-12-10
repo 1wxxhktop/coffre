@@ -2,6 +2,15 @@
 
 ## Non publié
 
+- CLI : `ssh-config` est durci contre l’injection de directives (AUD-110).
+  Un commentaire, un hôte, un utilisateur, un port ou un chemin
+  `IdentityAgent` contenant un saut de ligne ou un caractère de contrôle
+  fait échouer la commande sans produire de bloc ; l’hôte est validé, les
+  champs personnalisés `host`/`user`/`port` existants sont utilisés s’ils
+  sont présents, et le chemin `IdentityAgent` est quoté et échappé si
+  nécessaire. Aucun fichier n’est écrit : la sortie reste sur stdout.
+  Aucun joker `*` n’est émis en `Host` généré (commentaire ou champ `host`
+  personnalisé en joker refusé) et les clés SSH en corbeille sont exclues.
 - Synchronisation : les conflits entre appareils sont désormais **visibles et
   résolubles**. Quand une fusion départage deux versions concurrentes d'un
   élément, la perdante reste archivée dans l'historique et la gagnante porte
