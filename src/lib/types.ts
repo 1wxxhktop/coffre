@@ -430,11 +430,23 @@ export interface EncryptedGeneratorRecord {
   clock?: RecordClock
 }
 
-/** Clé API d’un service d’alias, chiffrée dans le coffre. */
-export type AliasKeyService = 'simplelogin' | 'addy'
+/**
+ * Services d’alias effectivement utilisables par cette version. Le nom de
+ * fil (EncryptedAliasKeyRecord.service) est une chaîne bornée plus large :
+ * une version plus récente peut y inscrire un service inconnu ici, qui doit
+ * alors être conservé tel quel (voir isKnownAliasKeyService).
+ */
+export const ALIAS_KEY_SERVICES = ['simplelogin', 'addy'] as const
+export type AliasKeyService = (typeof ALIAS_KEY_SERVICES)[number]
+
+/** Vrai si le nom de fil désigne un service connu de cette version. */
+export function isKnownAliasKeyService(service: string): service is AliasKeyService {
+  return (ALIAS_KEY_SERVICES as readonly string[]).includes(service)
+}
 
 export interface EncryptedAliasKeyRecord {
-  service: AliasKeyService
+  /** Nom de fil du service ([a-z0-9-]{1,32}), inconnu admis. */
+  service: string
   data: Sealed
   createdAt: string
   clock?: RecordClock

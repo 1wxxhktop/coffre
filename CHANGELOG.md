@@ -2,6 +2,15 @@
 
 ## Non publié
 
+- Migration tolérante des clés d’alias (`aliasKeys`) : le nom de service n’est
+  plus une énumération fermée mais une chaîne bornée (`[a-z0-9-]{1,32}`). Une
+  entrée d’un service inconnu (par exemple un futur `fastmail` écrit par une
+  version plus récente) est préservée à l’identique — jamais déchiffrée,
+  exposée ni convertie — et survit aux sauvegardes, à la rotation du mot de
+  passe et aux fusions ; l’ouverture signale un avertissement. La création
+  reste limitée aux services connus. Attention retour arrière : les versions
+  antérieures rejettent toujours ces fichiers, ne les rouvrez pas avec une
+  version plus ancienne.
 - CLI via l'application desktop déverrouillée (X11, phase Unix) :
   `coffre-cli list|get|totp` peut désormais être servi par le pont natif
   de l'application déverrouillée, sans saisir le mot de passe dans le terminal
