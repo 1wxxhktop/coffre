@@ -190,3 +190,114 @@ fn refuse_des_epoques_differentes() {
     assert_eq!(error.code, coffre_core::MergeErrorCode::EpochMismatch);
     assert_eq!(error.epochs, vec![1, 2]);
 }
+
+fn cle_alias(
+    service: &str,
+    nonce: &str,
+    ciphertext: &str,
+    created_at: &str,
+    rev: u64,
+    writer: &str,
+) -> serde_json::Value {
+    json!({
+        "service": service,
+        "data": { "n": nonce, "c": ciphertext },
+        "createdAt": created_at,
+        "clock": { "rev": rev, "writer": writer },
+    })
+}
+
+#[test]
+fn fusion_conserve_une_cle_alias_de_service_inconnu_distante() {
+    let base = fixture();
+    let mut local_opened = open(&base, PASSWORD).expect("local");
+    let local = sign(
+        local_opened.file,
+        &mut local_opened.session,
+        Some(&base),
+        "w_local",
+        "2026-11-08T22:01:00.000Z",
+    )
+    .expect("signature locale");
+
+    let mut remote_opened = open(&base, PASSWORD).expect("distant");
+    let inconnue = cle_alias(
+        "service-inconnu",
+        "alias-inconnu-nonce",
+        "alias-inconnu-ciphertext",
+        "2026-11-08T22:05:00.000Z",
+        3,
+        "w_remote",
+    );
+    remote_opened.file.alias_keys.push(inconnue.clone());
+    let remote = sign(
+        remote_opened.file,
+        &mut remote_opened.session,
+        Some(&base),
+        "w_remote",
+        "2026-11-08T22:06:00.000Z",
+    )
+    .expect("signature distante");
+
+    let result = merge(&local, std::slice::from_ref(&remote)).expect("fusion");
+    let trouvee = result
+        .file
+        .alias_keys
+        .iter()
+        .find(|entry| entry["service"].as_str() == Some("service-inconnu"))
+        .expect("entrée de service inconnu conservée");
+    assert_eq!(*trouvee, inconnue);
+}
+
+#[test]
+fn fusion_cles_alias_arbitre_par_created_at() {
+    let base = fixture();
+    let mut local_opened = open(&base, PASSWORD).expect("local");
+    local_opened.file.alias_keys.push(cle_alias(
+        "service-inconnu",
+        "alias-local-nonce",
+        "alias-local-ciphertext",
+        "2026-11-08T22:01:00.000Z",
+        2,
+        "w_local",
+    ));
+    let local = sign(
+        local_opened.file,
+        &mut local_opened.session,
+        Some(&base),
+        "w_local",
+        "2026-11-08T22:02:00.000Z",
+    )
+    .expect("signature locale");
+
+    let mut remote_opened = open(&base, PASSWORD).expect("distant");
+    let recente = cle_alias(
+        "service-inconnu",
+        "alias-distant-nonce",
+        "alias-distant-ciphertext",
+        "2026-11-08T22:09:00.000Z",
+        2,
+        "w_remote",
+    );
+    remote_opened.file.alias_keys.push(recente.clone());
+    let remote = sign(
+        remote_opened.file,
+        &mut remote_opened.session,
+        Some(&base),
+        "w_remote",
+        "2026-11-08T22:10:00.000Z",
+    )
+    .expect("signature distante");
+
+    let result = merge(&local, std::slice::from_ref(&remote)).expect("fusion");
+    let trouvee = result
+        .file
+        .alias_keys
+        .iter()
+        .find(|entry| entry["service"].as_str() == Some("service-inconnu"))
+        .expect("entrée arbitrée");
+    assert_eq!(*trouvee, recente);
+
+    let reverse = merge(&remote, std::slice::from_ref(&local)).expect("fusion inverse");
+    assert_eq!(result.file.alias_keys, reverse.file.alias_keys);
+}
