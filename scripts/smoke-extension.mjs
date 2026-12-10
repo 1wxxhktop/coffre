@@ -384,6 +384,94 @@ try {
   await shadowPage.close()
   await target.bringToFront()
 
+  // A08NAV2 : shadow root ouvert imbriqué dans un shadow root ouvert
+  // (page /shadow-login-nested, servie directement par la cible de
+  // smoke). Le remplissage au chargement exige HTTPS, donc ce segment
+  // emprunte le chemin le plus simple ici : le menu contextuel, comme
+  // le segment shadow ci-dessus (détection extension/detect.ts puis
+  // remplissage du content script). Ni le document léger ni la racine
+  // externe ne contiennent les champs : seules les valeurs dans la
+  // racine interne prouvent que la traversée descend au deuxième niveau.
+  const shadowNestedPage = await context.newPage()
+  await shadowNestedPage.goto(
+    new URL('/shadow-login-nested', TARGET_URL).toString(),
+  )
+  await shadowNestedPage.waitForFunction(() => {
+    const outerRoot = document.querySelector(
+      '#shadow-login-nested-host',
+    )?.shadowRoot
+    const innerRoot = outerRoot?.querySelector(
+      '#shadow-login-inner-host',
+    )?.shadowRoot
+    return Boolean(innerRoot?.querySelector('#password'))
+  })
+  assert.equal(
+    await shadowNestedPage.evaluate(() => document.querySelector('#password')),
+    null,
+  )
+  assert.equal(
+    await shadowNestedPage.evaluate(() => {
+      const outerRoot = document.querySelector(
+        '#shadow-login-nested-host',
+      )?.shadowRoot
+      return outerRoot?.querySelector('#password') ?? null
+    }),
+    null,
+  )
+  const shadowNestedTabs = await extensionPage.evaluate(() =>
+    chrome.tabs.query({}),
+  )
+  const shadowNestedTab = shadowNestedTabs.find((tab) =>
+    tab.url?.includes('/shadow-login-nested'),
+  )
+  assert.ok(shadowNestedTab?.id)
+  const shadowNestedFill = await extensionPage.evaluate(
+    ({ tabId, itemId }) =>
+      chrome.runtime.sendMessage({
+        type: 'RUN_CONTEXT_MENU',
+        menuItemId: `fill-login:${itemId}`,
+        tabId,
+        frameId: 0,
+      }),
+    { tabId: shadowNestedTab.id, itemId },
+  )
+  assert.equal(
+    shadowNestedFill.ok,
+    true,
+    `remplissage shadow imbriqué A08NAV2 refusé : ${JSON.stringify(shadowNestedFill)}`,
+  )
+  await shadowNestedPage.waitForFunction(
+    () => {
+      const outerRoot = document.querySelector(
+        '#shadow-login-nested-host',
+      )?.shadowRoot
+      const innerRoot = outerRoot?.querySelector(
+        '#shadow-login-inner-host',
+      )?.shadowRoot
+      return (
+        innerRoot?.querySelector('#username')?.value === 'ada' &&
+        innerRoot?.querySelector('#password')?.value === 's3cret!'
+      )
+    },
+    null,
+    { timeout: 10_000 },
+  )
+  const shadowNestedValues = await shadowNestedPage.evaluate(() => {
+    const outerRoot = document.querySelector(
+      '#shadow-login-nested-host',
+    )?.shadowRoot
+    const innerRoot = outerRoot?.querySelector(
+      '#shadow-login-inner-host',
+    )?.shadowRoot
+    return {
+      username: innerRoot?.querySelector('#username')?.value ?? null,
+      password: innerRoot?.querySelector('#password')?.value ?? null,
+    }
+  })
+  assert.deepEqual(shadowNestedValues, { username: 'ada', password: 's3cret!' })
+  await shadowNestedPage.close()
+  await target.bringToFront()
+
   // Comme la popup et le menu, la demande de détails transmet l’URL de la page.
   const details = await extensionPage.evaluate(
     ({ id, host, url }) =>
@@ -1134,9 +1222,30 @@ try {
   <button type="submit">Connexion</button>
 </form>
 </body></html>`
-  await context.route('https://autofill.test/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'text/html', body: autofillHtml }),
-  )
+  await context.route('https://autofill.test/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    // A08NAV2 : le remplissage au chargement exige HTTPS (voir
+    // autofillOnLoadBlocked), alors que la cible de smoke sert les pages
+    // shadow en HTTP. Pour ces deux chemins, le corps servi ici est relu
+    // chez la cible : un seul corps de page, celui de
+    // scripts/smoke-target.mjs, pour le HTTP direct et pour le HTTPS.
+    if (path === '/shadow-login' || path === '/shadow-login-nested') {
+      const upstream = await fetch(new URL(path, TARGET_URL))
+      assert.equal(
+        upstream.ok,
+        true,
+        `cible de smoke injoignable pour ${path}`,
+      )
+      const body = await upstream.text()
+      await route.fulfill({ status: 200, contentType: 'text/html', body })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: autofillHtml,
+    })
+  })
   await extensionPage.evaluate(() =>
     chrome.storage.local.set({ autofillOnLoad: true }),
   )
@@ -1195,6 +1304,37 @@ try {
   }))
   assert.equal(domLoopState.username, '')
   assert.equal(domLoopState.password, '')
+  // A08NAV2 : même opt-in, toujours actif, mais navigation vers la page
+  // shadow (/shadow-login servie en HTTPS sur ce domaine, corps relu
+  // depuis la cible de smoke par la route ci-dessus) et aucune
+  // interaction menu/popup dans ce segment : ni FILL, ni
+  // RUN_CONTEXT_MENU. Seul le remplissage au chargement
+  // (extension/content.ts maybeAutofillOnLoad, puis le service worker)
+  // peut remplir les champs du shadow root.
+  const autofillShadowPage = await context.newPage()
+  await autofillShadowPage.goto('https://autofill.test/shadow-login')
+  await autofillShadowPage.bringToFront()
+  await autofillShadowPage.waitForFunction(
+    () => {
+      const root = document.querySelector('#shadow-login-host')?.shadowRoot
+      return (
+        root?.querySelector('#username')?.value === 'autofill-user' &&
+        root?.querySelector('#password')?.value === 'autofill-secret!'
+      )
+    },
+    null,
+    { timeout: 15_000 },
+  )
+  const autofillShadowState = await autofillShadowPage.evaluate(() => ({
+    hasLightUsername: document.querySelector('#username') !== null,
+    submitted: window.__coffreShadowSubmitted === true,
+  }))
+  assert.equal(autofillShadowState.hasLightUsername, false)
+  assert.equal(autofillShadowState.submitted, false)
+  await autofillShadowPage.close()
+  console.log(
+    'Extension : remplissage au chargement dans un shadow root ouvert validé.',
+  )
   await extensionPage.evaluate(() =>
     chrome.storage.local.set({ autofillOnLoad: false }),
   )

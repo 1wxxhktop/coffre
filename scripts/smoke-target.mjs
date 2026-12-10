@@ -43,6 +43,42 @@ const shadowLogin = `<!doctype html><html lang="fr"><body>
           '<button type="submit">Connexion</button>' +
           '</form>'
         root.querySelector('form').addEventListener('submit', (event) => {
+          window.__coffreShadowSubmitted = true
+          event.preventDefault()
+        })
+      })()
+    </script>
+  </body></html>`
+
+// A08NAV2 : même formulaire, mais dans un shadow root ouvert lui-même
+// imbriqué dans un shadow root ouvert du document léger. Ni le document
+// ni la racine externe ne contiennent les champs : seul le shadow root
+// interne les porte.
+const shadowLoginNested = `<!doctype html><html lang="fr"><body>
+    <h1>Connexion (composant web imbriqué)</h1>
+    <div id="shadow-login-nested-host"></div>
+    <script>
+      (() => {
+        const outerHost = document.querySelector('#shadow-login-nested-host')
+        const outerRoot = outerHost.attachShadow({ mode: 'open' })
+        outerRoot.innerHTML = '<div id="shadow-login-inner-host"></div>'
+        const innerHost = outerRoot.querySelector('#shadow-login-inner-host')
+        const innerRoot = innerHost.attachShadow({ mode: 'open' })
+        innerRoot.innerHTML =
+          '<style>' +
+          'form{display:grid;gap:.75rem;max-width:20rem}' +
+          'label{font-weight:600}' +
+          'input,button{display:block;width:100%;height:2rem;font:inherit}' +
+          '</style>' +
+          '<form>' +
+          '<label for="username">Identifiant</label>' +
+          '<input id="username" name="username" autocomplete="username" />' +
+          '<label for="password">Mot de passe</label>' +
+          '<input id="password" name="password" type="password" autocomplete="current-password" />' +
+          '<button type="submit">Connexion</button>' +
+          '</form>'
+        innerRoot.querySelector('form').addEventListener('submit', (event) => {
+          window.__coffreShadowSubmitted = true
           event.preventDefault()
         })
       })()
@@ -206,6 +242,7 @@ createServer((request, response) => {
   else if (url.startsWith('/register')) response.end(register)
   else if (url.startsWith('/welcome')) response.end(welcome)
   else if (url.startsWith('/shortcut')) response.end(shortcut)
+  else if (url.startsWith('/shadow-login-nested')) response.end(shadowLoginNested)
   else if (url.startsWith('/shadow-login')) response.end(shadowLogin)
   else response.end(form)
 }).listen(8099, '127.0.0.1', () => {
