@@ -98,6 +98,20 @@ export const MAX_ITEM_VERSIONS = 20
 /** Plafond global pour éviter qu’un historique ne fasse exploser le fichier. */
 export const MAX_STORED_VERSIONS = 2_000
 
+/**
+ * Marqueur d'un conflit de synchronisation non résolu, porté par le contenu
+ * chiffré de l'élément gagnant. Champ optionnel du format 4 (comme les champs
+ * de bank-account) : les anciennes versions l'ignorent à la lecture.
+ * versionId désigne la version archivée de l'élément perdant dans
+ * l'historique du coffre ; rev/writer/at décrivent son horloge.
+ */
+export interface SyncConflictMarker {
+  versionId: string
+  rev: number
+  writer: string
+  at: string
+}
+
 export interface ItemBase {
   id: string
   vaultId: string
@@ -107,6 +121,8 @@ export interface ItemBase {
   notes: string
   tags: string[]
   customFields: CustomField[]
+  /** Conflit de synchronisation en attente de résolution, si applicable. */
+  syncConflict?: SyncConflictMarker
   /** Modèle d’élément personnalisé utilisé, si applicable. */
   templateId?: string
   attachments: AttachmentMeta[]

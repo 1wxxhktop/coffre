@@ -652,7 +652,15 @@ const attachmentMetaSchema = z.object({
   sha256: z.string().max(128).optional(),
 })
 
+const syncConflictSchema = z.object({
+  versionId: z.string().min(1).max(80),
+  rev: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  writer: z.string().max(128),
+  at: z.string().min(1).max(40),
+})
+
 const itemBaseSchema = {
+  syncConflict: syncConflictSchema.optional(),
   title: z.string().max(200),
   favorite: z.boolean(),
   notes: z.string().max(100_000),
@@ -2427,8 +2435,25 @@ function cleanAttachmentName(value: string | undefined): string {
   return name.slice(0, 200) || 'piece-jointe'
 }
 
+function cleanSyncConflictMarker(marker: ItemContent['syncConflict']): ItemContent['syncConflict'] {
+  if (!marker) return undefined
+  const versionId = cleanText(marker.versionId ?? '', 80)
+  const at = cleanText(marker.at ?? '', 40)
+  const rev = Math.floor(Number(marker.rev))
+  if (!versionId || !at || !Number.isFinite(Date.parse(at))) return undefined
+  if (!Number.isFinite(rev) || rev < 0) return undefined
+  return {
+    versionId,
+    rev,
+    writer: cleanText(marker.writer ?? '', 128),
+    at,
+  }
+}
+
 function cleanDraft(draft: ItemDraft): ItemContent {
+  const syncConflict = cleanSyncConflictMarker(draft.syncConflict)
   const common = {
+    ...(syncConflict ? { syncConflict } : {}),
     title: cleanText(draft.title, 200),
     favorite: Boolean(draft.favorite),
     notes: (draft.notes ?? '').slice(0, 100_000),
@@ -2677,6 +2702,9 @@ export async function createItem(
     attachments: [],
     deletedAt: null,
   } as ItemContent
+  // Un élément nouvellement créé ne peut pas porter de conflit de
+  // synchronisation : le marqueur éventuel du brouillon est écarté.
+  delete content.syncConflict
   const id = randomId('i')
   const now = new Date().toISOString()
   const itemKey = randomBytes(32)
@@ -2737,12 +2765,16 @@ async function appendItemVersion(
   now: string,
 ): Promise<EncryptedVersionRecord[]> {
   const id = randomId('iv')
+  // Un instantané d'historique ne porte pas le marqueur de conflit : il
+  // décrit un contenu, pas un état de synchronisation en attente.
+  const snapshot = { ...content }
+  delete snapshot.syncConflict
   const version: EncryptedVersionRecord = {
     id,
     itemId: record.id,
     vaultId: record.vaultId,
     content: await sealJson(
-      content,
+      snapshot,
       itemKey,
       itemVersionAad(record.vaultId, record.id, id),
     ),
@@ -2770,6 +2802,10 @@ async function appendItemVersion(
  * l’horloge perdants) : une nouvelle synchronisation du même conflit ne crée
  * pas de doublon. La clé de l’élément retenu sert à rechiffrer le contenu avec
  * l’AAD de version.
+ *
+ * L’élément gagnant reçoit en plus un marqueur de conflit (champ optionnel
+ * de son contenu chiffré) référençant la version perdante archivée : c’est
+ * lui que l’interface compte et affiche pour proposer la résolution.
  */
 export async function preserveConflictVersion(
   file: VaultFile,
@@ -2818,8 +2854,14 @@ export async function preserveConflictVersion(
   )
     .replace(/[+/=]/g, '')
     .slice(0, 32)}`
-  if (file.versions.some((version) => version.id === versionId)) {
-    return { file, archived: false }
+  const alreadyArchived = file.versions.some(
+    (version) => version.id === versionId,
+  )
+  const marker = {
+    versionId,
+    rev: losing.clock?.rev ?? 0,
+    writer: losing.clock?.writer ?? '',
+    at: losing.updatedAt,
   }
 
   let losingKey: Uint8Array | null = null
@@ -2840,30 +2882,65 @@ export async function preserveConflictVersion(
       session.vaultKey(selected.vaultId),
       itemKeyAad(selected.vaultId, selected.id),
     )
-    const version: EncryptedVersionRecord = {
-      id: versionId,
-      itemId: selected.id,
-      vaultId: selected.vaultId,
-      content: await sealJson(
-        content,
-        selectedKey,
-        itemVersionAad(selected.vaultId, selected.id, versionId),
-      ),
-      createdAt: new Date().toISOString(),
+    let versions = file.versions
+    if (!alreadyArchived) {
+      // Même règle que appendItemVersion : l'instantané archivé ne porte
+      // pas de marqueur (le perdant peut en porter un ancien).
+      const snapshot = { ...content }
+      delete snapshot.syncConflict
+      const version: EncryptedVersionRecord = {
+        id: versionId,
+        itemId: selected.id,
+        vaultId: selected.vaultId,
+        content: await sealJson(
+          snapshot,
+          selectedKey,
+          itemVersionAad(selected.vaultId, selected.id, versionId),
+        ),
+        createdAt: new Date().toISOString(),
+      }
+
+      versions = [...file.versions, version]
+      const own = sortNewestFirst(
+        versions.filter((candidate) => candidate.itemId === selected.id),
+      )
+      const keep = new Set(own.slice(0, MAX_ITEM_VERSIONS).map((candidate) => candidate.id))
+      versions = versions.filter(
+        (candidate) => candidate.itemId !== selected.id || keep.has(candidate.id),
+      )
+      if (versions.length > MAX_STORED_VERSIONS) {
+        versions = sortNewestFirst(versions).slice(0, MAX_STORED_VERSIONS)
+      }
     }
 
-    let versions = [...file.versions, version]
-    const own = sortNewestFirst(
-      versions.filter((candidate) => candidate.itemId === selected.id),
+    // L'élément gagnant porte le marqueur du conflit : il référence la
+    // version perdante archivée ci-dessus (ou déjà archivée lors d'une
+    // synchronisation précédente du même conflit). Re-scellé avec la même
+    // clé d'élément, sans changer l'horloge de l'enregistrement : la
+    // signature suivante relèvera l'horloge car le ciphertext a changé.
+    const winnerContent = await openJson<ItemContent>(
+      selected.content,
+      selectedKey,
+      itemContentAad(selected.vaultId, selected.id),
     )
-    const keep = new Set(own.slice(0, MAX_ITEM_VERSIONS).map((candidate) => candidate.id))
-    versions = versions.filter(
-      (candidate) => candidate.itemId !== selected.id || keep.has(candidate.id),
-    )
-    if (versions.length > MAX_STORED_VERSIONS) {
-      versions = sortNewestFirst(versions).slice(0, MAX_STORED_VERSIONS)
+    if (
+      alreadyArchived &&
+      winnerContent.syncConflict?.versionId === versionId
+    ) {
+      return { file, archived: false }
     }
-    return { file: { ...file, versions }, archived: true }
+    const marked: EncryptedItemRecord = {
+      ...selected,
+      content: await sealJson(
+        { ...winnerContent, syncConflict: marker },
+        selectedKey,
+        itemContentAad(selected.vaultId, selected.id),
+      ),
+    }
+    const items = file.items.map((candidate) =>
+      candidate.id === selected.id ? marked : candidate,
+    )
+    return { file: { ...file, items, versions }, archived: !alreadyArchived }
   } catch {
     return {
       file,
@@ -2877,11 +2954,102 @@ export async function preserveConflictVersion(
   }
 }
 
+/** Choix de résolution d'un conflit de synchronisation, champ par champ. */
+export type ConflictFieldChoice = 'current' | 'losing'
+
+/** Un champ dont les valeurs diffèrent entre l'élément actuel et sa version perdante. */
+export interface ConflictFieldRow {
+  key: string
+  current: unknown
+  losing: unknown
+}
+
+// Hors comparaison : métadonnées de stockage, état de corbeille (préservé
+// tel quel par updateItem) et le marqueur lui-même. Le type est traité à
+// part : deux types différents se résolvent par version entière.
+const CONFLICT_EXCLUDED_KEYS = new Set([
+  'id',
+  'vaultId',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+  'syncConflict',
+  'type',
+])
+
+function cloneConflictValue<T>(value: T): T {
+  if (value === undefined) return value
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+/** Champs dont la valeur diffère entre le contenu actuel et la version perdante. */
+export function conflictFieldRows(
+  current: ItemContent,
+  losing: ItemContent,
+): ConflictFieldRow[] {
+  const currentRecord = current as Record<string, unknown>
+  const losingRecord = losing as Record<string, unknown>
+  const keys = [
+    ...Object.keys(currentRecord),
+    ...Object.keys(losingRecord).filter((key) => !(key in currentRecord)),
+  ]
+  const rows: ConflictFieldRow[] = []
+  for (const key of keys) {
+    if (CONFLICT_EXCLUDED_KEYS.has(key)) continue
+    const currentValue = currentRecord[key]
+    const losingValue = losingRecord[key]
+    if (JSON.stringify(currentValue) === JSON.stringify(losingValue)) continue
+    rows.push({ key, current: currentValue, losing: losingValue })
+  }
+  return rows
+}
+
+/**
+ * Construit l'élément résolu en appliquant, champ par champ, le choix entre
+ * la valeur actuelle et celle de la version perdante. Le marqueur de
+ * conflit est toujours retiré : passer le résultat à updateItem crée une
+ * version d'historique si le contenu change réellement. Si les types
+ * diffèrent, les choix sont ignorés et la version perdante entière gagne.
+ */
+export function applyConflictFieldChoices(
+  current: VaultItem,
+  losing: ItemContent,
+  choices: Record<string, ConflictFieldChoice>,
+): VaultItem {
+  if (current.type !== losing.type) {
+    const restored = { ...losing } as ItemContent
+    delete restored.syncConflict
+    return {
+      ...restored,
+      id: current.id,
+      vaultId: current.vaultId,
+      createdAt: current.createdAt,
+      updatedAt: current.updatedAt,
+      deletedAt: current.deletedAt,
+    } as VaultItem
+  }
+  const merged = { ...current } as Record<string, unknown>
+  const losingRecord = losing as Record<string, unknown>
+  for (const row of conflictFieldRows(current, losing)) {
+    if (choices[row.key] !== 'losing') continue
+    if (row.key in losingRecord) {
+      merged[row.key] = cloneConflictValue(losingRecord[row.key])
+    } else {
+      delete merged[row.key]
+    }
+  }
+  delete merged.syncConflict
+  return merged as unknown as VaultItem
+}
+
 /** Empreinte utilisée pour décider si une version doit être créée. */
 function versionFingerprint(content: ItemContent): string {
   // Le favori est un indicateur d’affichage : le modifier ne doit pas créer
-  // une version dans l’historique.
-  return JSON.stringify({ ...content, favorite: false })
+  // une version dans l’historique. Le marqueur de conflit de synchronisation
+  // est lui aussi hors contenu utilisateur : poser ou effacer le marqueur ne
+  // crée pas de version, seul un vrai changement de contenu le fait.
+  const { favorite: _favorite, syncConflict: _syncConflict, ...rest } = content as ItemContent & { favorite?: boolean }
+  return JSON.stringify(rest)
 }
 
 export async function updateItem(

@@ -2,6 +2,18 @@
 
 ## Non publié
 
+- Synchronisation : les conflits entre appareils sont désormais **visibles et
+  résolubles**. Quand une fusion départage deux versions concurrentes d'un
+  élément, la perdante reste archivée dans l'historique et la gagnante porte
+  un marqueur de conflit dans son contenu chiffré (référence à la version
+  perdante, révision, appareil, date — champ optionnel, format inchangé,
+  ignoré par les anciennes versions). Les réglages de synchronisation
+  affichent le nombre d'éléments en conflit (hors corbeille) et permettent
+  d'ouvrir une comparaison côte à côte (secrets masqués par défaut, y
+  compris champs personnalisés masqués/PIN/TOTP/carte/IBAN, clés de
+  licence et mots de passe dans les URL) : garder la version actuelle,
+  restaurer la perdante ou choisir champ par champ. Toute restauration
+  crée une version d'historique réversible.
 - Sécurité : **fusion réversible des doublons** depuis le tableau de bord
   Sécurité. L’élément à conserver est choisi parmi les éléments d’un même
   site ; les champs manquants, étiquettes, favori, champs personnalisés,
