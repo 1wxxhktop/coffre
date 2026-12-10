@@ -439,6 +439,21 @@ export interface EncryptedAliasKeyRecord {
   clock?: RecordClock
 }
 
+/** Identifiants WebDAV en clair : en mémoire seulement, jamais persistés tels quels. */
+export interface WebDavCredentials {
+  url: string
+  username: string
+  password: string
+}
+
+/** Identifiants WebDAV chiffrés par la clé maîtresse (patron `aliasKeys`). */
+export interface EncryptedWebDavCredentialsRecord {
+  data: Sealed
+  createdAt: string
+  updatedAt: string
+  clock?: RecordClock
+}
+
 /** Champ d’un modèle d’élément personnalisé. */
 export type TemplateFieldType = 'text' | 'secret' | 'url' | 'date' | 'multiline'
 
@@ -626,6 +641,8 @@ export interface VaultFile {
   generatorHistory?: EncryptedGeneratorRecord[]
   /** Clés API des services d’alias, chiffrées par service. */
   aliasKeys?: EncryptedAliasKeyRecord[]
+  /** Identifiants WebDAV (S01), chiffrés par la clé maîtresse. Absents par défaut. */
+  webdavCredentials?: EncryptedWebDavCredentialsRecord
   recovery?: RecoveryEnvelope
   /** Déverrouillage optionnel par clé de sécurité FIDO2/PRF. */
   prf?: PrfEnvelope

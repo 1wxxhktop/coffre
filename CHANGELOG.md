@@ -2,6 +2,19 @@
 
 ## Non publié
 
+- Synchronisation WebDAV utilisateur (S01, phase 1) : sur desktop uniquement
+  et en opt-in, Coffre peut synchroniser ses fichiers chiffrés vers le
+  serveur WebDAV de l’utilisateur (PROPFIND/GET/PUT avec ETag et If-Match ;
+  un conflit 412 annule sans écrasement). Aucun serveur Coffre n’est
+  utilisé. Les identifiants du serveur sont chiffrés dans le coffre
+  (sidecar `webdavCredentials`, couvert par le manifeste d’intégrité) et
+  jamais stockés en clair. URL HTTPS obligatoire (HTTP seulement en local
+  pour les tests). Détails dans `docs/SECURITY.md`.
+- Correctif de fusion WebDAV : les identifiants `webdavCredentials` sont
+  départagés par leur horloge logique `{rev, writer}` (puis `updatedAt`)
+  plutôt que par le seul horodatage mural, afin qu’une synchronisation ne
+  conserve pas d’anciens identifiants lorsque deux appareils écrivent dans
+  la même milliseconde ou que leurs horloges sont désynchronisées.
 - CLI : `ssh-config` est durci contre l’injection de directives (AUD-110).
   Un commentaire, un hôte, un utilisateur, un port ou un chemin
   `IdentityAgent` contenant un saut de ligne ou un caractère de contrôle

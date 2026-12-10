@@ -56,6 +56,7 @@ import {
   utf8,
   vaultKeyAad,
   vaultMetaAad,
+  webDavCredentialsAad,
   wipe,
 } from './crypto'
 import { normalizeDateOnly } from './expiry'
@@ -83,6 +84,7 @@ import type {
   AttachmentMeta,
   CustomFieldType,
   EncryptedAliasKeyRecord,
+  EncryptedWebDavCredentialsRecord,
   EncryptedActivityRecord,
   EncryptedGeneratorRecord,
   EncryptedAttachmentRecord,
@@ -110,6 +112,7 @@ import type {
   VaultSharingMember,
   VaultSummary,
   VaultTombstone,
+  WebDavCredentials,
 } from './types'
 import {
   isCustomFieldType,
@@ -209,6 +212,8 @@ export interface OpenedVault {
   activity: ActivityEvent[]
   generatorHistory: GeneratorHistoryEntry[]
   aliasKeys: Partial<Record<AliasKeyService, string>>
+  /** Identifiants WebDAV déchiffrés (mémoire seule), ou `null` si non configurés. */
+  webDavCredentials: WebDavCredentials | null
   sharing: SharingIdentity | null
   warnings: string[]
   /**
@@ -545,6 +550,13 @@ const aliasKeyRecordSchema = z.object({
   clock: clockSchema.optional(),
 })
 
+const webDavCredentialsRecordSchema = z.object({
+  data: sealedSchema,
+  createdAt: z.string().min(1).max(40),
+  updatedAt: z.string().min(1).max(40),
+  clock: clockSchema.optional(),
+})
+
 const activityRecordSchema = z.object({
   id: idSchema,
   data: sealedSchema,
@@ -592,6 +604,7 @@ const vaultFileSchema = z.object({
   activity: z.array(activityRecordSchema).max(5_000).default([]),
   generatorHistory: z.array(generatorHistoryRecordSchema).max(200).default([]),
   aliasKeys: z.array(aliasKeyRecordSchema).max(10).default([]),
+  webdavCredentials: webDavCredentialsRecordSchema.optional(),
   recovery: recoveryEnvelopeSchema.optional(),
   prf: prfEnvelopeSchema.optional(),
   sharing: sharingIdentitySchema.optional(),
@@ -1048,6 +1061,7 @@ interface ManifestRecord {
     | 'sharing'
     | 'emergency'
     | 'generator-history'
+    | 'webdav-credentials'
   id: string
   vaultId: string
   /** Élément parent pour une pièce jointe ou une version. */
@@ -1149,6 +1163,7 @@ const RECORD_TYPE_ORDER: Record<ManifestRecord['type'], number> = {
   sharing: 7,
   emergency: 8,
   'generator-history': 9,
+  'webdav-credentials': 10,
 }
 
 /**
@@ -1235,6 +1250,17 @@ export async function computeManifest(
       rev: alias.clock?.rev ?? 0,
       writer: alias.clock?.writer ?? '',
       ciphertext: await sealedDigest(alias.data),
+    })
+  }
+
+  if (file.webdavCredentials) {
+    records.push({
+      type: 'webdav-credentials',
+      id: file.id,
+      vaultId: '',
+      rev: file.webdavCredentials.clock?.rev ?? 0,
+      writer: file.webdavCredentials.clock?.writer ?? '',
+      ciphertext: await sealedDigest(file.webdavCredentials.data),
     })
   }
 
@@ -1592,6 +1618,16 @@ export async function signVaultFile(
     ),
   }))
 
+  const webdavCredentials = file.webdavCredentials
+    ? {
+        ...file.webdavCredentials,
+        clock: clockFor(
+          previous?.webdavCredentials,
+          changedRecord(previous?.webdavCredentials, file.webdavCredentials),
+        ),
+      }
+    : undefined
+
   if (!session.hasIntegrityKey) {
     session.setIntegrityKey(randomBytes(KDF_DEFAULTS.keyLength))
   }
@@ -1609,6 +1645,7 @@ export async function signVaultFile(
     ...(activity.length > 0 ? { activity } : {}),
     ...(generatorHistory.length > 0 ? { generatorHistory } : {}),
     ...(aliasKeys.length > 0 ? { aliasKeys } : {}),
+    ...(webdavCredentials ? { webdavCredentials } : {}),
     updatedAt: file.version === 4 ? file.updatedAt : now,
     integrity: {
       mac: '',
@@ -1738,6 +1775,7 @@ export async function createVaultFile(
       activity: [],
       generatorHistory: [],
       aliasKeys: {},
+      webDavCredentials: null,
       sharing: null,
       warnings: [],
       readOnly: false,
@@ -2003,6 +2041,32 @@ export async function openVaultFileWithMasterKey(
     }
   }
 
+  let webDavCredentials: WebDavCredentials | null = null
+  if (file.webdavCredentials) {
+    try {
+      const value = await openJson<Partial<WebDavCredentials>>(
+        file.webdavCredentials.data,
+        masterKey,
+        webDavCredentialsAad(file.id),
+      )
+      if (
+        typeof value.url === 'string' &&
+        typeof value.username === 'string' &&
+        typeof value.password === 'string'
+      ) {
+        webDavCredentials = {
+          url: value.url,
+          username: value.username,
+          password: value.password,
+        }
+      } else {
+        warnings.push('Les identifiants WebDAV sont illisibles.')
+      }
+    } catch {
+      warnings.push('Les identifiants WebDAV n’ont pas pu être déchiffrés.')
+    }
+  }
+
   const attachmentIdsByItem = new Map<string, string[]>()
   for (const attachment of file.attachments) {
     const ids = attachmentIdsByItem.get(attachment.itemId)
@@ -2089,6 +2153,7 @@ export async function openVaultFileWithMasterKey(
     activity,
     generatorHistory,
     aliasKeys,
+    webDavCredentials,
     sharing,
     warnings,
     readOnly: integrityState === 'invalid',
@@ -5003,6 +5068,7 @@ export async function deleteVault(
 }
 
 export interface ResealedMasterKeySidecars {
+  webdavCredentials?: EncryptedWebDavCredentialsRecord
   templates?: EncryptedTemplateRecord[]
   activity?: EncryptedActivityRecord[]
   generatorHistory?: EncryptedGeneratorRecord[]
@@ -5105,6 +5171,23 @@ export async function resealSidecarsForMasterKey(
     }
   }
 
+  let webdavCredentials: EncryptedWebDavCredentialsRecord | undefined
+  if (file.webdavCredentials) {
+    try {
+      const value = await openJson<WebDavCredentials>(
+        file.webdavCredentials.data,
+        session.masterKey,
+        webDavCredentialsAad(file.id),
+      )
+      webdavCredentials = {
+        ...file.webdavCredentials,
+        data: await sealJson(value, nextMasterKey, webDavCredentialsAad(file.id)),
+      }
+    } catch {
+      warnings.push('Les identifiants WebDAV illisibles ont été omis.')
+    }
+  }
+
   let sharing = file.sharing
   if (sharing) {
     sharing = await resealSharingIdentity(
@@ -5121,6 +5204,7 @@ export async function resealSidecarsForMasterKey(
   }
 
   return {
+    webdavCredentials,
     templates,
     activity,
     generatorHistory,
@@ -5195,6 +5279,9 @@ export async function changeMasterPassword(
         : {}),
       ...(sidecars.aliasKeys && sidecars.aliasKeys.length > 0
         ? { aliasKeys: sidecars.aliasKeys }
+        : {}),
+      ...(sidecars.webdavCredentials
+        ? { webdavCredentials: sidecars.webdavCredentials }
         : {}),
       ...(sidecars.sharing ? { sharing: sidecars.sharing } : {}),
       ...(sidecars.emergency ? { emergency: sidecars.emergency } : {}),
@@ -5620,6 +5707,61 @@ export async function setAliasKey(
       record,
     ],
   }
+}
+
+/** Valide les limites des identifiants WebDAV avant scellement. */
+export function validateWebDavCredentialsInput(creds: WebDavCredentials): WebDavCredentials {
+  const url = creds.url.trim()
+  const username = creds.username.trim()
+  const password = creds.password
+  if (!url || url.length > 2048) throw new Error('URL WebDAV invalide')
+  if (!username || username.length > 256) throw new Error('Nom d’utilisateur WebDAV invalide')
+  if (!password || password.length > 1024) throw new Error('Mot de passe WebDAV invalide')
+  return { url, username, password }
+}
+
+export async function setWebDavCredentials(
+  file: VaultFile,
+  session: VaultSession,
+  creds: WebDavCredentials,
+): Promise<VaultFile> {
+  assertUnlocked(session)
+  const clean = validateWebDavCredentialsInput(creds)
+  const now = new Date().toISOString()
+  const record: EncryptedWebDavCredentialsRecord = {
+    data: await sealJson(clean, session.masterKey, webDavCredentialsAad(file.id)),
+    createdAt: file.webdavCredentials?.createdAt ?? now,
+    updatedAt: now,
+  }
+  return { ...file, updatedAt: now, webdavCredentials: record }
+}
+
+export function deleteWebDavCredentials(file: VaultFile): VaultFile {
+  const next = { ...file, updatedAt: new Date().toISOString() }
+  delete next.webdavCredentials
+  return next
+}
+
+/** Déchiffre les identifiants WebDAV du fichier avec la session courante. */
+export async function openWebDavCredentials(
+  file: VaultFile,
+  session: VaultSession,
+): Promise<WebDavCredentials | null> {
+  if (!file.webdavCredentials) return null
+  assertUnlocked(session)
+  const value = await openJson<Partial<WebDavCredentials>>(
+    file.webdavCredentials.data,
+    session.masterKey,
+    webDavCredentialsAad(file.id),
+  )
+  if (
+    typeof value.url !== 'string' ||
+    typeof value.username !== 'string' ||
+    typeof value.password !== 'string'
+  ) {
+    throw new Error('Les identifiants WebDAV sont illisibles.')
+  }
+  return { url: value.url, username: value.username, password: value.password }
 }
 
 export function deleteAliasKey(file: VaultFile, service: AliasKeyService): VaultFile {
