@@ -1,7 +1,7 @@
 # Politique de versioning de Coffre
 
-**Date :** 21 novembre 2026  
-**Version de référence :** 0.17.0  
+**Date :** 10 décembre 2026  
+**Version de référence :** 0.18.0  
 **Portée :** version produit, format `.coffre`, manifeste d’intégrité, protocoles
 locaux et stockage navigateur.
 
@@ -34,9 +34,9 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 
 | Élément | Version | Emplacement |
 | --- | --- | --- |
-| Application | `0.17.0` | `package.json`, `src-tauri/Cargo.toml`, `tauri.conf.json` |
-| Extension | `0.17.0` | `extension/public/manifest.json` |
-| Crates | `0.17.0` | `src-tauri/crates/*/Cargo.toml` |
+| Application | `0.18.0` | `package.json`, `src-tauri/Cargo.toml`, `tauri.conf.json` |
+| Extension | `0.18.0` | `extension/public/manifest.json` |
+| Crates | `0.18.0` | `src-tauri/crates/*/Cargo.toml` |
 | Format `.coffre` | `4` | `VAULT_FILE_VERSION`, `format.rs` |
 | Manifeste d’intégrité | `3` (lecture `3`, `2`, `1`) | `VAULT_MANIFEST_VERSION`, `format.rs` |
 | Pont natif | `2` (0.14) | `BRIDGE_PROTOCOL_VERSION` |
@@ -56,7 +56,7 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 
 - **Patch** `0.14.x` : corrections sans changement de format, de manifeste ou
   de protocole. Un fichier produit par `0.14.1` reste lisible par `0.14.0`.
-- **Mineure** `0.14.0`, `0.15.0`, `0.16.0`, `0.17.0` : changement de
+- **Mineure** `0.14.0`, `0.15.0`, `0.16.0`, `0.17.0`, `0.18.0` : changement de
   manifeste, de protocole ou de format, même si la lecture des anciens
   fichiers reste assurée. C’est le cas des releases de sécurité qui durcissent
   un contrat, et de l’ajout d’un type d’élément qu’une version plus ancienne
@@ -83,6 +83,11 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
   avertissement) ; si elle modifie une fiche, elle en retire les champs qu’elle
   ne connaît pas. D’où une version mineure et la consigne de mettre à jour
   tous les appareils.
+- **0.18.0 reste en format `4`.** Android, le transport WebDAV (sidecar `webdavCredentials`
+  couvert par le manifeste `3`, côté TS et cœur Rust), le marqueur de conflit optionnel
+  dans le contenu chiffré et la fusion de doublons ne changent ni la structure du fichier
+  ni les protocoles locaux. Les versions antérieures ne lisent pas le sidecar WebDAV :
+  mettez à jour tous les appareils avant d'activer la synchronisation WebDAV.
 - Le passage au format `5` (nouvelles pierres tombales pour les pièces
   jointes, l’historique du générateur et les clés d’alias) est reporté à la
   version `0.18.0` ou ultérieure.
@@ -152,7 +157,8 @@ Trois protocoles indépendants, versionnés séparément :
 | --- | --- | --- | --- | --- |
 | `0.13.x` | Oui | Oui | Non → lecture seule | `v4`, manifeste `2` |
 | `0.14.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
-| `0.15.x` | Oui | Oui | Oui | `v5`, manifeste `3` |
+| `0.15.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
+| `0.18.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
 
 ### 4.2 Protocoles
 
@@ -160,6 +166,7 @@ Trois protocoles indépendants, versionnés séparément :
 | --- | --- | --- | --- | --- | --- | --- |
 | `0.13.x` | Oui | Non | Oui | Non | Oui | Non |
 | `0.14.x` | Non | Oui | Non | Oui | Non | Oui |
+| `0.18.x` | Non | Oui | Non | Oui | Non | Oui |
 
 Le refus est explicite : pas de repli silencieux, pas de trame partiellement
 comprise.
@@ -176,7 +183,7 @@ comprise.
 | `0.15.0` | Finition interface et extension, sans changement de format | `4` | `3` | `2` |
 | `0.16.0` | Remplissage au chargement et fiabilité, sans changement de format | `4` | `3` | `2` |
 | `0.17.0` | Comptes bancaires, éléments associés, notes Markdown, sécurité v2, panneau latéral, CXF 1.0, sans changement de format | `4` | `3` | `2` |
-| `0.18.0` | Extension partout, CXP et format `5` | `5` | `3` | `2` |
+| `0.18.0` | Android, WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow DOM/SPA, ssh-config durci, packaging Flatpak/Snap, sans changement de format | `4` | `3` | `2` |
 | `1.0.0` | Après audit externe et stabilisation | `5` | `3` | `2` |
 
 Le P0 n’est pas publié en `0.13.1` : le manifeste `3` est déjà une rupture de

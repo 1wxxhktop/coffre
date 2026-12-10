@@ -15,6 +15,9 @@
   verrouillée ou refuse ; `--no-bridge` désactive le pont. Détails et limites
   (même modèle de confiance que le pont extension) dans `docs/SECURITY.md`
   § 2.11.1. Windows exclu pour l'instant.
+## 0.18.0 — 10 décembre 2026
+
+Version mineure : application Android (déverrouillage biométrique, remplissage automatique des identifiants web, blocage des captures d'écran, mises à jour intégrées par APK signé, coque mobile refondue), synchronisation WebDAV opt-in par le stockage de l'utilisateur, conflits de synchronisation visibles et résolubles, fusion réversible des doublons, commande `coffre scan`, détection des formulaires dans les shadow roots ouverts et remplissage après navigation SPA, génération ssh-config durcie et manifestes Flatpak/Snap. Le format `.coffre` reste en version `4`, le manifeste en `3` et les protocoles locaux en `2` : les fichiers des versions antérieures restent lisibles. Le sidecar `webdavCredentials` (identifiants du serveur WebDAV, chiffrés) est nouveau dans cette version : mettez à jour tous vos appareils avant d'activer la synchronisation WebDAV.
 
 - Synchronisation WebDAV utilisateur (S01, phase 1) : sur desktop uniquement
   et en opt-in, Coffre peut synchroniser ses fichiers chiffrés vers le
