@@ -4,6 +4,12 @@
  * Aucun sélecteur spécifique à un site : uniquement des heuristiques sur les
  * types, attributs `autocomplete`, noms, libellés et positions. Le module est
  * partagé par le content script et les tests de corpus.
+ *
+ * Les shadow roots **ouverts** du document courant sont traversés
+ * récursivement, dans la limite des plafonds de `deepQuery`. Les shadow
+ * roots **fermés** restent indétectables par construction : leur
+ * `shadowRoot` vaut `null` et ils ne sont jamais
+ * contournés. Aucun secret n'est lu pendant la détection, avant le clic.
  */
 
 export interface DetectedLoginFields {
@@ -54,6 +60,84 @@ function parseOpacity(value: string): number {
   return Number.isFinite(parsed) ? parsed : 1
 }
 
+/** Portée de recherche : document, shadow root ouvert ou sous-arbre d'élément. */
+type SearchRoot = Document | ShadowRoot | Element
+
+/**
+ * Plafonds de traversée profonde, par recherche.
+ *
+ * La détection relance plusieurs `deepQuery` (mots de passe visibles,
+ * identifiant, code à usage unique, contexte d'inscription…) : sans borne,
+ * une page à très nombreux shadow roots ouverts imposerait ce coût à chaque
+ * appel. Au plus 256 racines sont traitées (racine initiale comprise) et
+ * 20 000 éléments descendants examinés pour découvrir des hôtes, largement
+ * au-delà des pages de connexion réelles. Au-delà, la recherche s'arrête
+ * proprement et rend les résultats déjà collectés, sans erreur.
+ */
+export const DEEP_QUERY_MAX_ROOTS = 256
+export const DEEP_QUERY_MAX_ELEMENTS = 20000
+
+/**
+ * Recherche `selector` dans `scope` en perçant récursivement les shadow
+ * roots ouverts (l'hôte lui-même quand `scope` est un élément). Les shadow
+ * roots fermés exposent `shadowRoot === null` et sont donc ignorés.
+ * Parcours en largeur borné par `DEEP_QUERY_MAX_ROOTS` /
+ * `DEEP_QUERY_MAX_ELEMENTS` : voir ci-dessus.
+ */
+function deepQuery<T extends Element>(scope: SearchRoot, selector: string): T[] {
+  const results: T[] = []
+  const seenRoots = new Set<object>()
+  const queue: SearchRoot[] = [scope]
+  let visitedRoots = 0
+  let visitedElements = 0
+  let truncated = false
+  while (queue.length > 0 && !truncated) {
+    const root = queue.shift()!
+    if (seenRoots.has(root)) continue
+    if (visitedRoots >= DEEP_QUERY_MAX_ROOTS) break
+    seenRoots.add(root)
+    visitedRoots += 1
+    results.push(...Array.from(root.querySelectorAll<T>(selector)))
+    const hasRoomForRoot = (): boolean =>
+      visitedRoots + queue.length < DEEP_QUERY_MAX_ROOTS
+    if (
+      root instanceof Element &&
+      root.shadowRoot &&
+      !seenRoots.has(root.shadowRoot) &&
+      hasRoomForRoot()
+    ) {
+      queue.push(root.shadowRoot)
+    }
+    for (const element of Array.from(root.querySelectorAll('*'))) {
+      visitedElements += 1
+      if (visitedElements > DEEP_QUERY_MAX_ELEMENTS) {
+        truncated = true
+        break
+      }
+      if (
+        element.shadowRoot &&
+        !seenRoots.has(element.shadowRoot) &&
+        hasRoomForRoot()
+      ) {
+        queue.push(element.shadowRoot)
+      }
+    }
+  }
+  return results
+}
+
+/**
+ * Portée des candidats d'un champ mot de passe : son formulaire s'il en a un,
+ * sinon le sous-arbre composé de l'hôte de son shadow root (un champ dans un
+ * shadow root n'a pas toujours de `form` associé), sinon tout le document.
+ */
+function searchScope(document: Document, password: HTMLInputElement): SearchRoot {
+  if (password.form) return password.form
+  const root = password.getRootNode()
+  if (root instanceof ShadowRoot) return root.host
+  return document
+}
+
 /** Vrai si l’élément est réellement visible pour l’utilisateur. */
 export function isVisible(element: Element): boolean {
   const view = element.ownerDocument.defaultView
@@ -68,6 +152,25 @@ export function isVisible(element: Element): boolean {
     return false
   }
   if (element.closest('[hidden], [aria-hidden="true"]')) return false
+  // Dans un shadow root, `closest` ne remonte pas au-delà de l'hôte : on
+  // vérifie donc aussi la chaîne des hôtes (masquage du composant entier).
+  let hostNode: Node = element
+  for (;;) {
+    const treeRoot = hostNode.getRootNode()
+    if (!(treeRoot instanceof ShadowRoot)) break
+    const host = treeRoot.host
+    if (host.closest('[hidden], [aria-hidden="true"]')) return false
+    const hostStyle = view.getComputedStyle(host)
+    if (
+      hostStyle.display === 'none' ||
+      hostStyle.visibility === 'hidden' ||
+      hostStyle.visibility === 'collapse' ||
+      parseOpacity(hostStyle.opacity) <= 0.05
+    ) {
+      return false
+    }
+    hostNode = host
+  }
   const rect = element.getBoundingClientRect()
   return rect.width > 0 && rect.height > 0
 }
@@ -78,10 +181,14 @@ function inputType(input: HTMLInputElement): string {
 
 function labelText(input: HTMLInputElement): string {
   const id = input.id
-  const document = input.ownerDocument
+  // Libellés du même arbre uniquement : un `<label for>` du document
+  // principal ne décrit pas un champ d'un shadow root, et inversement.
+  const treeRoot = input.getRootNode()
+  const tree: Document | ShadowRoot =
+    treeRoot instanceof ShadowRoot ? treeRoot : input.ownerDocument
   if (id) {
     const explicit = Array.from(
-      document.querySelectorAll<HTMLLabelElement>('label'),
+      tree.querySelectorAll<HTMLLabelElement>('label'),
     ).find((label) => label.htmlFor === id)
     if (explicit?.textContent) return explicit.textContent
   }
@@ -101,8 +208,9 @@ function descriptors(input: HTMLInputElement): string {
 }
 
 function visiblePasswords(document: Document): HTMLInputElement[] {
-  return Array.from(
-    document.querySelectorAll<HTMLInputElement>('input[type="password"]'),
+  return deepQuery<HTMLInputElement>(
+    document,
+    'input[type="password"]',
   ).filter(isVisible)
 }
 
@@ -129,6 +237,7 @@ function choosePassword(
 function usernameScore(
   input: HTMLInputElement,
   password: HTMLInputElement,
+  precedingFallback?: boolean,
 ): number {
   const type = inputType(input)
   const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase()
@@ -141,9 +250,17 @@ function usernameScore(
   if (USERNAME_PATTERN.test(text)) score += 4
   if (/mot de passe|password/i.test(text)) score -= 8
 
-  // Position avant le champ mot de passe.
+  // Position avant le champ mot de passe. Entre arbres différents (par
+  // exemple un candidat et le mot de passe dans des shadow roots distincts),
+  // `compareDocumentPosition` est déconnecté : on retombe alors sur l'ordre
+  // de parcours profond fourni par l'appelant.
   const position = password.compareDocumentPosition(input)
-  if (position & Node.DOCUMENT_POSITION_PRECEDING) score += 3
+  if (
+    position & Node.DOCUMENT_POSITION_PRECEDING ||
+    ((position & Node.DOCUMENT_POSITION_DISCONNECTED) && precedingFallback)
+  ) {
+    score += 3
+  }
 
   if (input.readOnly || input.disabled) score -= 6
   if (input.value) score += 1
@@ -154,10 +271,10 @@ function chooseUsername(
   document: Document,
   password: HTMLInputElement,
 ): HTMLInputElement | null {
-  const scope = password.form ?? document
-  const candidates = Array.from(
-    scope.querySelectorAll<HTMLInputElement>('input'),
-  ).filter((input) => {
+  const scope = searchScope(document, password)
+  const allInputs = deepQuery<HTMLInputElement>(scope, 'input')
+  const passwordIndex = allInputs.indexOf(password)
+  const candidates = allInputs.filter((input) => {
     const type = inputType(input)
     return (
       input !== password &&
@@ -169,7 +286,12 @@ function chooseUsername(
   let best: HTMLInputElement | null = null
   let bestScore = 0
   for (const candidate of candidates) {
-    const score = usernameScore(candidate, password)
+    const candidateIndex = allInputs.indexOf(candidate)
+    const score = usernameScore(
+      candidate,
+      password,
+      passwordIndex >= 0 && candidateIndex >= 0 && candidateIndex < passwordIndex,
+    )
     if (score > bestScore) {
       best = candidate
       bestScore = score
@@ -182,18 +304,19 @@ function chooseOtp(
   document: Document,
   password: HTMLInputElement,
 ): HTMLInputElement | null {
-  const scope = password.form ?? document
-  const candidates = Array.from(
-    scope.querySelectorAll<HTMLInputElement>('input'),
-  ).filter((input) => {
-    if (!isVisible(input) || input.readOnly || input.disabled) return false
-    const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase()
-    return (
-      autocomplete === 'one-time-code' ||
-      OTP_PATTERN.test(descriptors(input)) ||
-      input.inputMode === 'numeric'
-    )
-  })
+  const scope = searchScope(document, password)
+  const candidates = deepQuery<HTMLInputElement>(scope, 'input').filter(
+    (input) => {
+      if (!isVisible(input) || input.readOnly || input.disabled) return false
+      const autocomplete =
+        (input.getAttribute('autocomplete') ?? '').toLowerCase()
+      return (
+        autocomplete === 'one-time-code' ||
+        OTP_PATTERN.test(descriptors(input)) ||
+        input.inputMode === 'numeric'
+      )
+    },
+  )
   const exact = candidates.find(
     (input) =>
       (input.getAttribute('autocomplete') ?? '').toLowerCase() ===
@@ -331,15 +454,12 @@ function signupContext(form: HTMLFormElement | null): {
     form.getAttribute('aria-label') ?? '',
     form.className,
   ].join(' ')
-  const headings = Array.from(
-    form.querySelectorAll('h1, h2, h3, legend'),
-  )
+  const headings = deepQuery<Element>(form, 'h1, h2, h3, legend')
     .map((element) => element.textContent ?? '')
     .join(' ')
-  const actions = Array.from(
-    form.querySelectorAll(
-      'button, input[type="submit"], input[type="button"], [role="button"]',
-    ),
+  const actions = deepQuery<Element>(
+    form,
+    'button, input[type="submit"], input[type="button"], [role="button"]',
   )
     .filter((element) => !element.closest('a'))
     .map((element) =>
@@ -453,9 +573,7 @@ export function fillOtpField(document: Document, value: string): number {
     return 1
   }
   const detected = detectLoginFields(document).otp
-  const fallback = Array.from(
-    document.querySelectorAll<HTMLInputElement>('input'),
-  ).find(
+  const fallback = deepQuery<HTMLInputElement>(document, 'input').find(
     (input) =>
       isVisible(input) &&
       !input.disabled &&
@@ -599,7 +717,7 @@ interface FieldCandidate<T extends string> {
 }
 
 function visibleInputs(document: Document): HTMLInputElement[] {
-  return Array.from(document.querySelectorAll<HTMLInputElement>('input')).filter(
+  return deepQuery<HTMLInputElement>(document, 'input').filter(
     (input) => isVisible(input) && !input.disabled && !input.readOnly,
   )
 }

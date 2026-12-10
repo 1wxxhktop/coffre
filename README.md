@@ -8,15 +8,16 @@ La synchronisation et la vérification des fuites sont optionnelles ; cette
 dernière, désactivée par défaut, n’envoie qu’un préfixe SHA-1 de 5 caractères.
 L’interface est disponible en français et en anglais.
 
-> **État du projet — 0.17.0 (comptes bancaires, éléments associés, notes Markdown, sécurité v2, panneau latéral de l’extension, manifeste 3).**
-> La version web/PWA est fonctionnelle et couverte par 969 tests unitaires et
+> **État du projet — 0.18.0 (Android, synchronisation WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow roots ouverts, manifeste 3).**
+> La version web/PWA est fonctionnelle et couverte par plus de 1000 tests unitaires et
 > des parcours Playwright exécutés sur Chromium et WebKit. Une intégration
 > continue vérifie lint, types, tests et build sur Linux, macOS et Windows ;
 > les bundles desktop des trois systèmes sont compilés à chaque PR et à chaque
 > push sur `main`. Le desktop Tauri v2 est distribué signé ad hoc (sans compte
 > Apple), avec mises à jour automatiques signées, déverrouillage par Touch ID ou
-> Windows Hello et une disposition en colonnes proche de 1Password ; le mobile
-> n’est pas encore initialisé (iOS hors programme faute de compte Apple).
+> Windows Hello et une disposition en colonnes proche de 1Password ; l'application
+> Android est disponible en bêta signée (hors Play Store ; iOS hors programme
+> faute de compte Apple).
 > Voir [Plateformes](#plateformes).
 
 ---
@@ -200,8 +201,10 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
 - **Synchronisation par dossier** (optionnelle) : sur desktop et dans Chromium,
   un fichier chiffré par appareil dans un dossier déjà synchronisé (iCloud
   Drive, Dropbox, Syncthing, clé USB), fusion par horloges et pierres tombales,
-  vérification du MAC distant, changement d’époque de clés géré et conflits
-  archivés dans l’historique. Sur Web, le handle de dossier est conservé dans
+  vérification du MAC distant, changement d’époque de clés géré, conflits
+  archivés dans l’historique, marqués sur l’élément gagnant et résolubles
+  depuis les réglages de synchronisation (comparaison côte à côte, secrets
+  masqués). Sur Web, le handle de dossier est conservé dans
   IndexedDB ; Safari/Firefox gardent l’export/import manuel.
 - **Synchronisation locale directe** (desktop) : appairage par code/QR,
   transport TCP chiffré par Noise XX, réception à la demande et fusion avec les
@@ -560,6 +563,15 @@ HTTPS, ancienneté, variantes, doublons et connexions incomplètes. Chaque actio
 ouvre la liste filtrée correspondante. L’**export du rapport** produit un JSON
 agrégé (score, compteurs, historique) sans titre d’élément, identifiant, URL ni
 secret.
+
+Les **sites en doublon** peuvent être fusionnés depuis ce tableau de bord :
+l’élément à conserver est choisi, les champs manquants (identifiant, mot de
+passe absent, TOTP, notes, champs personnalisés, étiquettes, adresses,
+pièces jointes et éléments liés) sont repris des doublons sans écraser
+ceux du survivant, et les autres éléments passent en corbeille. La fusion
+est réversible : les perdants restent restaurables et leur contenu est
+conservé dans l’historique du survivant. Les passkeys ne sont jamais
+fusionnées.
 
 Le tableau de bord conserve aussi un **historique local du score** : une mesure
 par jour, avec le score et les compteurs de faiblesses, réutilisations, absence
@@ -1358,7 +1370,10 @@ demande le mot de passe sur le terminal.
 **Configuration SSH.** `ssh-config --agent <socket>` imprime un bloc `Host`
 par clé SSH du coffre, avec `IdentityAgent` et `IdentitiesOnly yes`. Le socket
 doit être servi par l’agent SSH Coffre ; aucun fichier de clé privée n’est
-écrit.
+écrit. Les champs personnalisés `host`, `user` et `port` d’une clé, s’ils
+existent, fournissent `Host`/`HostName`, `User` et `Port` ; un commentaire,
+un hôte, un utilisateur, un port ou un chemin invalide fait échouer la
+commande sans sortie, afin d’éviter toute directive injectée.
 
 ```bash
 ./src-tauri/target/release/coffre-cli ~/Documents/vault.coffre \

@@ -1,7 +1,7 @@
 # Sécurité de Coffre
 
 Ce document décrit le modèle de menace, la conception cryptographique, le
-stockage local et les limites connues de Coffre 0.17.0.
+stockage local et les limites connues de Coffre 0.18.0.
 
 > **Avertissement.** Coffre n’a pas fait l’objet d’un audit de sécurité
 > indépendant. Ne l’utilisez pas comme unique copie de secrets critiques sans
@@ -142,6 +142,20 @@ modification réelle :
   l’opération réversible ;
 - limites : 20 versions par élément et 2 000 versions par coffre.
 
+La fusion de doublons proposée depuis le tableau de bord Sécurité est
+réversible : les champs manquants du survivant sont repris des doublons,
+son contenu précédent est archivé, puis le contenu actuel et l’historique
+du perdant sont rechiffrés sous la clé du survivant (AAD de version du
+survivant). Ses pièces jointes inline sont dédupliquées par SHA-256 du
+contenu déchiffré puis rechiffrées sous cette clé ; les pièces jointes
+blob voyagent par leurs métadonnées chiffrées. Le perdant est ensuite
+placé en corbeille (`deletedAt` dans son contenu chiffré) : aucune pierre
+tombale n’est créée et rien n’est supprimé définitivement, donc il reste
+restaurable avec ses versions et pièces jointes d’origine. Toute fusion
+impliquant une passkey est refusée avant réécriture ; le marqueur de
+conflit de synchronisation d’un doublon n’est jamais recopié sur le
+survivant.
+
 ### 2.4 Pièces jointes
 
 Chaque pièce jointe est chiffrée séparément avec la clé de son élément et une
@@ -278,6 +292,36 @@ ou un import volontaire abaisse la référence sans alerter. Cette protection
 détecte une substitution accidentelle ou un remplacement par une sauvegarde
 ancienne ; elle ne protège pas si l’attaquant contrôle aussi le fichier d’état.
 
+
+Conflit de synchronisation sur un élément : quand la fusion (`mergeVaultFiles`,
+appelée par `reconcileVaultFiles`) départage deux contenus concurrents à
+révision égale, le perdant est archivé dans l'historique par
+`preserveConflictVersion` avec un identifiant déterministe, puis l'élément
+gagnant reçoit un **marqueur de conflit** dans son contenu chiffré :
+identifiant de la version perdante archivée, révision, appareil écrivain
+(`writer`) et date du perdant. Le marqueur est un champ **optionnel** du
+contenu (format 4 inchangé, aucun bump) : les anciennes versions qui
+valident le contenu avec un schéma ignorant les champs inconnus le lisent
+et l'ignorent — elles ne voient que le contenu gagnant, sans erreur.
+C'est en revanche une application récente qui le pose, compte les
+marqueurs des éléments non supprimés (les éléments en corbeille ne sont
+pas comptés) dans les réglages de synchronisation et propose la
+comparaison côte à côte (secrets masqués par défaut, révélation explicite
+champ par champ, comme sur la fiche : mots de passe, PIN/CVC, TOTP,
+IBAN et numéros, clés privées et de licence, champs personnalisés de
+type secret au sens de `isSecretFieldType` — masqué, mot de passe, PIN,
+TOTP, carte — ainsi que les IBAN en champ personnalisé, les adresses et
+le mot de passe d'une URL `utilisateur:motdepasse@` ; tout repli
+d'affichage JSON assainit récursivement les clés sensibles et les
+identifiants d'URL avant sérialisation). Résoudre « garder la version
+actuelle » efface le marqueur
+sans créer de version d'historique (le marqueur est hors empreinte de
+version) ; restaurer la version perdante, en entier ou champ par champ,
+passe par `updateItem`, crée une version d'historique du contenu courant
+et efface le marqueur. Aucune donnée nouvelle n'est exposée hors du
+contenu chiffré : le marqueur ne contient que la référence à la version
+déjà archivée et des métadonnées d'horloge déjà présentes dans le fichier.
+
 #### Pierres tombales et fusion
 
 Les pierres tombales sont conservées jusqu’à 180 jours, même lorsqu’un
@@ -364,7 +408,18 @@ appairage) est conservée dans `chrome.storage.local`.
   `autocomplete`, noms, libellés et position. Les champs masqués par `display`,
   `visibility`, `opacity`, `hidden` ou `aria-hidden` sont ignorés ; les
   formulaires à plusieurs mots de passe (inscription, changement) ne proposent
-  pas le menu.
+  pas le menu. Les shadow roots **ouverts** du document courant sont traversés
+  récursivement (leurs libellés restent ceux du même arbre) ; les shadow roots
+  **fermés** restent indétectables par construction et ne sont jamais
+  contournés. Aucune permission n'est ajoutée et la détection ne lit aucun
+  secret avant le clic dans le menu. Le remplissage injecté par le service
+  worker (`injectCredentials`, chemin popup et raccourci `fill-login` à
+  correspondance unique) suit la même règle : il collecte récursivement les
+  shadow roots ouverts de la page (256 racines et 20 000 éléments visités au
+  plus par recherche, comme la détection), ignore les shadow roots fermés
+  (`shadowRoot === null`) et ne remplit que les champs visibles sélectionnés
+  avec les mêmes critères que dans le DOM léger. Le remplissage automatique
+  au chargement passe par la détection du content script ci-dessus.
 - Le menu est rendu dans une **iframe d’origine extension** placée dans un
   shadow root fermé. La page ne peut ni lire son DOM, ni envoyer un message
   valide : le content script vérifie `event.source` et `event.origin`. Aucun
@@ -542,9 +597,14 @@ appairage) est conservée dans `chrome.storage.local`.
   uniquement si l’option correspondante est activée ; aucun formulaire n’est
   soumis automatiquement.
 - **Remplissage au chargement (E11a)** : désactivé par défaut et limité aux
-  sites dont l’hôte a été autorisé. Le content script vérifie seulement qu’un
-  formulaire de connexion vide est présent, puis le service worker exige
-  HTTPS, le cadre principal, une seule connexion correspondante, l’absence
+  sites dont l’hôte a été autorisé, y compris après une navigation interne
+  sans rechargement vers une nouvelle URL (une seule fois par URL). Le
+  content script vérifie seulement qu’un formulaire de connexion vide est
+  présent et transmet l’URL logique de la vue ; le service worker ne l’accepte
+  qu’en HTTPS et sur la même origine que celle déclarée par le navigateur, et
+  s’en sert comme clé du throttle de 10 secondes (une mutation du DOM sans
+  changement d’URL ne réarme jamais le remplissage). Le service worker exige
+  ensuite HTTPS, le cadre principal, une seule connexion correspondante, l’absence
   d’exclusion et aucun signal anti-hameçonnage. Le TOTP n’est jamais rempli et
   le formulaire n’est jamais soumis. Aucun secret n’est transmis avant ces
   contrôles ; si plusieurs comptes correspondent, rien n’est rempli et le menu
@@ -1041,8 +1101,33 @@ reste sur l’implémentation TypeScript.
   (variable d’environnement visible par le processus Git), signe le fichier
   fourni par Git et écrit `<fichier>.sig` ; aucune clé privée n’est écrite ;
 - `ssh-config` n’écrit aucun fichier et n’affiche que le commentaire,
-  l’empreinte et le bloc `Host`/`IdentityAgent` ; aucune clé privée n’est
-  exposée ;
+  l’empreinte et le bloc `Host`/`IdentityAgent` ; un commentaire, un hôte,
+  un utilisateur, un port ou un chemin `IdentityAgent` invalide (saut de
+  ligne ou caractère de contrôle) fait échouer la commande sans produire
+  de bloc, et le chemin `IdentityAgent` est quoté et échappé si nécessaire ;
+  aucun joker `*` n’est jamais émis en `Host` généré (un commentaire ou un
+  champ `host` personnalisé en joker est refusé) : la génération automatique
+  n’émet qu’un bloc par hôte littéral ; les clés en corbeille
+  (`deletedAt` non nul) sont exclues ; aucune clé privée n’est exposée ;
+- `scan <chemin>` parcourt des fichiers en lecture seule, sans ouvrir de
+  coffre ni rien écrire ; il signale fichier:ligne:type avec un secret
+  masqué, jamais en entier, et renvoie 0 (aucun secret détecté dans les
+  fichiers analysés), 1 (trouvaille) ou 2 (erreur d’usage ou racine
+  inaccessible). Pour un secret de plus de 8 caractères, seuls ses quatre
+  premiers caractères et sa longueur sont affichés ; pour un secret de 8
+  caractères ou moins, aucun préfixe n’est affiché, seule sa longueur (un
+  préfixe de quatre caractères révélerait un secret court, par exemple un
+  mot de passe d’URL de trois caractères). Un `.gitignore` n’est lu que
+  s’il s’agit d’un fichier régulier de 1 Mio au plus dont le chemin
+  canonique reste dans l’arbre analysé ; tout autre `.gitignore` (lien
+  sortant de l’arbre, FIFO, dossier, trop gros…) est ignoré comme motif,
+  jamais ouvert — un FIFO ne peut donc pas bloquer le parcours. Les
+  fichiers ignorés pendant le parcours (trop volumineux > 1 Mio,
+  illisibles, `.gitignore` non conforme, dossier illisible) sont comptés
+  dans le bilan (« fichier(s) ignoré(s) ») et signalés comme pouvant rendre
+  le résultat incomplet ; ils ne provoquent pas le code 2, réservé à l’usage
+  et à la racine inaccessible, et ne modifient pas le code de sortie.
+  `--import` est refusé : l’import dans le coffre est reporté ;
 - `run --env` et `run --env-file` transmettent les secrets par l’environnement
   du processus enfant, jamais par sa ligne de commande. Ce n’est pas une barrière d’isolation : un
   processus du même utilisateur peut inspecter l’environnement (par exemple
@@ -1357,6 +1442,45 @@ Les blobs sont des fichiers chiffrés séparés du `.coffre` :
   référencés, avec un plafond de 2 Gio par transfert ; un test Rust en boucle
   locale vérifie l’échange entre deux dossiers de blobs ; un test manuel de 1 Gio vérifie le streaming en mémoire
   constante.
+
+### Synchronisation WebDAV de l’utilisateur (S01)
+
+La synchronisation WebDAV est **opt-in** et uniquement sur desktop. Elle est
+désactivée par défaut : aucune requête n’est envoyée tant que l’utilisateur
+n’a pas saisi l’URL de son propre serveur et lancé un test ou une
+synchronisation explicites. **Aucun serveur Coffre n’intervient** ; le
+stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
+`.coffre` déjà chiffrés et signés, dans un sous-dossier `Coffre/<id>/`.
+
+- **Transport** (`src-tauri/src/webdav_sync.rs`) : `PROPFIND` (profondeur 1),
+  `GET` et `PUT` conditionnel (`If-Match` sur l’ETag lu, ou
+  `If-None-Match: *` à la création). Un conflit distant (412) fait échouer
+  la synchronisation avec un message explicite, sans jamais écraser le
+  fichier distant. Délai maximal de 15 s et réponses plafonnées (1 Mio pour
+  `PROPFIND`, 100 Mio pour un fichier).
+- **URL** : HTTPS obligatoire partout ; HTTP n’est accepté que pour la boucle
+  locale explicite (`127.0.0.1`, `localhost`, `::1`), réservée aux tests.
+  Aucun identifiant n’est accepté dans l’URL. L’authentification HTTP Basic
+  n’est envoyée qu’à cette URL validée.
+- **Identifiants** : URL, nom d’utilisateur et mot de passe du serveur sont
+  scellés par la clé maîtresse (AES-GCM, AAD dédié
+  `coffre:v1:webdav-credentials:<idFichier>`) dans le sidecar
+  `webdavCredentials` du fichier, sur le même patron que `aliasKeys`. Ils
+  ne sont jamais stockés en clair (ni en `localStorage`, ni dans l’URL, ni
+  dans les journaux) et ne transitent côté Rust que pour la requête en
+  cours. Le sidecar est couvert par le manifeste d’intégrité 3, côté TS et
+  côté cœur Rust (`coffre-core`) ; il est re-scellé lors d’un changement de
+  mot de passe ou de l’adoption d’une nouvelle époque de clés, et supprimé
+  du fichier lors de la désactivation de la synchronisation.
+- **Propagation** : comme les autres sidecars du fichier, les identifiants
+  chiffrés voyagent avec le coffre vers les appareils du même fichier
+  (même mot de passe maître). Désactiver la synchronisation WebDAV les
+  retire de l’appareil courant ; pensez à révoquer ou faire tourner le mot
+  de passe du serveur si un appareil est perdu.
+- **Fusion** : inchangée (`mergeVaultFiles`). Phase 1 : les blobs (pièces
+  jointes) ne sont pas synchronisés via WebDAV ; seuls les fichiers
+  `.coffre` le sont. La résolution visuelle des conflits reste hors lot
+  (S04).
 
 ### 2.21 Réseaux Wi-Fi
 
@@ -1847,7 +1971,9 @@ Dropbox, Syncthing, clé USB…). Rust crée `Coffre/<idFichier>/` avec un
   ciphertext d’époques différentes n’est fusionné sans cette étape.
 - Les conflits à révision égale sont archivés dans l’historique de l’élément
   avec un identifiant de version déterministe, ce qui évite les doublons lors
-  des synchronisations suivantes.
+  des synchronisations suivantes, et l’élément gagnant porte un marqueur de
+  conflit référençant la version perdante (voir § 2.7) : les réglages de
+  synchronisation comptent ces marqueurs et proposent la résolution.
 - L’enveloppe de récupération d’un autre appareil n’est pas adoptée : celle de
   l’appareil local est conservée si elle couvre tous les coffres, sinon elle est
   retirée avec un avertissement. Régénérez la phrase après une fusion si

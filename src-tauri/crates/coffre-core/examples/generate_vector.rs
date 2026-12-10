@@ -151,6 +151,7 @@ fn main() {
         activity: Vec::new(),
         generator_history: Vec::new(),
         alias_keys: Vec::new(),
+        webdav_credentials: None,
         sharing: None,
         emergency: None,
         recovery: None,

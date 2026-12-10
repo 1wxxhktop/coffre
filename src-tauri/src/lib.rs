@@ -33,6 +33,7 @@ mod tray;
 #[cfg(desktop)]
 mod updater;
 mod vault_store;
+mod webdav_sync;
 
 #[cfg(mobile)]
 mod tray {
@@ -875,6 +876,9 @@ pub fn run() {
             backup_read,
             backup_current_file_id,
             alias_service::alias_create,
+            webdav_sync::webdav_propfind,
+            webdav_sync::webdav_get,
+            webdav_sync::webdav_put,
             blob_store::blob_encrypt,
             blob_store::blob_list,
             blob_store::blob_export_to,

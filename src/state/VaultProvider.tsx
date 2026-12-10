@@ -32,6 +32,9 @@ import {
   markGeneratorHistoryUsed as markGeneratorHistoryUsedInFile,
   purgeGeneratorHistory as purgeGeneratorHistoryInFile,
   setAliasKey as setAliasKeyInFile,
+  setWebDavCredentials as setWebDavCredentialsInFile,
+  deleteWebDavCredentials as deleteWebDavCredentialsInFile,
+  openWebDavCredentials,
   changeMasterPassword,
   checkVaultRollback,
   isVaultDowngrade,
@@ -45,6 +48,7 @@ import {
   disableRecovery,
   enableRecovery,
   listItemVersions,
+  mergeDuplicateItem as mergeDuplicateItemInFile,
   moveItem as moveItemInFile,
   openAttachment,
   openVaultFileWithMasterKey,
@@ -70,6 +74,7 @@ import {
   type VaultSession,
 } from '../lib/vault'
 import { deriveMasterKey, fromBase64, randomBytes, toBase64, wipe } from '../lib/crypto'
+import type { MergeSummary } from '../lib/mergeItems'
 import {
   deleteBridgeKey,
   deleteVaultKey,
@@ -163,6 +168,8 @@ import {
   removeSyncConfig,
   saveSyncConfig,
   syncDeviceFileName,
+  validateWebDavUrl,
+  webDavCollectionPath,
   type SyncConfig,
 } from '../lib/syncConfig'
 import {
@@ -185,7 +192,13 @@ import {
   saveWebSyncHandle,
   writeWebSyncFile,
 } from '../lib/syncWebStorage'
-import { reconcileVaultFiles } from '../lib/syncService'
+import {
+  reconcileVaultFiles,
+  getWebDavFile,
+  listWebDavFiles,
+  putWebDavFile,
+  testWebDavConnection as testWebDavServer,
+} from '../lib/syncService'
 import { acquireVaultLock, releaseVaultLock } from '../lib/tabLock'
 import { downloadBytes, downloadFile } from '../lib/settings'
 import {
@@ -197,6 +210,7 @@ import {
   type GeneratorHistoryEntry,
   type ActivityKind,
   type AliasKeyService,
+  type WebDavCredentials,
   type ItemTemplate,
   type AttachmentMeta,
   type VaultItem,
@@ -330,6 +344,10 @@ interface VaultContextValue extends ProviderState {
   addItem: (draft: ItemDraft) => Promise<VaultItem>
   updateItem: (item: VaultItem) => Promise<VaultItem>
   moveItem: (itemId: string, targetVaultId: string) => Promise<VaultItem>
+  mergeDuplicateItem: (
+    survivorId: string,
+    duplicateId: string,
+  ) => Promise<{ item: VaultItem; trashed: VaultItem; summary: MergeSummary }>
   trashItem: (itemId: string) => Promise<VaultItem>
   trashItems: (itemIds: string[]) => Promise<number>
   favoriteItems: (itemIds: string[], favorite: boolean) => Promise<number>
@@ -364,6 +382,9 @@ interface VaultContextValue extends ProviderState {
     handle: FileSystemDirectoryHandle,
   ) => Promise<SyncConfig>
   disableSync: () => Promise<void>
+  configureWebDavSync: (creds: WebDavCredentials) => Promise<SyncConfig>
+  testWebDavSync: (creds: WebDavCredentials) => Promise<void>
+  loadWebDavCredentials: () => Promise<WebDavCredentials | null>
   syncNow: (password?: string) => Promise<SyncRunResult>
   /** Fusionne un fichier reçu par synchronisation locale (F2). */
   lanSync: (remoteText: string, password?: string) => Promise<SyncRunResult>
@@ -2408,6 +2429,44 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  const mergeDuplicateItem = useCallback(
+    (survivorId: string, duplicateId: string) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        const survivor = current.items.find((item) => item.id === survivorId)
+        const duplicate = current.items.find((item) => item.id === duplicateId)
+        if (!survivor || !duplicate) throw new VaultValidationError('Élément introuvable')
+        const epoch = epochRef.current
+        const result = await mergeDuplicateItemInFile(
+          current.file,
+          current.session,
+          survivorId,
+          duplicateId,
+        )
+        const file = await persist(current.file, result.file)
+        if (epochRef.current !== epoch) {
+          return { item: result.item, trashed: result.trashedItem, summary: result.summary }
+        }
+        apply((previous) => ({
+          ...previous,
+          file,
+          items: previous.items.map((item) => {
+            if (item.id === result.item.id) return result.item
+            if (item.id === result.trashedItem.id) return result.trashedItem
+            return item
+          }),
+          vaults: previous.vaults.map((vault) =>
+            vault.id === duplicate.vaultId && !duplicate.deletedAt
+              ? { ...vault, itemCount: Math.max(0, vault.itemCount - 1) }
+              : vault,
+          ),
+        }))
+        return { item: result.item, trashed: result.trashedItem, summary: result.summary }
+      }),
+    [apply, enqueue, persist],
+  )
+
   const trashItem = useCallback(
     (itemId: string) =>
       enqueue(async () => {
@@ -3292,6 +3351,79 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue],
   )
 
+  const testWebDavSync = useCallback(async (creds: WebDavCredentials) => {
+    if (!isTauriRuntime()) {
+      throw new Error('La synchronisation WebDAV est disponible dans l’application desktop.')
+    }
+    const invalid = validateWebDavUrl(creds.url)
+    if (invalid) throw new Error(invalid)
+    await testWebDavServer(creds)
+  }, [])
+
+  const loadWebDavCredentials = useCallback(async () => {
+    const current = stateRef.current
+    if (!current.file || !current.session) return null
+    try {
+      return await openWebDavCredentials(current.file, current.session)
+    } catch {
+      return null
+    }
+  }, [])
+
+  const configureWebDavSync = useCallback(
+    (creds: WebDavCredentials) =>
+      enqueue(async (): Promise<SyncConfig> => {
+        const current = stateRef.current
+        if (!isTauriRuntime()) {
+          throw new Error('La synchronisation WebDAV est disponible dans l’application desktop.')
+        }
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        if (current.readOnly) {
+          throw new Error('Le coffre est ouvert en lecture seule.')
+        }
+        const invalid = validateWebDavUrl(creds.url)
+        if (invalid) throw new Error(invalid)
+        await testWebDavServer(creds)
+        const next = await setWebDavCredentialsInFile(current.file, current.session, creds)
+        const file = await persist(current.file, next)
+        const existing = getSyncConfig(current.file.id)
+        const config: SyncConfig = {
+          version: 1,
+          platform: 'desktop',
+          target: 'dav',
+          fileId: current.file.id,
+          baseDir: '',
+          dir: webDavCollectionPath(current.file.id),
+          deviceId: existing?.deviceId ?? newSyncDeviceId(),
+          lastSyncAt: existing?.lastSyncAt,
+          lastConflicts: existing?.lastConflicts,
+        }
+        saveSyncConfig(config)
+        try {
+          const ownName = syncDeviceFileName(config)
+          const existingRemote = await getWebDavFile(creds, file.id, ownName)
+          await putWebDavFile(
+            creds,
+            file.id,
+            ownName,
+            serializeVault(file, false),
+            existingRemote?.etag ?? null,
+          )
+        } catch (error) {
+          removeSyncConfig(current.file.id)
+          throw error
+        }
+        apply((previous) => ({
+          ...previous,
+          file,
+          syncPending: false,
+          syncRevision: previous.syncRevision + 1,
+        }))
+        return config
+      }),
+    [apply, enqueue, persist],
+  )
+
   const disableSync = useCallback(
     () =>
       enqueue(async () => {
@@ -3302,6 +3434,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           if (config?.platform === 'web') {
             await clearWebSyncHandle(current.file.id).catch(() => undefined)
           }
+          if (config?.target === 'dav' && current.file.webdavCredentials && current.session && !current.readOnly) {
+            const file = await persist(current.file, deleteWebDavCredentialsInFile(current.file))
+            apply((previous) => ({ ...previous, file }))
+          }
         }
         await unwatchSyncFolder().catch(() => undefined)
         apply((previous) => ({
@@ -3310,7 +3446,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           syncRevision: previous.syncRevision + 1,
         }))
       }),
-    [apply, enqueue],
+    [apply, enqueue, persist],
   )
 
   const syncNow = useCallback(
@@ -3337,7 +3473,26 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           read: (name: string) => Promise<string | null>
           write: (name: string, contents: string) => Promise<void>
         }
-        if (config.platform === 'web') {
+        if (config.target === 'dav') {
+          const creds = await openWebDavCredentials(current.file, current.session)
+          if (!creds) {
+            throw new Error('Identifiants WebDAV introuvables dans ce coffre. Configurez-les à nouveau.')
+          }
+          io = {
+            list: async () =>
+              (await listWebDavFiles(creds, fileId)).map((name) => ({
+                name,
+                size: 0,
+                modifiedAt: null,
+              })),
+            read: async (name) =>
+              (await getWebDavFile(creds, fileId, name))?.contents ?? null,
+            write: async (name, contents) => {
+              const existing = await getWebDavFile(creds, fileId, name)
+              await putWebDavFile(creds, fileId, name, contents, existing?.etag ?? null)
+            },
+          }
+        } else if (config.platform === 'web') {
           const handle = await loadWebSyncHandle(fileId)
           if (!handle) {
             throw new Error(
@@ -3445,7 +3600,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
               : undefined,
         })
         syncIgnoreUntilRef.current = Date.now() + 2_000
-        if (config.platform !== 'web') {
+        if (config.platform !== 'web' && config.target !== 'dav') {
           try {
             await exportBlobsToDirectory(
               config.dir,
@@ -3864,6 +4019,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     addItem,
     updateItem,
     moveItem,
+    mergeDuplicateItem,
     trashItem,
     trashItems,
     favoriteItems,
@@ -3889,6 +4045,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     restoreFromBackup,
     configureSync,
     configureWebSync,
+    configureWebDavSync,
+    testWebDavSync,
+    loadWebDavCredentials,
     disableSync,
     syncNow,
     lanSync,

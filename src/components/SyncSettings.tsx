@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   FolderOpen,
   LoaderCircle,
   RefreshCw,
+  Server,
 } from 'lucide-react'
 import { useVault } from '../state/VaultProvider'
 import { useI18n } from '../state/I18nProvider'
@@ -23,18 +24,30 @@ import {
   webSyncAvailable,
 } from '../lib/syncWebStorage'
 import { ConfirmDialog } from './ConfirmDialog'
+import { ConflictResolutionDialog } from './ConflictResolutionDialog'
+import type { VaultItem } from '../lib/types'
 import { LanSyncSettings } from './LanSyncSettings'
 import { TravelModeSettings } from './TravelModeSettings'
 
 export function SyncSettings() {
   const {
     file,
+    items,
     syncPending,
     configureSync,
     configureWebSync,
+    configureWebDavSync,
+    testWebDavSync,
+    loadWebDavCredentials,
     disableSync,
     syncNow,
   } = useVault()
+  // Conflits portés par le contenu chiffré des éléments (marqueur posé lors
+  // d'une fusion) : source fiable, contrairement au seul compteur local des
+  // conflits archivés lors de la dernière synchronisation.
+  // Les éléments en corbeille ne sont pas comptés : ils ne sont pas
+  // proposés à l'examen tant qu'ils restent supprimés.
+  const pendingConflicts = items.filter((item) => item.syncConflict && !item.deletedAt)
   const { tt } = useI18n()
   const { toast } = useToast()
   // La configuration est relue à chaque rendu ; `syncRevision` provoque le
@@ -45,6 +58,59 @@ export function SyncSettings() {
   const [needsPassword, setNeedsPassword] = useState(false)
   const [password, setPassword] = useState('')
   const [showDisable, setShowDisable] = useState(false)
+  const [davUrl, setDavUrl] = useState('')
+  const [davUsername, setDavUsername] = useState('')
+  const [davPassword, setDavPassword] = useState('')
+  const [davBusy, setDavBusy] = useState(false)
+  const [davError, setDavError] = useState<string | null>(null)
+  const [davCreds, setDavCreds] = useState<Awaited<ReturnType<typeof loadWebDavCredentials>>>(null)
+
+  const davActive = config?.target === 'dav'
+
+  useEffect(() => {
+    let alive = true
+    if (file && davActive) {
+      void loadWebDavCredentials().then((creds) => {
+        if (alive) setDavCreds(creds)
+      })
+    } else {
+      setDavCreds(null)
+    }
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file?.id, davActive])
+
+  const testDav = async () => {
+    if (davBusy) return
+    setDavBusy(true)
+    setDavError(null)
+    try {
+      await testWebDavSync({ url: davUrl, username: davUsername, password: davPassword })
+      toast(tt('Connexion WebDAV réussie.'), 'success')
+    } catch (caught) {
+      setDavError(caught instanceof Error ? caught.message : 'Connexion WebDAV impossible.')
+    } finally {
+      setDavBusy(false)
+    }
+  }
+
+  const saveDav = async () => {
+    if (davBusy) return
+    setDavBusy(true)
+    setDavError(null)
+    try {
+      await configureWebDavSync({ url: davUrl, username: davUsername, password: davPassword })
+      setDavPassword('')
+      toast(tt('Synchronisation WebDAV configurée.'), 'success')
+    } catch (caught) {
+      setDavError(caught instanceof Error ? caught.message : 'Configuration WebDAV impossible.')
+    } finally {
+      setDavBusy(false)
+    }
+  }
+  const [conflictItem, setConflictItem] = useState<VaultItem | null>(null)
 
   const chooseFolder = async () => {
     if (!file || busy) return
@@ -148,6 +214,42 @@ export function SyncSettings() {
       <TravelModeSettings />
 
       <LanSyncSettings />
+
+      {pendingConflicts.length > 0 && (
+        <section className="settings-section">
+          <div className="settings-section__head">
+            <span className="settings-section__icon">
+              <AlertTriangle size={18} />
+            </span>
+            <div>
+              <h3>{tt('Conflits à examiner')}</h3>
+              <p>
+                {pendingConflicts.length} {tt('élément(s) avec un conflit de synchronisation')}
+              </p>
+            </div>
+          </div>
+          <ul className="history-list">
+            {pendingConflicts.map((item) => (
+              <li className="history-item" key={item.id}>
+                <span className="history-item__body">
+                  <span className="history-item__title">{item.title}</span>
+                  <span className="history-item__meta">
+                    {tt('Conflit du')}{' '}
+                    {item.syncConflict?.at ? formatDateTime(item.syncConflict.at) : ''}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="button button--secondary button--sm"
+                  onClick={() => setConflictItem(item)}
+                >
+                  {tt('Examiner')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="settings-section">
         <div className="settings-section__head">
@@ -304,6 +406,129 @@ export function SyncSettings() {
           </>
         )}
       </section>
+
+      <section className="settings-section">
+        <div className="settings-section__head">
+          <span className="settings-section__icon">
+            <Server size={18} />
+          </span>
+          <div>
+            <h3>{tt('Serveur WebDAV (votre stockage)')}</h3>
+            <p>
+              {tt('Synchronisez via votre propre serveur WebDAV. Coffre y écrit un sous-dossier Coffre/<identifiant>/ ; aucun serveur Coffre n’intervient et le fichier envoyé reste chiffré.')}
+            </p>
+          </div>
+        </div>
+
+        {!isTauriRuntime() ? (
+          <p className="field__hint">
+            {tt('La synchronisation WebDAV est disponible dans l’application desktop.')}
+          </p>
+        ) : davActive ? (
+          <>
+            <dl className="field__hint" style={{ display: 'grid', gap: '6px' }}>
+              <div>
+                <strong>{tt('URL :')}</strong>{' '}
+                <span className="mono">{davCreds?.url ?? '…'}</span>
+              </div>
+              <div>
+                <strong>{tt('Identifiant :')}</strong>{' '}
+                <span className="mono">{davCreds?.username ?? '…'}</span>
+              </div>
+              <div>
+                <strong>{tt('Dernière synchronisation :')}</strong>{' '}
+                {config?.lastSyncAt ? formatDateTime(config.lastSyncAt) : 'jamais'}
+              </div>
+            </dl>
+            <div className="settings-actions settings-actions--start">
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => void runSync()}
+                disabled={busy || davBusy}
+              >
+                {busy ? <LoaderCircle size={16} className="spin" /> : <RefreshCw size={16} />}
+                {tt('Synchroniser maintenant')}
+              </button>
+              <button
+                type="button"
+                className="button button--danger"
+                onClick={() => setShowDisable(true)}
+                disabled={busy || davBusy}
+              >
+                {tt('Désactiver')}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="field__hint">
+              {tt('Saisissez l’URL de base de votre serveur WebDAV (HTTPS requis, HTTP uniquement en local pour les tests). Vos identifiants sont chiffrés dans le coffre et ne sont jamais envoyés ailleurs qu’à ce serveur.')}
+            </p>
+            <div className="form-grid">
+              <label className="field field--full">
+                <span className="field__label">{tt('URL du serveur')}</span>
+                <input
+                  className="input"
+                  type="url"
+                  autoComplete="off"
+                  placeholder={tt('https://dav.example.com/')}
+                  value={davUrl}
+                  onChange={(event) => setDavUrl(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field__label">{tt('Identifiant')}</span>
+                <input
+                  className="input"
+                  type="text"
+                  autoComplete="username"
+                  value={davUsername}
+                  onChange={(event) => setDavUsername(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field__label">{tt('Mot de passe du serveur')}</span>
+                <input
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  value={davPassword}
+                  onChange={(event) => setDavPassword(event.target.value)}
+                />
+              </label>
+            </div>
+            {davError && <p className="form-error">{davError}</p>}
+            <div className="settings-actions settings-actions--start">
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={() => void testDav()}
+                disabled={davBusy || !davUrl || !davUsername || !davPassword}
+              >
+                {davBusy ? <LoaderCircle size={16} className="spin" /> : <Server size={16} />}
+                {tt('Tester la connexion')}
+              </button>
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => void saveDav()}
+                disabled={davBusy || !davUrl || !davUsername || !davPassword}
+              >
+                {davBusy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+                {tt('Activer la synchronisation WebDAV')}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+      {conflictItem && (
+        <ConflictResolutionDialog
+          item={conflictItem}
+          onClose={() => setConflictItem(null)}
+          onResolved={() => setConflictItem(null)}
+        />
+      )}
 
       {showDisable && (
         <ConfirmDialog

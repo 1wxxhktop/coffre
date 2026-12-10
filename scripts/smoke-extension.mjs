@@ -278,6 +278,112 @@ try {
   assert.equal(values.username, 'ada')
   assert.equal(values.password, 's3cret!')
 
+  // A08 : remplissage réel, en navigateur réel, sur une page dont le
+  // formulaire vit dans un shadow root ouvert. Deux chemins sont exercés
+  // sur la même page : d'abord le remplissage depuis le popup (message
+  // FILL, le même canal runtime que le bouton de la popup, voir
+  // extension/popup.ts fillEntry ; il passe par injectCredentials dans
+  // extension/background.ts), puis le menu contextuel (segment E4), qui
+  // passe par la détection du content script (extension/detect.ts).
+  // Le document léger ne contient aucun champ : seules les valeurs dans
+  // le shadow root prouvent que chaque chemin le traverse. Les shadow
+  // roots fermés restent exclus des deux côtés.
+  const shadowPage = await context.newPage()
+  await shadowPage.goto(new URL('/shadow-login', TARGET_URL).toString())
+  await shadowPage.waitForFunction(() =>
+    Boolean(
+      document
+        .querySelector('#shadow-login-host')
+        ?.shadowRoot?.querySelector('#password'),
+    ),
+  )
+  assert.equal(
+    await shadowPage.evaluate(() => document.querySelector('#password')),
+    null,
+  )
+  const shadowTabs = await extensionPage.evaluate(() => chrome.tabs.query({}))
+  const shadowTab = shadowTabs.find((tab) =>
+    tab.url?.includes('/shadow-login'),
+  )
+  assert.ok(shadowTab?.id)
+  // A08-FIX : chemin popup (FILL -> fill() -> injectCredentials). Avant le
+  // correctif, la fonction injectée ne lisait que le DOM léger et rendait
+  // filled=0 (no-fields) sur cette page malgré la détection profonde.
+  const shadowPopupFill = await extensionPage.evaluate(
+    ({ tabId, itemId }) =>
+      chrome.runtime.sendMessage({ type: 'FILL', itemId, tabId }),
+    { tabId: shadowTab.id, itemId },
+  )
+  assert.equal(
+    shadowPopupFill.ok,
+    true,
+    `remplissage shadow popup A08 refusé : ${JSON.stringify(shadowPopupFill)}`,
+  )
+  await shadowPage.waitForFunction(
+    () => {
+      const root = document.querySelector('#shadow-login-host')?.shadowRoot
+      return (
+        root?.querySelector('#username')?.value === 'ada' &&
+        root?.querySelector('#password')?.value === 's3cret!'
+      )
+    },
+    null,
+    { timeout: 10_000 },
+  )
+  const shadowPopupValues = await shadowPage.evaluate(() => {
+    const root = document.querySelector('#shadow-login-host')?.shadowRoot
+    return {
+      username: root?.querySelector('#username')?.value ?? null,
+      password: root?.querySelector('#password')?.value ?? null,
+    }
+  })
+  assert.deepEqual(shadowPopupValues, { username: 'ada', password: 's3cret!' })
+  // On vide les champs pour que le segment menu contextuel ci-dessous
+  // prouve à son tour un remplissage complet depuis l'état vide.
+  await shadowPage.evaluate(() => {
+    const root = document.querySelector('#shadow-login-host')?.shadowRoot
+    const username = root?.querySelector('#username')
+    const password = root?.querySelector('#password')
+    if (username) username.value = ''
+    if (password) password.value = ''
+  })
+  const shadowFill = await extensionPage.evaluate(
+    ({ tabId, itemId }) =>
+      chrome.runtime.sendMessage({
+        type: 'RUN_CONTEXT_MENU',
+        menuItemId: `fill-login:${itemId}`,
+        tabId,
+        frameId: 0,
+      }),
+    { tabId: shadowTab.id, itemId },
+  )
+  assert.equal(
+    shadowFill.ok,
+    true,
+    `remplissage shadow A08 refusé : ${JSON.stringify(shadowFill)}`,
+  )
+  await shadowPage.waitForFunction(
+    () => {
+      const root = document.querySelector('#shadow-login-host')?.shadowRoot
+      return (
+        root?.querySelector('#username')?.value === 'ada' &&
+        root?.querySelector('#password')?.value === 's3cret!'
+      )
+    },
+    null,
+    { timeout: 10_000 },
+  )
+  const shadowValues = await shadowPage.evaluate(() => {
+    const root = document.querySelector('#shadow-login-host')?.shadowRoot
+    return {
+      username: root?.querySelector('#username')?.value ?? null,
+      password: root?.querySelector('#password')?.value ?? null,
+    }
+  })
+  assert.deepEqual(shadowValues, { username: 'ada', password: 's3cret!' })
+  await shadowPage.close()
+  await target.bringToFront()
+
   // Comme la popup et le menu, la demande de détails transmet l’URL de la page.
   const details = await extensionPage.evaluate(
     ({ id, host, url }) =>
@@ -1049,6 +1155,46 @@ try {
   }))
   assert.equal(autofillState.otp, '')
   assert.equal(autofillState.submitted, false)
+  // Navigation SPA : pushState vers une nouvelle URL sans rechargement,
+  // puis rendu de la vue (mutation du DOM). Le remplissage au chargement
+  // doit être réarmé une fois pour la nouvelle URL.
+  await autofillPage.evaluate(() => {
+    const username = document.querySelector('#username')
+    const password = document.querySelector('#password')
+    if (username) username.value = ''
+    if (password) password.value = ''
+    history.pushState({}, '', '/connexion')
+    document.body.appendChild(document.createElement('span'))
+  })
+  await autofillPage.waitForFunction(
+    () =>
+      document.querySelector('#username')?.value === 'autofill-user' &&
+      document.querySelector('#password')?.value === 'autofill-secret!',
+    null,
+    { timeout: 15_000 },
+  )
+  const spaAutofillState = await autofillPage.evaluate(() => ({
+    otp: document.querySelector('#otp')?.value,
+    submitted: window.__submitted === true,
+  }))
+  assert.equal(spaAutofillState.otp, '')
+  assert.equal(spaAutofillState.submitted, false)
+  // Une mutation du DOM sans changement d’URL ne réarme pas le remplissage :
+  // les champs vidés doivent le rester (pas de reboucle d’auto-remplissage).
+  await autofillPage.evaluate(() => {
+    const username = document.querySelector('#username')
+    const password = document.querySelector('#password')
+    if (username) username.value = ''
+    if (password) password.value = ''
+    document.body.appendChild(document.createElement('span'))
+  })
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
+  const domLoopState = await autofillPage.evaluate(() => ({
+    username: document.querySelector('#username')?.value,
+    password: document.querySelector('#password')?.value,
+  }))
+  assert.equal(domLoopState.username, '')
+  assert.equal(domLoopState.password, '')
   await extensionPage.evaluate(() =>
     chrome.storage.local.set({ autofillOnLoad: false }),
   )
