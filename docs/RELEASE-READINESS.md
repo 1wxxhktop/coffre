@@ -1,4 +1,4 @@
-# Niveau de préparation grand public — Coffre 0.17.0
+# Niveau de préparation grand public — Coffre 0.18.0
 
 **Date :** 21 novembre 2026
 **Conclusion :** le socle de sécurité est solide et l’audit complet de la 0.12.0
