@@ -3,9 +3,11 @@
 ## Non publié
 
 - CLI via l'application desktop déverrouillée (X11, phase Unix) :
-  `coffre-cli list|get|totp|run` peut désormais être servi par le pont natif
+  `coffre-cli list|get|totp` peut désormais être servi par le pont natif
   de l'application déverrouillée, sans saisir le mot de passe dans le terminal
-  et sans que le CLI reçoive jamais la clé maîtresse. Appairage du CLI
+  et sans que le CLI reçoive jamais la clé maîtresse. La commande `run` n'est
+  pas servie par le pont : elle reste exécutée localement, fichier lu avec le
+  mot de passe saisi dans le terminal. Appairage du CLI
   distinct de celui de l'extension (clé séparée, confirmation dans
   l'application), messages additifs uniquement (protocole v2 inchangé),
   minimisation (list ne révèle aucun secret, get ne renvoie que le champ

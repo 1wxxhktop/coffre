@@ -74,8 +74,9 @@ export async function deleteBridgeKey(): Promise<void> {
 /**
  * Clé d'appairage du CLI (lot X11). Emplacement distinct de la clé de
  * l'extension (fichier privé bridge/cli-session.key côté Rust) : appairer le
- * CLI n'écrase jamais la session de l'extension, et révoquer l'extension ne
- * supprime pas l'appairage CLI.
+ * CLI n'écrase jamais la session de l'extension. En revanche, l'oubli du pont
+ * (réglages extension, forgetBridgeKeys côté NativeBridge) efface les deux
+ * clés : c'est le point de révocation unique du pont natif.
  */
 export async function storeBridgeCliKey(secret: string): Promise<boolean> {
   if (!secret || !keychainAvailable()) return false

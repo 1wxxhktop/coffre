@@ -133,6 +133,44 @@ describe('pont CLI (cli-list / cli-get / cli-totp)', () => {
     expect(ctx.recordActivity).not.toHaveBeenCalled()
   })
 
+  it('renvoie la chaîne vide avec succès pour un champ connu absent ou non chaîne', async () => {
+    // Sémantique alignée sur field_value côté CLI local : absent/non-chaîne
+    // vaut "" (succès, journalisé), pas field-not-found.
+    const ctx = context([login({ password: undefined, username: 123, notes: null })])
+    await expect(
+      handleCliBridgePayload(
+        { type: 'cli-get', query: 'github', field: 'password' },
+        ctx,
+      ),
+    ).resolves.toMatchObject({ type: 'cli-result', ok: true, value: '' })
+    await expect(
+      handleCliBridgePayload(
+        { type: 'cli-get', query: 'github', field: 'username' },
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, value: '' })
+    await expect(
+      handleCliBridgePayload(
+        { type: 'cli-get', query: 'github', field: 'notes' },
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, value: '' })
+    expect(ctx.recordActivity).toHaveBeenCalledTimes(3)
+    expect(ctx.recordActivity).toHaveBeenCalledWith(
+      'cli-access',
+      'get:GitHub',
+      'cli',
+    )
+
+    // Un champ personnalisé inconnu reste introuvable (named_field_value).
+    const inconnu = await handleCliBridgePayload(
+      { type: 'cli-get', query: 'github', field: 'champ-inconnu' },
+      ctx,
+    )
+    expect(inconnu).toMatchObject({ ok: false, error: 'field-not-found' })
+    expect(ctx.recordActivity).toHaveBeenCalledTimes(3)
+  })
+
   it('calcule le TOTP côté application sans exposer le secret', async () => {
     const ctx = context([login()])
     const result = await handleCliBridgePayload(

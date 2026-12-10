@@ -10,8 +10,9 @@
  * répond unknown-type aux requêtes inconnues et le CLI retombe alors sur la
  * saisie du mot de passe dans le terminal.
  *
- * Minimisation : cli-list ne renvoie que type/titre/nom d'utilisateur (ce
- * que la commande list affiche déjà) ; cli-get ne renvoie que le champ
+ * Minimisation : cli-list ne renvoie que id/type/titre/nom d'utilisateur (ce
+ * que la commande list affiche déjà, plus l'id qui sert à cibler cli-get) ;
+ * cli-get ne renvoie que le champ
  * demandé ; cli-totp renvoie le code calculé côté application, jamais le
  * secret TOTP. Chaque révélation est journalisée (cli-access) avant l'envoi
  * de la valeur.
@@ -144,6 +145,13 @@ function resolveVault(
  * Champ demandé par cli-get. Liste fermée (password/username/notes/URL)
  * plus les champs personnalisés par étiquette, comme coffre:// côté CLI.
  * Aucun autre champ du contenu n'est exposé par le pont.
+ *
+ * Sémantique alignée sur le chemin local du CLI (field_value dans
+ * coffre-cli) : un champ connu absent ou non chaîne vaut la chaîne vide,
+ * retournée avec succès (et journalisée par l'appelant) — jamais un
+ * field-not-found qui ferait retomber le CLI sur la saisie terminal pour
+ * ensuite réussir en local. Seul un champ hors liste fermée sans champ
+ * personnalisé correspondant reste introuvable (named_field_value).
  */
 function fieldValue(item: VaultItem, fieldRaw: string): string | null {
   const field = fieldRaw.trim().toLowerCase()
@@ -154,7 +162,7 @@ function fieldValue(item: VaultItem, fieldRaw: string): string | null {
   if (field === 'customfields') return ''
   if (field === 'password' || field === 'username' || field === 'notes') {
     const value = recordOf(item)[field]
-    return typeof value === 'string' ? value : null
+    return typeof value === 'string' ? value : ''
   }
   const custom = item.customFields.find(
     (entry) => entry.label.toLowerCase() === fieldRaw.trim().toLowerCase(),
