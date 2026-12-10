@@ -1540,7 +1540,8 @@ supérieure compacte avec les actions générateur, réglages et sécurité, une
 navigation basse flottante persistante (Accueil, Coffre, Favoris, Récents) avec
 bouton central de création, et des pages plein écran pour les réglages, la
 sécurité et les formulaires. Le remplissage doit encore être validé sur un
-appareil physique. La version Android complète reste planifiée en 0.18. Voir
+appareil physique. La version Android est livrée depuis la 0.18.0 (10 décembre 2026),
+hors Play Store ; les passkeys mobiles restent en PR #166. Voir
 [`docs/ANDROID.md`](docs/ANDROID.md).
 
 iOS n’est pas encore initialisé : Xcode, CocoaPods et un compte de signature

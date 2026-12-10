@@ -1,8 +1,8 @@
 # Feuille de route Coffre — 2026–2028
 
-**Version du document :** 1.0 — 12 novembre 2026  
+**Version du document :** 1.1 — révision post-0.18.0 du 10 décembre 2026  
 **Périmètre :** produit, plateformes, sécurité, distribution, écosystème.  
-**Statut :** document de travail, à réviser après chaque release.
+**Statut :** document de travail, révisé après la release 0.18.0 (10 décembre 2026), à réviser après chaque release.
 
 > **Ambition.** Faire de Coffre le meilleur gestionnaire de mots de passe pour les personnes et les équipes qui refusent de dépendre d’un cloud propriétaire, sans sacrifier le confort d’1Password ni la transparence de Bitwarden.
 
@@ -100,7 +100,7 @@ Les estimations sont en **personne-semaines** pour une personne à temps plein, 
 
 ## 2. État des lieux
 
-**Version de référence :** 0.16.0 stable (13 novembre 2026) ; 0.17.0 en préparation.
+**Version de référence :** 0.18.0 stable (10 décembre 2026), format `.coffre` 4, manifeste 3, protocoles locaux 2 (voir `docs/VERSIONING.md` et `CHANGELOG.md`).
 
 ### 2.1 Ce qui est déjà livré
 
@@ -112,36 +112,36 @@ Les estimations sont en **personne-semaines** pour une personne à temps plein, 
 | Sécurité | Argon2id, AES-256-GCM, manifeste 3, format 4, MAC global, anti-rollback, vérification d’intégrité, verrouillage auto, presse-papiers temporaire, mode voyage, journal d’activité. |
 | Récupération | Phrase de récupération, kit papier, Shamir `k`/`n`, QR, restauration. |
 | Analyse | Tableau de bord sécurité, mots de passe faibles/réutilisés/anciens, 2FA, passkeys disponibles, HTTPS, HIBP opt-in, assistant de changement. |
-| Synchronisation | Dossier synchronisé, réseau local Noise XX, partage ponctuel hors ligne, conflits archivés, rotation de clés. |
-| Extension | Chromium, Firefox construit, menu inline, enregistrement/mise à jour, cartes, identités, TOTP, passkeys, autofill au chargement, panneau latéral Chromium/Firefox, pont natif macOS/Linux. |
-| Desktop | macOS universel, Touch ID, barre de menus, auto-type, verrouillage système, mises à jour signées, mode voyage. |
-| Développeurs | CLI, agent SSH, signature Git, `coffre run`, exports CXF/KDBX/CSV. |
-| Qualité | Tests Vitest, Playwright Chromium/WebKit, smoke extension, Rust, SBOM, builds reproductibles, bêta par PR, release stable. |
+| Synchronisation | Dossier synchronisé, réseau local Noise XX, partage ponctuel hors ligne et socle de partage signé L10, conflits archivés puis résolubles (Q9, voir la ligne « Conflits et doublons »), rotation de clés. WebDAV phase 1 desktop : voir la ligne dédiée ci-dessous. |
+| Extension | Chromium, Firefox construit, menu inline, enregistrement/mise à jour, cartes, identités, TOTP, passkeys, autofill au chargement (réarmé après navigation SPA depuis la 0.18.0, une fois par visite d’URL), détection et remplissage dans les shadow roots ouverts (0.18.0), panneau latéral Chromium/Firefox, pont natif macOS/Linux. |
+| Desktop | macOS universel, Touch ID + Windows Hello, barre de menus, auto-type, verrouillage système, mises à jour signées, mode voyage. |
+| Développeurs | CLI (dont `coffre scan` Q11 en lecture seule depuis la 0.18.0, `--import` reporté), agent SSH, génération `ssh-config` par hôte durcie (X10/AUD-110, 0.18.0), signature Git, `coffre run`, exports CXF/KDBX/CSV. |
+| Qualité | Tests Vitest, Playwright Chromium/WebKit, smoke extension, Rust, SBOM, builds reproductibles, bêta par PR, release stable ; `bun audit` et `cargo audit`/`cargo deny` à zéro vulnérabilité en 0.18.0, test du verrouillage système (`VaultProvider.systemLock.test.ts`) corrigé en 0.18.0. |
+| Android (0.18.0) | Application livrée en 0.18.0 (bêta signée, hors Play Store) : déverrouillage biométrique par empreinte (clé chiffrée Android Keystore via `biometricCipher`), autofill web Android 8+ (cache en mémoire expirant au verrouillage, désactivé par défaut), blocage des captures par `FLAG_SECURE` par défaut (désactivable), mises à jour intégrées par APK signé (SHA-256 puis installateur système, aucune installation silencieuse), coque mobile refondue, APK bêta à chaque PR interne. Passkeys mobiles : non livrées en 0.18.0, PR #166 ouverte (= en cours). |
+| Synchronisation WebDAV (phase 1, 0.18.0) | Desktop uniquement et opt-in : fichiers `.coffre` chiffrés vers le WebDAV de l’utilisateur (`PROPFIND`/`GET`/`PUT` conditionnel, ETag/`If-Match`, conflit 412 sans écrasement), identifiants chiffrés dans le sidecar `webdavCredentials` (manifeste 3). **Partiel explicite** : les blobs (pièces jointes) ne sont pas synchronisés via WebDAV et aucun test sur serveur WebDAV réel n’est documenté. |
+| Conflits et doublons (0.18.0) | Conflits de synchronisation visibles et résolubles (Q9 : marqueur sur la version gagnante, comparaison, restauration ou choix champ par champ, historique réversible) ; fusion réversible des doublons (C08) depuis le tableau de bord Sécurité, refusée si une passkey est impliquée. |
+| Packaging Linux (0.18.0) | Manifestes Flatpak et Snap dans `packaging/` (M17, confinement sandbox, auto-mise à jour désactivée dans les builds sandbox). **Non validés sur Linux** : la machine de développement est macOS. |
 
 ### 2.2 Ce qui manque ou reste partiel
 
 | Manque | Statut | Impact |
 | --- | --- | --- |
-| Application Android | Absent | Très haut |
-| Application iOS | Absent ; compte Apple requis pour AutoFill | Très haut |
+| Passkeys Android (Credential Manager) | Absent en 0.18.0 ; PR #166 ouverte (en cours) | Très haut |
+| Application iOS / AutoFill système Apple | Absent ; hors programme sans compte Apple développeur (aucun achat) | Très haut |
 | Safari / AutoFill système macOS/iOS | Absent ; bloqué par compte Apple | Très haut |
-| Publication Firefox / Chrome Web Store / Edge | Paquets et fiche prêts ; soumission bloquée par les comptes développeur | Haut |
-| Corpus de détection de formulaires | Livré (E12) : 50 pages, 100 % ; Shadow DOM/iframes à suivre | Moyen |
+| Publication Firefox / Chrome Web Store / Edge / Play Store | Paquets, APK bêta signé et fiche prêts ; aucune soumission faite (Chrome/Firefox/Play non soumis ; comptes requis) | Haut |
+| Corpus de détection de formulaires | Partiel : corpus JSDOM E12 livré (50 pages, 100 %) et shadow roots ouverts traités en 0.18.0 ; iframes, échantillon en navigateur réel et shadow roots fermés (indétectables par construction) restent ouverts | Moyen |
 | Pont natif Windows | Absent (S6) | Haut |
-| Windows Hello | Absent | Haut |
 | Linux Secret Service | Absent (S7) | Moyen |
-| Validation Windows/Linux/Intel | Builds CI seulement | Haut |
+| Validation Windows/Linux/Intel et appareils réels | Builds CI seulement pour Windows/Linux/Intel ; validation Android documentée sur émulateur, appareil physique restant à valider | Haut |
 | Audit externe | Absent ; périmètre, menace et appel d’offres prêts | Critique pour la confiance |
 | Notarisation / Developer ID | Absent (compte Apple) | Haut (installation) |
-| Partage familial/équipe | Absent ; seul le partage hors ligne existe | Très haut |
-| Sync WebDAV/S3/Nextcloud | Absent | Haut (différenciation) |
+| Partage familial/équipe en temps réel | Partiel : socle de partage signé L10 livré (identités, paquets signés, bundles par dossier, rôles, révocation par rotation, accès d’urgence) ; coffres familiaux/équipe vivants au-delà du partage signé par dossier absents | Très haut |
+| Sync WebDAV complète / S3 / Nextcloud | Partiel : WebDAV phase 1 desktop (fichiers seulement, blobs non synchronisés, aucun test sur serveur réel documenté) ; S3 et Nextcloud absents | Haut (différenciation) |
 | CXP (passkeys portables) | CXF fichier seulement ; CXP différé (spec instable) | Haut |
 | Passkey unlock / cross-device | Partiel (PRF matériel) | Moyen |
 | Alertes de fuite email / dark web | HIBP mots de passe seulement | Moyen |
 | Alias email en ligne | Alias hors ligne seulement | Moyen |
-| `coffre scan` (secrets dans les fichiers) | Absent (Q11) | Moyen |
-| Notes Markdown | Livré (sous-ensemble sûr, sans HTML) | Faible |
-| Éditeur de séquence auto-type | Livré (validation + aide) | Faible |
 | i18n complète (Rust, langues) | Erreurs natives FR/EN ; autres langues à faire | Moyen |
 | Accessibilité certifiée WCAG 2.2 AA | Automatisée A/AA/WCAG 2.2 ; validation lecteur d’écran à faire | Moyen |
 | SSO / SCIM / administration | Absent | Haut pour l’entreprise |
@@ -159,22 +159,21 @@ Ces points ne sont pas des fonctionnalités, mais ils bloquent la promesse « ç
 - deux machines pour la sync LAN et les blobs ;
 - permissions système macOS (Accessibilité, Touch ID) ;
 - Wayland pour l’auto-type ;
-- mobile réel ;
+- mobile réel (appareil physique Android à valider : seul l’émulateur Android 15 est documenté) ;
+- serveur WebDAV réel (phase 1 : aucun test sur serveur réel documenté) ;
+- builds Linux réels pour Flatpak/Snap (manifestes livrés en 0.18.0, non validés sur Linux) ;
 - audit externe.
 
 ### 2.4 Dette technique connue
 
-- messages Rust en français seulement ;
-- autofill au chargement limité au chargement initial (pas les routes SPA) ;
-- pas de panneau latéral ;
+- messages Rust autres que les erreurs de commandes natives encore en français seulement (les erreurs natives sont traduites FR/EN à la frontière Tauri depuis la 0.17.0) ;
+- autofill au chargement : réarmé après navigation SPA depuis la 0.18.0, mais limité aux shadow roots ouverts — les shadow roots fermés restent indétectables par construction ;
 - pas de CXP ;
-- `autotypeSequence` non exposé dans l’éditeur ;
-- génération de `~/.ssh/config` par hôte absente ;
 - clés SSH FIDO2 (`sk-ssh-*`) refusées ;
 - déverrouillage CLI via socket desktop / named pipe Windows absent ;
 - imports chiffrés (1Password, Dashlane, Bitwarden) non pris en charge ;
-- limites de pièces jointes (5 Mo/fichier) à revoir avec le streaming ;
-- recherche et rendu à optimiser sur les très gros coffres.
+- limites de pièces jointes (5 Mo/fichier) et streaming/aperçu des gros blobs à revoir ;
+- recherche et rendu à optimiser sur les très gros coffres (virtualisation complète restante).
 
 ---
 
@@ -205,20 +204,20 @@ Légende : ✅ présent, 🟡 partiel/limité, ❌ absent, 🔒 bloqué par une 
 | Format ouvert / portabilité | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Sans compte ni cloud obligatoire | ✅ | ❌ | 🟡 | ❌ | ❌ | ❌ |
 | Sync dossier / LAN | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Sync WebDAV/S3 utilisateur | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Sync WebDAV/S3 utilisateur | 🟡 | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Extension Chromium | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Extension Firefox | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Extension Safari | ❌ | ✅ | 🟡 | ✅ | 🟡 | ✅ |
 | Remplissage au chargement | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Panneau latéral | ❌ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
+| Panneau latéral | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Passkeys création/usage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Portabilité CXP | ❌ | 🟡 | ✅ | ✅ | 🟡 | 🟡 |
 | Déverrouillage par passkey | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | 🟡 |
-| Applications mobiles | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| AutoFill mobile | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Applications mobiles | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
+| AutoFill mobile | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | AutoFill système macOS/iOS | 🔒 | ✅ | 🟡 | ✅ | 🟡 | 🟡 |
-| Windows Hello / biométrie | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Partage famille | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Windows Hello / biométrie | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Partage famille | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Équipes, rôles, collections | ❌ | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | SSO / SCIM | ❌ | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | Self-host | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
@@ -341,6 +340,8 @@ après la stable et rattaché à la 0.17 pour ne pas retarder la release.
 
 **Objectif :** finir la surface navigateur et rendre Coffre crédible sur la sécurité et la migration.
 
+**Statut : livrée le 21 novembre 2026** (voir `CHANGELOG.md`, § 0.17.0 ; format `4`, manifeste `3`, protocoles `2`). **Critère de sortie non atteint sur un point** : l’extension n’a été publiée sur aucun store (E13 préparé, soumission non faite faute de comptes) ; CXF complet et APK Android alpha ont en revanche été livrés.
+
 - E11b : panneau latéral Chromium/Firefox. **Livré (PR #102)** : page de popup
   partagée, ouverture depuis la popup, largeur adaptée et version en pied.
 - E12 : corpus de pages réelles et taux de détection. **Livré (corpus initial)**
@@ -393,37 +394,40 @@ après la stable et rattaché à la 0.17 pour ne pas retarder la release.
   éléments, générateur et TOTP. Build CI et signature debug ;
   autofill/passkeys/biométrie restent en 0.18.
 
-**Sortie :** 0.17.0 stable, extension publiée sur au moins un store, CXF complet et portable, APK Android alpha testable, audit planifié. CXP dépend d’une spécification stable ou des API système.
+**Sortie réelle :** 0.17.0 stable livrée, CXF complet et portable, APK Android alpha testable, audit préparé ; **extension non publiée sur un store** (critère non atteint). CXP dépend toujours d’une spécification stable ou des API système.
 
 ### 5.3 `0.18.0` — Android (mois 2–4)
 
 **Objectif :** première plateforme mobile, avec autofill et passkeys.
 
-- Application Android native (Kotlin/Compose) + cœur Rust via UniFFI.
+**Statut : livrée le 10 décembre 2026** (voir `CHANGELOG.md`, § 0.18.0 ; format `4`, manifeste `3`, protocoles `2`, nouveau sidecar `webdavCredentials`). Application Android, biométrie Keystore, autofill web, `FLAG_SECURE` et mises à jour APK signées livrés ; **écarts au critère de sortie initial** : pas de Play Store, validation sur appareils réels partielle (émulateur documenté), passkeys mobiles en PR #166 ouverte.
+
+- Application Android livrée en 0.18.0 (coque mobile sur le socle Tauri existant, bêta signée hors Play Store) ; l’architecture « Kotlin/Compose + UniFFI » envisagée en section 6.4 n’a pas été retenue telle quelle.
 - Coffre local, déverrouillage biométrique, générateur, TOTP.
 - Autofill Framework Android. **Livré pour les mots de passe web** : service
   système, cache mémoire expirant avec le verrouillage automatique,
   correspondance de domaine et écran de réglages. Restent la validation sur
   appareils réels, l’authentification par proposition, les applications
   natives sans domaine et les codes TOTP.
-- Passkeys via Credential Manager / provider Android 14+.
+- Passkeys via Credential Manager / provider Android 14+. **Non livrées en 0.18.0 : PR #166 ouverte au 10 décembre 2026 (en cours).**
 - Sync dossier, LAN, QR d’appairage.
-- CXP Android (Play Services 26.21+).
+- CXP Android (Play Services 26.21+). **Non livré** : CXP reste différé (spécification instable, voir § 6.9).
 - Mode voyage, verrouillage, **capture d’écran bloquée (livrée)**,
   presse-papiers.
-- Play Store : fiche, politique de confidentialité, data safety.
+- Play Store : fiche, politique de confidentialité, data safety. **Non livré** : APK distribué en bêta signée hors Play Store, aucune soumission.
 
-**Sortie :** bêta Android publique, autofill et passkeys validés sur appareils réels.
+**Sortie réelle :** 0.18.0 livrée avec une bêta Android signée (hors Play Store) et un autofill web livré ; passkeys mobiles non livrées (PR #166) et validation sur appareils réels partielle — le critère « autofill et passkeys validés sur appareils réels » n’est donc pas atteint en l’état.
 
 ### 5.4 `0.19.0` — Partage et synchronisation utilisateur (mois 4–6)
 
 **Objectif :** transformer Coffre en outil familial et multi-appareils sans cloud Coffre.
 
-- Sync WebDAV, S3-compatible, Nextcloud.
-- Coffres partagés : clés de groupe, enveloppes par membre, rôles.
+- **WebDAV phase 2 en tête** : synchroniser aussi les blobs (pièces jointes) et valider sur un serveur WebDAV réel (la phase 1 desktop/fichiers de la 0.18.0 ne couvre ni les blobs ni un serveur réel).
+- Puis S3-compatible et Nextcloud, au-dessus du même transport utilisateur.
+- Coffres partagés temps réel : clés de groupe, enveloppes par membre, rôles (au-delà du socle de partage signé L10 déjà livré par dossier).
 - Invitations par fichier/QR/lien, révocation et rotation de clé.
 - Contact d’urgence et héritage.
-- Résolution visuelle des conflits.
+- Résolution visuelle des conflits : livrée en 0.18.0 pour la synchronisation par fichier (Q9) ; reste à l’étendre/la valider avec WebDAV phase 2.
 - Partage de lien chiffré, avec expiration, via stockage utilisateur.
 - Journal d’audit partagé et export.
 - **Hubs d’entreprise ou de personne** : regrouper les éléments associés d’une
@@ -747,11 +751,11 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M |
 | C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M |
-| C04 | Notes Markdown | P1 | 0.17 | S |
+| C04 | Notes Markdown | P1 | 0.17 (livré) | S |
 | C05 | Aperçu intégré des pièces jointes (PDF, images, texte) | P1 | 0.17 | M |
 | C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.17 | M |
 | C07 | Recherche plein texte dans les pièces jointes (OCR local opt-in) | P3 | 1.0+ | L |
-| C08 | Déduplication et fusion d’éléments | P1 | 0.17 | M |
+| C08 | Déduplication et fusion d’éléments | P1 | 0.18.0 (livré) | M |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M |
 | C11 | Épinglage et accès rapide personnalisable | P2 | 0.19 | S |
@@ -767,12 +771,12 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | A04 | Validation et publication Firefox | P0 | 0.17 | M |
 | A05 | Edge Add-ons | P1 | 0.17 | S |
 | A06 | Safari WebExtension | P1 | 1.0 (conditionnel) | L |
-| A07 | Autofill SPA / routes internes | P1 | 0.17 | M |
-| A08 | Détection Shadow DOM avancée | P1 | 0.17 | M |
+| A07 | Autofill SPA / routes internes | P1 | 0.18.0 (livré) | M |
+| A08 | Détection Shadow DOM avancée | P1 | 0.18.0 (livré : shadow roots ouverts ; fermés indétectables) | M |
 | A09 | Remplissage des formulaires multi-étapes | P1 | 0.17 | M |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.17 | S |
 | A11 | AutoFill système macOS/iOS | P1 | 1.0 (conditionnel) | XL |
-| A12 | AutoFill Android | P0 | 0.18 | L |
+| A12 | AutoFill Android | P0 | 0.18.0 (livré web, partiel) | L |
 | A13 | AutoFill Windows (application) | P2 | 0.20 | M |
 | A14 | Remplissage de fichiers / documents | P3 | 1.0+ | M |
 | A15 | Détection de formulaire de changement de mot de passe | P1 | 0.17 | M |
@@ -781,10 +785,10 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 
 | ID | Fonction | Priorité | Horizon | Effort |
 | --- | --- | --- | --- | --- |
-| S01 | Sync WebDAV | P1 | 0.19 | L |
+| S01 | Sync WebDAV | P1 | 0.18.0 phase 1 (livré, partiel) ; phase 2 ensuite | L |
 | S02 | Sync S3-compatible | P1 | 0.19 | L |
 | S03 | Sync Nextcloud | P1 | 0.19 | M |
-| S04 | Résolution visuelle des conflits | P1 | 0.19 | M |
+| S04 | Résolution visuelle des conflits | P1 | 0.18.0 (livré, Q9) | M |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M |
 | S06 | Coffres partagés famille | P1 | 0.19 | L |
 | S07 | Rôles et permissions | P1 | 0.19 | L |
@@ -821,29 +825,29 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 
 | ID | Fonction | Priorité | Horizon | Effort |
 | --- | --- | --- | --- | --- |
-| M01 | Application Android | P0 | 0.18 | XL |
-| M02 | AutoFill Android | P0 | 0.18 | L |
-| M03 | Passkeys Android | P0 | 0.18 | L |
+| M01 | Application Android | P0 | 0.18.0 (livré) | XL |
+| M02 | AutoFill Android | P0 | 0.18.0 (livré web, partiel) | L |
+| M03 | Passkeys Android | P0 | en cours (PR #166 ouverte) | L |
 | M04 | CXP Android | P1 | 0.18 | M |
 | M05 | Application iOS | P1 | 1.0 (conditionnel) | XL |
 | M06 | AutoFill iOS | P1 | 1.0 (conditionnel) | XL |
 | M07 | CXP iOS | P1 | 1.0 (conditionnel) | M |
 | M08 | PWA mobile améliorée (hors stores) | P1 | 0.17 | M |
 | M09 | Windows bridge natif | P0 | 0.16 | L |
-| M10 | Windows Hello | P1 | 0.17 | M |
+| M10 | Windows Hello | P1 | livré | M |
 | M11 | Validation Windows 10/11 | P0 | 0.16 | M |
 | M12 | Validation Linux GNOME/KDE | P0 | 0.16 | M |
 | M13 | Linux Secret Service | P1 | 0.17 | M |
 | M14 | macOS Intel validation | P1 | 0.16 | S |
 | M15 | Signature/notarisation macOS | P1 | 1.0 (conditionnel) | M |
 | M16 | Signature Windows | P1 | 0.20 | M |
-| M17 | Flatpak/Snap | P1 | 0.19 | M |
+| M17 | Flatpak/Snap | P1 | 0.18.0 (livré, non validé sur Linux) | M |
 
 ### 7.6 Développeurs
 
 | ID | Fonction | Priorité | Horizon | Effort |
 | --- | --- | --- | --- | --- |
-| X01 | `coffre scan` | P1 | 0.20 | M |
+| X01 | `coffre scan` | P1 | 0.18.0 (livré, lecture seule ; `--import` reporté) | M |
 | X02 | GitHub Action | P2 | 0.20 | M |
 | X03 | GitLab CI | P2 | 0.20 | M |
 | X04 | Jenkins | P2 | 0.20 | M |
@@ -852,7 +856,7 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | X07 | Ansible | P2 | 0.20 | S |
 | X08 | Comptes machine/tokens scopés | P2 | 0.20 | L |
 | X09 | Clés SSH FIDO2 | P2 | 0.19 | M |
-| X10 | Génération `~/.ssh/config` | P2 | 0.19 | S |
+| X10 | Génération `~/.ssh/config` | P2 | 0.18.0 (durci, stdout uniquement, X10/AUD-110) | S |
 | X11 | Déverrouillage CLI socket/named pipe | P2 | 0.19 | M |
 | X12 | MCP / accès agents | P3 | 0.20+ | L |
 | X13 | Rotation de secrets | P3 | 1.0+ | L |
@@ -864,7 +868,7 @@ Orion dans `install_native_hosts` et une reconnexion réellement testée.
 | --- | --- | --- | --- | --- |
 | U01 | Assistant de migration | P1 | 0.17 | M |
 | U02 | Onboarding guidé | P1 | 0.17 | S |
-| U03 | Notes Markdown | P1 | 0.17 | S |
+| U03 | Notes Markdown | P1 | 0.17 (livré) | S |
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S |
 | U05 | Accessibilité WCAG 2.2 AA | P1 | 0.17 | L |
 | U06 | Tests lecteur d’écran | P1 | 0.17 | M |
@@ -970,17 +974,11 @@ Le chemin critique est : **Android → AutoFill/passkeys → sync/partage → au
 
 ## 10. Prochaines deux semaines
 
-1. **0.16.0** : tester la bêta `0.16.0-beta.26.1`, corriger, publier la stable.
-2. **Dependabot** : fusionner #79, #83, #97 ; rebaser #80–#82/#84 avec `cargo check`.
-3. **Orion** : ajouter Orion à `install_native_hosts` et documenter.
-4. **CXP/CXF** : spécification, mapping et vecteurs CXF écrits dans
-   `docs/CXF-CXP.md` et `src/lib/cxf.test.ts` ; choisir une bibliothèque HPKE
-   auditée pour le mode `indirect` CXP.
-5. **Audit** : rédiger le périmètre et l’appel d’offres.
-6. **Android** : spike UniFFI + Compose, ouvrir le coffre et lister les éléments.
-7. **Accessibilité** : axe-core est intégré aux parcours Playwright (WCAG 2.2
-   comprise) ; consigner les tests lecteur d’écran dans `docs/ACCESSIBILITY.md`.
-8. **Documentation** : publier cette roadmap et la lier depuis le README.
+1. **Vague 3 — relecture et fusion en cours** : poursuivre la relecture des lots ouverts (dont les passkeys mobiles, PR #166 ouverte) et ne fusionner qu’avec l’accord explicite du mainteneur, lot par lot.
+2. **Validations humaines** : WebDAV phase 1 sur un serveur réel, appareil Android physique (au-delà de l’émulateur documenté), Linux GNOME/KDE réel (Flatpak/Snap livrés en 0.18.0 mais non validés sur Linux) et Windows réel ; consigner les résultats dans la dette de validation (§ 2.3).
+3. **Décisions à prendre** : audit externe (budget et consultation à partir du périmètre prêt) et publication sur les stores (Chrome Web Store, Firefox AMO, Edge Add-ons, Google Play) — aucune soumission n’a été faite à ce jour.
+4. **WebDAV phase 2 (préparer la 0.19.0)** : blobs synchronisés et validation sur serveur réel en tête, puis S3/Nextcloud et partage familial temps réel (voir § 5.4).
+5. **Reports confirmés** : format 5 et CXP restent reportés (CXP : spécification instable) ; ne pas les rouvrir sans critère de sortie explicite.
 
 ---
 
