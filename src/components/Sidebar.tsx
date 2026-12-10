@@ -57,7 +57,7 @@ interface SidebarProps {
   onAddVault: () => void
   onRenameVault: (vault: VaultSummary) => void
   onDeleteVault: (vault: VaultSummary) => void
-  onOpenSettings: () => void
+  onOpenSettings: (page?: 'sync') => void
   onOpenSecurity: () => void
   onOpenGenerator: () => void
   securityReport: SecurityReport
@@ -404,7 +404,7 @@ export function Sidebar({
               aria-label={conflictLabel}
               title={conflictLabel}
               onClick={() => {
-                onOpenSettings()
+                onOpenSettings('sync')
                 onClose()
               }}
             >
@@ -419,7 +419,7 @@ export function Sidebar({
               className="sidebar__security sidebar__security--warning"
               aria-label={t('sidebar.sync')}
               onClick={() => {
-                onOpenSettings()
+                onOpenSettings('sync')
                 onClose()
               }}
             >
@@ -483,7 +483,7 @@ export function Sidebar({
               type="button"
               className="sidebar__action sidebar__action--settings"
               onClick={() => {
-                onOpenSettings()
+                onOpenSettings('sync')
                 onClose()
               }}
               aria-label={t('sidebar.settings')}

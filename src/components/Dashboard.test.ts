@@ -121,7 +121,7 @@ describe('Dashboard — conflits de synchronisation à examiner', () => {
     ])
     const text = document.body.textContent ?? ''
     expect(text).toContain('Conflits à examiner')
-    expect(text).toContain('2 éléments présentent un conflit de synchronisation à examiner.')
+    expect(text).toContain('2 éléments présentent un conflit de synchronisation à examiner dans vos coffres.')
     const button = [...document.querySelectorAll('button')].find(
       (entry) => entry.textContent?.trim() === 'Examiner',
     )
@@ -135,7 +135,7 @@ describe('Dashboard — conflits de synchronisation à examiner', () => {
   it('adapte le texte au singulier', () => {
     render([loginItem({ id: 'i_1', syncConflict: { ...MARKER } })])
     expect(document.body.textContent ?? '').toContain(
-      'Un élément présente un conflit de synchronisation à examiner.',
+      'Un élément présente un conflit de synchronisation à examiner dans vos coffres.',
     )
   })
 

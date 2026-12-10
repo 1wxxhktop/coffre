@@ -65,7 +65,7 @@ interface DashboardProps {
   onOpenFilter: (filter: ItemFilter) => void
   onOpenVault: (vaultId: string) => void
   onAddVault: () => void
-  onOpenSettings: () => void
+  onOpenSettings: (page?: 'sync') => void
 }
 
 interface WatchCategory {
@@ -344,8 +344,8 @@ export function Dashboard({
             <strong>{tt('Conflits à examiner')}</strong>
             <p>
               {pendingConflicts.length === 1
-                ? tt('Un élément présente un conflit de synchronisation à examiner.')
-                : tt('{count} éléments présentent un conflit de synchronisation à examiner.').replace(
+                ? tt('Un élément présente un conflit de synchronisation à examiner dans vos coffres.')
+                : tt('{count} éléments présentent un conflit de synchronisation à examiner dans vos coffres.').replace(
                     '{count}',
                     String(pendingConflicts.length),
                   )}
@@ -354,7 +354,7 @@ export function Dashboard({
           <button
             type="button"
             className="button button--secondary button--sm"
-            onClick={onOpenSettings}
+            onClick={() => onOpenSettings('sync')}
           >
             {tt('Examiner')}
           </button>
@@ -374,7 +374,7 @@ export function Dashboard({
           <button
             type="button"
             className="button button--secondary button--sm"
-            onClick={onOpenSettings}
+            onClick={() => onOpenSettings()}
           >
             {tt('Réglages')}
           </button>
@@ -557,7 +557,7 @@ export function Dashboard({
                 <button
                   type="button"
                   className="button button--secondary button--sm"
-                  onClick={onOpenSettings}
+                  onClick={() => onOpenSettings()}
                 >
                   {tt('Réglages')}
                 </button>
