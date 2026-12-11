@@ -156,3 +156,70 @@ externe (`e2e/corpus/`).
   catégorie fait échouer la CI.
 - Non couvert : Shadow DOM, iframes, formulaires injectés après chargement et
   échantillon Playwright dédié. Ces cas restent à traiter dans E12/E13.
+
+## 8. Budgets de poids et de vitesse (O11)
+
+Mesures du 11 décembre 2026, sur la machine de développement partagée
+(Apple M4 arm64, 10 cœurs, 16 Gio RAM, macOS 27.2.1 ; d'autres agents
+peuvent y travailler en parallèle : les mesures sont des médianes de
+3 répétitions (analyse de sécurité et lancement : passage unique, signalés comme tels), et la campagne a été rejouée une seconde fois — voir la
+note de stabilité). Base : `origin/main` 7324c1c, build réel
+(`bun run build`).
+
+### Budget de poids du premier écran
+
+Commande : `bun run build && bun run budget`
+(contrôle `scripts/check-bundle-budget.mjs`, aussi lancé dans la CI
+« Qualité » après le build PWA : le lint y tourne avant que `dist/`
+existe). Périmètre : JS/CSS sous `/assets/` cités par `dist/index.html`,
+compression zlib niveau 9 de la machine de mesure.
+
+| Métrique | Mesure | Budget (mesure + 3 %) |
+| --- | ---: | ---: |
+| Total premier écran, brut | 1 362 317 o | 1 403 904 o (1 371 Ko) |
+| Total premier écran, gzip | 404 110 o | 416 768 o (407 Ko) |
+| Plus gros JS (`index-*.js`), brut | 822 051 o | 846 848 o (827 Ko) |
+| Plus gros JS (`index-*.js`), gzip | 260 276 o | 268 288 o (262 Ko) |
+
+À comparer aux mesures de départ du 10 décembre 2026 (total cité :
+1 331 Ko ; JS principal : 803 Ko / 254 Ko gzip) : le build actuel est
+plus lourd, c'est cette mesure actuelle qui sert de référence.
+Relever un seuil exige une justification dans le script.
+
+### Vitesse (100 / 1 000 / 10 000 éléments)
+
+Commande : `bun run bench:report` (`scripts/bench-report.ts`, qui
+réutilise les APIs de `bench-vault.ts` et `bench-unlock.ts`).
+Résultats du premier passage complet (médiane de 3) :
+
+| Éléments | Déverrouillage | Index de recherche | 120 recherches | Analyse de sécurité (1er passage) | Ouverture de fiche |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 34 ms | 3 ms | 1 ms | 27 ms | 0,07 ms |
+| 1 000 | 881 ms | 4 ms | 2 ms | 240 ms | 0,07 ms |
+| 10 000 | 5 305 ms | 24 ms | 55 ms | 951 ms | 0,06 ms |
+
+- Lancement (proxy : démarrage du processus de mesure, imports
+  inclus) : 246 ms au premier passage, 121 ms au second. Ce n'est pas
+  le lancement de l'application Tauri/WebView, non mesuré ici.
+- Déverrouillage = déchiffrement complet du fichier en mémoire avec
+  une KDF réduite (`openVaultFileWithMasterKey`, comme
+  `bench-unlock.ts`) : le coût Argon2id réel s'ajoute en production.
+  À 10 000 éléments, le seul déchiffrement dépasse déjà la cible
+  « p95 < 2 s » de TACHES.md §8 — signal à traiter dans un lot
+  d'optimisation, pas dans O11 (mesures seulement).
+- Recherche = balayage de l'index construit par `buildSearchIndex`
+  (120 recherches) : à 10 000 éléments, environ 0,5 ms par recherche,
+  très en dessous de la cible « p95 < 100 ms ». Ce proxy ne couvre
+  ni le classement de la palette ni le rendu de la liste.
+- Ouverture de fiche = déchiffrement d'un seul élément (clé puis
+  contenu), hors rendu React : négligeable devant le déverrouillage.
+
+Stabilité : second passage complet dans la même session —
+déverrouillage 10 000 éléments 5 320 ms, 120 recherches 53 ms, analyse
+de sécurité 1 214 ms (contre 951 ms) : les temps de déchiffrement et
+de recherche sont stables, l'analyse de sécurité varie davantage avec
+la charge de la machine partagée.
+
+En CI (« Qualité »), le budget de poids bloque, mais pas les temps :
+`bench-report --ci` publie le rapport en artefact (`bench-report`,
+100 et 1 000 éléments) avec `continue-on-error`, sans aucun seuil.

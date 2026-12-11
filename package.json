@@ -25,6 +25,8 @@
     "test:corpus": "vitest run src/lib/corpusDetection.test.ts",
     "bench:vault": "bun scripts/bench-vault.ts",
     "bench:unlock": "bun scripts/bench-unlock.ts",
+    "bench:report": "bun scripts/bench-report.ts",
+    "budget": "node scripts/check-bundle-budget.mjs",
     "test:e2e": "playwright test",
     "test:e2e:one": "playwright test --project=chromium --reporter=line",
     "test:e2e:smoke": "playwright test --project=chromium --reporter=line e2e/auth-layout.spec.ts e2e/vault.spec.ts e2e/item-models.spec.ts e2e/trash-history.spec.ts",
