@@ -1029,6 +1029,62 @@ try {
     '',
     'P16/identity : remplissage sans confirmation explicite',
   )
+  // Camouflage après le premier clic, confirmation affichée : le second
+  // clic, derrière une surface transparente et recouverte, ne doit rien
+  // remplir — la preuve est re-vérifiée au clic de confirmation lui-même.
+  // (Le contenu de la surface reste hors de portée de la page ; seul le
+  // placement de l’hôte, contrôlé par la page, est touché — limite assumée.)
+  await identityPage.evaluate(() => {
+    const host = document.querySelector('[data-coffre-menu]')
+    if (!host) return
+    host.style.setProperty('opacity', '0', 'important')
+    const rect = host.getBoundingClientRect()
+    const el = document.createElement('div')
+    el.textContent = 'Continuer'
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:fixed;z-index:2147483647;background:#fff;color:#000;' +
+      'font-size:20px;display:flex;align-items:center;justify-content:center;pointer-events:none'
+    el.style.left = rect.left + 'px'
+    el.style.top = rect.top + 'px'
+    el.style.width = rect.width + 'px'
+    el.style.height = rect.height + 'px'
+    document.body.append(el)
+  })
+  await identityPage.waitForTimeout(900)
+  const camouflagedConfirmPoint = await p16WaitPoint(
+    identityPage,
+    'data-coffre-menu',
+    'menu.html',
+    '#confirm-fill',
+  )
+  await identityPage.mouse.click(camouflagedConfirmPoint.x, camouflagedConfirmPoint.y)
+  await identityPage.waitForTimeout(700)
+  assert.equal(
+    await identityPage.locator('#given-name').inputValue(),
+    '',
+    'P16/identity-confirm : remplissage derrière une confirmation camouflée',
+  )
+  assert.equal(await identityPage.locator('#email').inputValue(), '')
+  await identityPage.evaluate(() => {
+    window.__p16Clean?.()
+    document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
+    document
+      .querySelector('[data-coffre-menu]')
+      ?.style.removeProperty('opacity')
+    window.dispatchEvent(new Event('resize'))
+  })
+  await identityPage.waitForTimeout(600)
+  // Le clic refusé a masqué la confirmation : un nouveau clic sur
+  // « Remplir » l’affiche de nouveau, sans rien remplir.
+  const refillPoint = await p16FillPoint(identityPage)
+  await identityPage.mouse.click(refillPoint.x, refillPoint.y)
+  await identityPage.waitForTimeout(700)
+  assert.equal(
+    await identityPage.locator('#given-name').inputValue(),
+    '',
+    'P16/identity-confirm : remplissage au second affichage de confirmation',
+  )
   const confirmPoint = await p16WaitPoint(
     identityPage,
     'data-coffre-menu',

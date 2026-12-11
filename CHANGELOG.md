@@ -4,13 +4,19 @@
 
 - Extension (P16) : protection du menu et du bandeau d’enregistrement contre
   le détournement de clic. Avant un remplissage, un mot de passe proposé à
-  l’inscription ou un enregistrement depuis une surface intégrée à la page,
-  le content script doit prouver que la surface est visible, stable et au
-  premier plan (parents compris, délai minimal de 700 ms) ; le service worker
-  n’accepte que des preuves fraîches, à usage unique. Les cartes et les
-  identités demandent une confirmation explicite supplémentaire dans le menu.
-  Couvert par le smoke sur des pages locales hostiles (menu transparent,
-  recouvert, déplacé ou réduit, clic trop rapide). Détails et limites
+  l’inscription, un enregistrement ou la délivrance des détails d’une
+  connexion depuis une surface intégrée à la page, le content script doit
+  prouver que la surface est visible, stable et au premier plan (parents
+  compris, délai minimal de 700 ms) ; le service worker n’accepte que des
+  preuves fraîches, à usage unique, liées à l’onglet et au cadre, avec un
+  horodatage d’affichage borné. Le contrôle balaie toute la surface (grille
+  dense et peintres de toute position, shadow roots ouverts compris) et le
+  moniteur le rejoue toutes les 150 ms. Les cartes et les identités
+  demandent une confirmation explicite supplémentaire dans le menu, avec
+  preuve re-vérifiée au clic de confirmation. Couvert par le smoke sur des
+  pages locales hostiles (menu transparent, recouvert, déplacé ou réduit,
+  leurres relative, enfant statique, backdrop-filter, shadow DOM et bouton
+  seul, confirmation camouflée, clic trop rapide). Détails et limites
   restantes dans `docs/SECURITY.md` § 2.9.
 - Le bouton « Réglages » de la barre latérale ouvre de nouveau la page
   « Général ». Les alertes de conflits et de synchronisation ouvrent toujours

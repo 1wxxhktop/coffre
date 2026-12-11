@@ -2872,7 +2872,8 @@ function pruneMenuTokens(): void {
 /**
  * Preuves de visibilité (P16) : le content script atteste que la surface du
  * menu est visible, stable et au premier plan ; le service worker n’exécute
- * une action libérant un secret depuis cette surface qu’avec une preuve
+ * une action libérant un secret depuis cette surface (remplissage, détails
+ * d’une connexion, enregistrement…) qu’avec une preuve
  * fraîche et à usage unique. Une surface ouverte dans son propre onglet
  * d’extension (parcours de test) est de confiance : aucune page ne peut s’y
  * superposer — même modèle que menuContextFor.
@@ -2883,6 +2884,7 @@ interface MenuProof {
   token: string
   offerId: string
   tabId: number
+  frameId: number
   shownAt: number
   mintedAt: number
   expiresAt: number
@@ -2890,7 +2892,10 @@ interface MenuProof {
 
 const MENU_PROOF_TTL_MS = 3_000
 const MENU_PROOF_MIN_DWELL_MS = 700
-const MENU_PROOF_PURPOSES = new Set(['fill', 'signup', 'save', 'never'])
+const MENU_PROOF_PURPOSES = new Set(['fill', 'signup', 'save', 'never', 'details'])
+// Borne sur l’ancienneté de shownAt au mint : un horodatage arbitrairement
+// ancien (qui satisferait d’emblée le délai minimal) ou futur est refusé.
+const MENU_PROOF_MAX_SHOWN_AGE_MS = 600_000
 const menuProofs = new Map<string, MenuProof>()
 
 function pruneMenuProofs(): void {
@@ -2917,6 +2922,7 @@ function consumeMenuProof(
     token?: string
     offerId?: string
     tabId?: number
+    frameId?: number
   },
 ): { ok: true } | { error: string } {
   pruneMenuProofs()
@@ -2931,7 +2937,8 @@ function consumeMenuProof(
     proof.purpose !== expected.purpose ||
     (expected.token !== undefined && proof.token !== expected.token) ||
     (expected.offerId !== undefined && proof.offerId !== expected.offerId) ||
-    (expected.tabId !== undefined && proof.tabId !== expected.tabId)
+    (expected.tabId !== undefined && proof.tabId !== expected.tabId) ||
+    (expected.frameId !== undefined && proof.frameId !== expected.frameId)
   ) {
     return { error: 'menu-not-visible' }
   }
@@ -3003,12 +3010,32 @@ async function handle(
       return search(message.query ?? '')
     case 'FILL':
       return fill(message.itemId ?? '', message.tabId)
-    case 'DETAILS':
+    case 'DETAILS': {
+      // Depuis le menu intégré à une page, la délivrance des détails
+      // (mot de passe et TOTP à l’iframe d’extension) exige la même preuve
+      // à usage unique que le remplissage : cohérence de l’invariant « preuve
+      // avant tout secret depuis une surface intégrée ». Le secret reste dans
+      // l’iframe d’origine extension, illisible par la page ; il s’agit de
+      // cohérence, pas d’une exfiltration directe. Popup et surfaces dans
+      // leur propre onglet d’extension restent exemptes.
+      if (isMenuPage(sender) && !isTopLevelSurfaceTab(sender, 'menu.html')) {
+        const detailsContext = menuContext
+        if (!detailsContext) return { error: 'forbidden' }
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'menu',
+          purpose: 'details',
+          token: message.token,
+          tabId: detailsContext.tabId,
+          frameId: detailsContext.frameId,
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
       return itemDetails(
         message.itemId ?? '',
         menuContext?.host ?? message.host ?? '',
         menuContext?.url ?? message.url ?? '',
       )
+    }
     case 'OPEN_APP':
     case 'FOCUS_APP':
       return openApp()
@@ -3110,6 +3137,7 @@ async function handle(
           purpose: 'signup',
           token: message.token,
           tabId: context.tabId,
+          frameId: context.frameId,
         })
         if ('error' in consumed) return { error: consumed.error }
       }
@@ -3140,6 +3168,8 @@ async function handle(
           surface: 'menu',
           purpose: 'never',
           token: message.token,
+          tabId: menuContext?.tabId,
+          frameId: menuContext?.frameId,
         })
         if ('error' in consumed) return { error: consumed.error }
       }
@@ -3148,6 +3178,8 @@ async function handle(
           surface: 'banner',
           purpose: 'never',
           offerId: typeof message.offerId === 'string' ? message.offerId : '',
+          tabId: sender.tab?.id,
+          frameId: 0,
         })
         if ('error' in consumed) return { error: consumed.error }
       }
@@ -3248,12 +3280,28 @@ async function handle(
       const purpose = typeof message.purpose === 'string' ? message.purpose : ''
       if (!MENU_PROOF_PURPOSES.has(purpose)) return { error: 'invalid' }
       const shownRaw = Number(message.shownAt)
-      const shownAt =
-        Number.isFinite(shownRaw) && shownRaw <= Date.now() ? shownRaw : Date.now()
+      const shownNow = Date.now()
+      if (
+        !Number.isFinite(shownRaw) ||
+        shownRaw > shownNow ||
+        shownRaw < shownNow - MENU_PROOF_MAX_SHOWN_AGE_MS
+      ) {
+        return { error: 'menu-not-stable' }
+      }
+      const shownAt = shownRaw
       if (message.surface === 'banner') {
         const offerId = typeof message.offerId === 'string' ? message.offerId : ''
         if (!OFFER_ID_PATTERN.test(offerId)) return { error: 'invalid' }
-        if (!(await pendingSaveStore.find(offerId))) return { error: 'invalid' }
+        // L’offre doit appartenir à l’onglet émetteur, et le bandeau n’existe
+        // que dans le cadre principal.
+        const pendingOffer = await pendingSaveStore.find(offerId)
+        if (
+          !pendingOffer ||
+          pendingOffer.tabId !== proofContext.tabId ||
+          proofContext.frameId !== 0
+        ) {
+          return { error: 'invalid' }
+        }
         pruneMenuProofs()
         return {
           proofId: mintMenuProof({
@@ -3262,6 +3310,7 @@ async function handle(
             token: '',
             offerId,
             tabId: proofContext.tabId,
+            frameId: proofContext.frameId,
             shownAt,
           }),
         }
@@ -3287,6 +3336,7 @@ async function handle(
           token: proofToken,
           offerId: '',
           tabId: proofContext.tabId,
+          frameId: proofContext.frameId,
           shownAt,
         }),
       }
@@ -3376,6 +3426,7 @@ async function handle(
           purpose: 'fill',
           token: message.token,
           tabId: context.tabId,
+          frameId: context.frameId,
         })
         if ('error' in consumed) return { error: consumed.error }
       }
@@ -3440,6 +3491,8 @@ async function handle(
           surface: 'banner',
           purpose: 'save',
           offerId,
+          tabId: sender.tab?.id,
+          frameId: 0,
         })
         if ('error' in consumed) return { error: consumed.error }
       }
@@ -3481,6 +3534,7 @@ async function handle(
           purpose: 'save',
           token: message.token,
           tabId: context.tabId,
+          frameId: context.frameId,
         })
         if ('error' in consumed) return { error: consumed.error }
       }

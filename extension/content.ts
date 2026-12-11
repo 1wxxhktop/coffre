@@ -578,7 +578,7 @@ function sampleSurfaces(): void {
   }
 }
 
-const PROOF_PURPOSES = new Set(['fill', 'signup', 'save', 'never'])
+const PROOF_PURPOSES = new Set(['fill', 'signup', 'save', 'never', 'details'])
 
 async function answerProofRequest(
   surface: SurfaceKind,

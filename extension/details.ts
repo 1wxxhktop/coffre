@@ -4,6 +4,10 @@
  * Les valeurs sensibles sont conservées dans des fermetures et ne sont jamais
  * écrites dans des attributs ou des données du DOM. Le mot de passe est masqué
  * par défaut ; l’utilisateur peut le révéler ou le copier sans le révéler.
+ * Révélation et copie restent locales à ce panneau : elles ne redemandent
+ * aucun secret au service worker, et n’existent qu’après la délivrance —
+ * laquelle, depuis une surface intégrée à une page, exige une preuve de
+ * visibilité à usage unique (voir menu.ts et background.ts).
  */
 
 import { t } from './i18n'

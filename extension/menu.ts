@@ -167,7 +167,9 @@ interface ProofResult {
  * avant toute action libérant un secret. Ouvert dans son propre onglet
  * d’extension, le menu est une surface de confiance (exempt).
  */
-function requestProof(purpose: 'fill' | 'signup' | 'save' | 'never'): Promise<ProofResult> {
+function requestProof(
+  purpose: 'fill' | 'signup' | 'save' | 'never' | 'details',
+): Promise<ProofResult> {
   if (window.parent === window) return Promise.resolve({ exempt: true })
   return new Promise((resolve) => {
     const requestId = 'p' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36)
@@ -468,12 +470,21 @@ async function toggleDetails(
     return
   }
 
+  // La délivrance des détails depuis le menu intégré exige une preuve à
+  // usage unique, comme le remplissage : aucun secret n’est envoyé avant
+  // que le content script ait prouvé la surface visible au premier plan.
+  const proof = await requestProof('details')
+  if (proof.error) {
+    content.replaceChildren(detailsNotice(errorText(proof.error)))
+    return
+  }
   try {
     const response = await send<DetailsResponse>({
       type: 'DETAILS',
       itemId: entry.id,
       host: query.host,
       url: query.url,
+      proofId: proof.proofId,
     })
     if (panel.hidden) return
     if (response.error || !response.details) {
