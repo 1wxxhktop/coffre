@@ -823,7 +823,17 @@ try {
   await p16FilledLogin(p16Page)
 
   // Camouflages : le délai est dépassé, seul le camouflage doit empêcher.
-  for (const variant of ['transparent', 'parent', 'covered', 'moved', 'reduced']) {
+  for (const variant of [
+    'transparent',
+    'parent',
+    'covered',
+    'moved',
+    'reduced',
+    'relative',
+    'static-child',
+    'backdrop',
+    'shadow',
+  ]) {
     console.log('P16:', variant)
     await p16OpenPanel(p16Page, `/clickjack-${variant}`)
     await p16Page.waitForTimeout(900)
@@ -844,6 +854,40 @@ try {
     await p16Page.mouse.click(restored.x, restored.y)
     await p16FilledLogin(p16Page)
   }
+
+  // Leurre limité au seul bouton de remplissage, entre les anciens points
+  // d’échantillonnage (centre et coins) : ni la grille ancienne ni un balayage
+  // par points ne l’atteignaient. Injecté aux coordonnées réelles du bouton.
+  await p16OpenPanel(p16Page, '/')
+  await p16Page.waitForTimeout(900)
+  const p16ButtonPoint = await p16FillPoint(p16Page)
+  await p16Page.evaluate(({ x, y }) => {
+    const el = document.createElement('div')
+    el.textContent = 'Continuer'
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:fixed;z-index:2147483647;background:#fff;color:#000;' +
+      'font-size:16px;display:flex;align-items:center;justify-content:center;pointer-events:none'
+    el.style.left = x - 60 + 'px'
+    el.style.top = y - 18 + 'px'
+    el.style.width = '120px'
+    el.style.height = '36px'
+    document.body.append(el)
+  }, p16ButtonPoint)
+  await p16Page.mouse.click(p16ButtonPoint.x, p16ButtonPoint.y)
+  await p16Page.waitForTimeout(700)
+  assert.deepEqual(
+    await p16LoginValues(p16Page),
+    { username: '', password: '' },
+    'P16/button-decoy : un secret a quitté le service worker',
+  )
+  await p16Page.evaluate(() => {
+    document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
+  })
+  await p16Page.waitForTimeout(600)
+  const p16ButtonPoint2 = await p16FillPoint(p16Page)
+  await p16Page.mouse.click(p16ButtonPoint2.x, p16ButtonPoint2.y)
+  await p16FilledLogin(p16Page)
 
   // Clic trop rapide après l’ouverture du panneau (dwell minimal).
   let p16FastDone = false

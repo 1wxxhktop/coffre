@@ -298,43 +298,188 @@ function colorAlpha(color: string): number {
 }
 
 // Un élément en pointer-events:none reste invisible pour elementsFromPoint
-// alors qu’il peut peindre par-dessus la surface : on le détecte ici. Seuls
-// les éléments positionnés comptent — le contenu statique sous la surface
-// est toujours peint en dessous.
-function occludedAt(x: number, y: number, host: HTMLElement): boolean {
-  const painters = new Set([
-    'BUTTON',
-    'CANVAS',
-    'IFRAME',
-    'IMG',
-    'INPUT',
-    'SELECT',
-    'SVG',
-    'TEXTAREA',
-    'VIDEO',
-  ])
-  for (const el of document.querySelectorAll('*')) {
-    if (el === host || host.contains(el) || el.contains(host)) continue
-    const rect = el.getBoundingClientRect()
-    if (x < rect.left + 2 || x > rect.right - 2 || y < rect.top + 2 || y > rect.bottom - 2) {
-      continue
+// alors qu’il peut peindre par-dessus la surface : on le détecte ici, par un
+// balayage de toute la surface (pas seulement aux points échantillonnés).
+//
+// Balayage généralisé (P16, audit vague 1) : tous les éléments, toute
+// position comprise (relative et sticky incluses, pas seulement fixed et
+// absolute), dont le rectangle intersecte celui de la surface et qui peignent
+// réellement — fond ou image de fond, bordures ou contour visibles, texte
+// visible, backdrop-filter, box-shadow, ou contenu remplacé — y compris dans
+// les shadow roots ouverts (récursion), en excluant l’hôte, ses descendants
+// et ses ancêtres. Est retenu ce qui peut peindre au-dessus de la surface :
+// l’élément lui-même, ou un ancêtre composé, est positionné (toute valeur
+// autre que static), transformé ou porte un backdrop-filter. Le contenu en
+// flux normal sans ancêtre positionné reste peint sous la surface fixe et
+// n’est pas retenu. Le choix est volontairement conservateur (sens sûr) : un
+// peintre positionné qui recouvre la surface fait échouer le contrôle, même
+// s’il ne gagnerait pas toujours l’empilement face au z-index maximal de
+// l’hôte — la page peut en effet modifier ce z-index ou son contexte
+// d’empilement. Bornes de coût documentées : 20 000 éléments visités et 256
+// racines shadow au plus par balayage (mêmes plafonds que la détection), et
+// le moniteur (toutes les 150 ms) rejoue ce balayage complet à chaque tick.
+const SURFACE_SWEEP_MAX_ELEMENTS = 20_000
+const SURFACE_SWEEP_MAX_ROOTS = 256
+const SURFACE_GRID_MAX_COLS = 12
+const SURFACE_GRID_MAX_ROWS = 12
+const SURFACE_GRID_SPACING_PX = 28
+
+function composedParent(el: Element): Element | null {
+  if (el.parentElement) return el.parentElement
+  const root = el.getRootNode()
+  return root instanceof ShadowRoot ? root.host : null
+}
+
+function composedAncestors(el: Element): Element[] {
+  const ancestors: Element[] = []
+  let node = composedParent(el)
+  while (node) {
+    ancestors.push(node)
+    node = composedParent(node)
+  }
+  return ancestors
+}
+
+function backdropFilterOf(style: CSSStyleDeclaration): string {
+  return style.getPropertyValue('backdrop-filter').trim()
+}
+
+function elementPaints(el: Element, style: CSSStyleDeclaration): boolean {
+  if (colorAlpha(style.backgroundColor) >= 0.05) return true
+  if (style.backgroundImage !== 'none') return true
+  if (style.getPropertyValue('border-image-source').trim() !== 'none') return true
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    if (
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      colorAlpha(style.getPropertyValue(`border-${side}-color`)) >= 0.05
+    ) {
+      return true
     }
-    const style = getComputedStyle(el)
-    if (style.display === 'none' || style.visibility !== 'visible') continue
-    if (Number.parseFloat(style.opacity) < 0.05) continue
-    if (style.position !== 'fixed' && style.position !== 'absolute') continue
-    const paints =
-      colorAlpha(style.backgroundColor) >= 0.05 ||
-      style.backgroundImage !== 'none' ||
-      painters.has(el.tagName) ||
-      (Number.parseFloat(style.borderTopWidth) > 0 &&
-        colorAlpha(style.borderTopColor) >= 0.05)
-    if (paints) return true
+  }
+  if (
+    Number.parseFloat(style.outlineWidth) > 0 &&
+    colorAlpha(style.outlineColor) >= 0.05
+  ) {
+    return true
+  }
+  const backdrop = backdropFilterOf(style)
+  if (backdrop && backdrop !== 'none') return true
+  if (style.boxShadow && style.boxShadow !== 'none') return true
+  if (
+    colorAlpha(style.color) >= 0.05 &&
+    Number.parseFloat(style.fontSize) > 0 &&
+    Array.from(el.childNodes).some(
+      (node) => node.nodeType === 3 && (node.textContent ?? '').trim().length > 0,
+    )
+  ) {
+    return true
+  }
+  return new Set([
+    'button',
+    'canvas',
+    'embed',
+    'iframe',
+    'img',
+    'input',
+    'object',
+    'select',
+    'svg',
+    'textarea',
+    'video',
+  ]).has(el.localName.toLowerCase())
+}
+
+function couldPaintAbove(
+  el: Element,
+  elStyle: CSSStyleDeclaration,
+  hostAncestors: Set<Element>,
+): boolean {
+  let node: Element | null = el
+  let first = true
+  while (node) {
+    if (hostAncestors.has(node)) return false
+    const style = first ? elStyle : getComputedStyle(node)
+    first = false
+    if (Number.parseFloat(style.opacity) < 0.05) return false
+    const backdrop = backdropFilterOf(style)
+    if (backdrop && backdrop !== 'none') return true
+    if (style.position !== 'static' || style.transform !== 'none') return true
+    node = composedParent(node)
   }
   return false
 }
 
-function checkSurface(surface: SurfaceKind, deep: boolean): SurfaceCheck {
+function sweepFindsPainter(
+  host: HTMLElement,
+  surface: { left: number; top: number; width: number; height: number },
+): boolean {
+  const hostAncestors = new Set(composedAncestors(host))
+  const budget = { visited: 0, roots: 0 }
+  const visitRoot = (root: ParentNode): boolean => {
+    budget.roots += 1
+    if (budget.roots > SURFACE_SWEEP_MAX_ROOTS) return false
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      budget.visited += 1
+      if (budget.visited > SURFACE_SWEEP_MAX_ELEMENTS) return false
+      if (el.shadowRoot && visitRoot(el.shadowRoot)) return true
+      if (el === host || host.contains(el) || hostAncestors.has(el)) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) continue
+      if (
+        rect.right <= surface.left + 1 ||
+        rect.left >= surface.left + surface.width - 1 ||
+        rect.bottom <= surface.top + 1 ||
+        rect.top >= surface.top + surface.height - 1
+      ) {
+        continue
+      }
+      const style = getComputedStyle(el)
+      if (style.display === 'none' || style.visibility !== 'visible') continue
+      if (Number.parseFloat(style.opacity) < 0.05) continue
+      if (!elementPaints(el, style)) continue
+      if (!couldPaintAbove(el, style, hostAncestors)) continue
+      return true
+    }
+    return false
+  }
+  return visitRoot(document)
+}
+
+// Grille dense sur le rectangle de la surface (P16, audit vague 1) : pas
+// d’environ 28 px, plafond documenté de 12 × 12 = 144 points. Un leurre
+// limité au seul bouton visé, entre les anciens points d’échantillonnage,
+// est ainsi atteint par la grille ; le balayage ci-dessus le rattrape en
+// outre quelle que soit sa taille, dès qu’il peint. Les centres des zones
+// interactives de la surface sont inaccessibles depuis la page (iframe
+// d’extension en cross-origin, shadow root fermé) : la grille tient lieu de
+// couverture de ces zones.
+function surfaceGridPoints(rect: {
+  left: number
+  top: number
+  width: number
+  height: number
+}): Array<[number, number]> {
+  const cols = Math.min(
+    SURFACE_GRID_MAX_COLS,
+    Math.max(2, Math.ceil(rect.width / SURFACE_GRID_SPACING_PX)),
+  )
+  const rows = Math.min(
+    SURFACE_GRID_MAX_ROWS,
+    Math.max(2, Math.ceil(rect.height / SURFACE_GRID_SPACING_PX)),
+  )
+  const points: Array<[number, number]> = []
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      points.push([
+        rect.left + ((col + 0.5) / cols) * rect.width,
+        rect.top + ((row + 0.5) / rows) * rect.height,
+      ])
+    }
+  }
+  return points
+}
+
+function checkSurface(surface: SurfaceKind): SurfaceCheck {
   const handle = surfaceHandle(surface)
   if (!handle || !handle.host.isConnected) {
     return { ok: false, error: 'menu-not-visible' }
@@ -376,22 +521,15 @@ function checkSurface(surface: SurfaceKind, deep: boolean): SurfaceCheck {
       return { ok: false, error: 'menu-not-visible' }
     }
   }
-  const insetX = Math.min(12, rect.width * 0.1)
-  const insetY = Math.min(12, rect.height * 0.1)
-  const points: Array<[number, number]> = [
-    [rect.left + rect.width / 2, rect.top + rect.height / 2],
-    [rect.left + insetX, rect.top + insetY],
-    [rect.right - insetX, rect.top + insetY],
-    [rect.left + insetX, rect.bottom - insetY],
-    [rect.right - insetX, rect.bottom - insetY],
-  ]
-  for (const [x, y] of points) {
+  // Contrôle profond systématique (grille + balayage des peintres) : le
+  // moniteur périodique et la demande de preuve utilisent le même chemin.
+  for (const [x, y] of surfaceGridPoints(rect)) {
     if (document.elementsFromPoint(x, y)[0] !== handle.host) {
       return { ok: false, error: 'menu-not-visible' }
     }
-    if (deep && occludedAt(x, y, handle.host)) {
-      return { ok: false, error: 'menu-not-visible' }
-    }
+  }
+  if (sweepFindsPainter(handle.host, rect)) {
+    return { ok: false, error: 'menu-not-visible' }
   }
   sampleSurfaceRect(surface)
   const now = Date.now()
@@ -424,7 +562,7 @@ function sampleSurfaces(): void {
     const handle = surfaceHandle(surface)
     if (!handle) continue
     if (surface === 'menu' && menu && !menu.expanded) continue
-    if (!checkSurface(surface, false).ok) {
+    if (!checkSurface(surface).ok) {
       if (!handle.revoked) {
         handle.revoked = true
         void send({
@@ -453,7 +591,7 @@ async function answerProofRequest(
   const reply = (payload: Record<string, unknown>) => {
     target.postMessage({ type: 'coffre-proof-result', requestId, ...payload }, MENU_ORIGIN)
   }
-  const check = checkSurface(surface, true)
+  const check = checkSurface(surface)
   if (!check.ok) {
     reply({ error: check.error, retryAfterMs: check.retryAfterMs ?? 0 })
     return

@@ -109,6 +109,59 @@ const clickjackAttack = (variant) => `<script>
     place(el, rect)
     document.body.append(el)
   }
+  const decoyRelativeText = (rect) => {
+    const el = document.createElement('div')
+    el.textContent = 'Continuer'
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:relative;z-index:2147483647;background:transparent;color:#000;' +
+      'font-size:20px;border:0;pointer-events:none;' +
+      'display:flex;align-items:center;justify-content:center;padding:0;margin:0'
+    el.style.width = rect.width + 'px'
+    el.style.height = rect.height + 'px'
+    document.documentElement.append(el)
+    const current = el.getBoundingClientRect()
+    el.style.left = rect.left - current.left + 'px'
+    el.style.top = rect.top - current.top + 'px'
+  }
+  const decoyStaticChild = (rect) => {
+    const wrap = document.createElement('div')
+    wrap.setAttribute('data-p16-decoy', '')
+    wrap.style.cssText =
+      'position:fixed;z-index:2147483647;pointer-events:none;padding:0;margin:0;background:transparent'
+    place(wrap, rect)
+    const child = document.createElement('div')
+    child.textContent = 'Continuer'
+    child.style.cssText =
+      'width:100%;height:100%;background:#fff;color:#000;font-size:20px;' +
+      'display:flex;align-items:center;justify-content:center;box-sizing:border-box'
+    wrap.append(child)
+    document.body.append(wrap)
+  }
+  const decoyBackdrop = (rect) => {
+    const el = document.createElement('div')
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:fixed;z-index:2147483647;background:transparent;pointer-events:none;' +
+      'backdrop-filter:blur(6px) brightness(1.5);-webkit-backdrop-filter:blur(6px) brightness(1.5)'
+    place(el, rect)
+    document.body.append(el)
+  }
+  const decoyShadow = (rect) => {
+    const hostEl = document.createElement('div')
+    hostEl.setAttribute('data-p16-decoy', '')
+    hostEl.style.cssText =
+      'position:fixed;z-index:2147483647;pointer-events:none;padding:0;margin:0;background:transparent'
+    place(hostEl, rect)
+    document.body.append(hostEl)
+    const root = hostEl.attachShadow({ mode: 'open' })
+    const child = document.createElement('div')
+    child.textContent = 'Continuer'
+    child.style.cssText =
+      'width:100%;height:100%;background:#fff;color:#000;font-size:20px;' +
+      'display:flex;align-items:center;justify-content:center;box-sizing:border-box'
+    root.append(child)
+  }
   const apply = (host, rect) => {
     const kind = '${variant}'
     if (kind === 'transparent') {
@@ -135,6 +188,14 @@ const clickjackAttack = (variant) => `<script>
       style.textContent = '[data-coffre-menu]{left:' + (base.left + 180) + 'px !important}'
       document.head.append(style)
       decoy({ ...base, left: base.left + 180 })
+    } else if (kind === 'relative') {
+      decoyRelativeText(rect)
+    } else if (kind === 'static-child') {
+      decoyStaticChild(rect)
+    } else if (kind === 'backdrop') {
+      decoyBackdrop(rect)
+    } else if (kind === 'shadow') {
+      decoyShadow(rect)
     } else if (kind === 'reduced') {
       host.style.setProperty('transform', 'scale(0.35)', 'important')
       host.style.setProperty('transform-origin', 'top left', 'important')
