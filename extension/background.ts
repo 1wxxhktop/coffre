@@ -188,6 +188,12 @@ interface ExtensionMessage {
   token?: string
   topHost?: string
   mode?: string
+  /** Preuve de visibilité de la surface intégrée (P16). */
+  proofId?: string
+  confirmed?: boolean
+  surface?: string
+  purpose?: string
+  shownAt?: number
 }
 
 interface AppStatus {
@@ -2834,6 +2840,8 @@ const CONTENT_SCRIPT_MESSAGES = new Set<string>([
   'CONTENT_CONTEXT',
   'FORM_SUBMITTED',
   'GET_PENDING_BANNER',
+  'MENU_PROOF_MINT',
+  'MENU_PROOF_REVOKE',
   'MENU_REGISTER',
   'PASSKEY_CANCEL',
   'PASSKEY_REQUEST',
@@ -2859,6 +2867,96 @@ function pruneMenuTokens(): void {
   for (const [token, context] of menuTokens) {
     if (context.expiresAt < now) menuTokens.delete(token)
   }
+}
+
+/**
+ * Preuves de visibilité (P16) : le content script atteste que la surface du
+ * menu est visible, stable et au premier plan ; le service worker n’exécute
+ * une action libérant un secret depuis cette surface qu’avec une preuve
+ * fraîche et à usage unique. Une surface ouverte dans son propre onglet
+ * d’extension (parcours de test) est de confiance : aucune page ne peut s’y
+ * superposer — même modèle que menuContextFor.
+ */
+interface MenuProof {
+  surface: 'menu' | 'banner'
+  purpose: string
+  token: string
+  offerId: string
+  tabId: number
+  shownAt: number
+  mintedAt: number
+  expiresAt: number
+}
+
+const MENU_PROOF_TTL_MS = 3_000
+const MENU_PROOF_MIN_DWELL_MS = 700
+const MENU_PROOF_PURPOSES = new Set(['fill', 'signup', 'save', 'never'])
+const menuProofs = new Map<string, MenuProof>()
+
+function pruneMenuProofs(): void {
+  const now = Date.now()
+  for (const [id, proof] of menuProofs) {
+    if (proof.expiresAt < now) menuProofs.delete(id)
+  }
+}
+
+function mintMenuProof(input: Omit<MenuProof, 'mintedAt' | 'expiresAt'>): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  const now = Date.now()
+  menuProofs.set(id, { ...input, mintedAt: now, expiresAt: now + MENU_PROOF_TTL_MS })
+  return id
+}
+
+function consumeMenuProof(
+  proofId: unknown,
+  expected: {
+    surface: 'menu' | 'banner'
+    purpose: string
+    token?: string
+    offerId?: string
+    tabId?: number
+  },
+): { ok: true } | { error: string } {
+  pruneMenuProofs()
+  if (typeof proofId !== 'string' || !/^[a-f0-9]{32}$/.test(proofId)) {
+    return { error: 'menu-not-visible' }
+  }
+  const proof = menuProofs.get(proofId)
+  if (!proof) return { error: 'menu-not-visible' }
+  menuProofs.delete(proofId)
+  if (
+    proof.surface !== expected.surface ||
+    proof.purpose !== expected.purpose ||
+    (expected.token !== undefined && proof.token !== expected.token) ||
+    (expected.offerId !== undefined && proof.offerId !== expected.offerId) ||
+    (expected.tabId !== undefined && proof.tabId !== expected.tabId)
+  ) {
+    return { error: 'menu-not-visible' }
+  }
+  if (proof.mintedAt - proof.shownAt < MENU_PROOF_MIN_DWELL_MS) {
+    return { error: 'menu-not-stable' }
+  }
+  return { ok: true }
+}
+
+function revokeMenuProofs(surface: string, token: string, offerId: string): void {
+  for (const [id, proof] of menuProofs) {
+    if (proof.surface !== surface) continue
+    if ((token && proof.token === token) || (offerId && proof.offerId === offerId)) {
+      menuProofs.delete(id)
+    }
+  }
+}
+
+/** Vrai si la surface est l’onglet d’extension lui-même (surface de confiance). */
+function isTopLevelSurfaceTab(
+  sender: chrome.runtime.MessageSender,
+  page: string,
+): boolean {
+  const tabUrl = sender.tab?.url ?? ''
+  return tabUrl.startsWith(api.runtime.getURL(page))
 }
 
 function menuContextFor(
@@ -3006,6 +3104,15 @@ async function handle(
       const tab = await api.tabs.get(tabId).catch(() => undefined)
       if (!tab) return { error: 'no-tab' }
       if (!(await fillAllowedForHost(host))) return { error: 'excluded' }
+      if (!isTopLevelSurfaceTab(sender, 'menu.html')) {
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'menu',
+          purpose: 'signup',
+          token: message.token,
+          tabId: context.tabId,
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
       if (!(await ensureContentScript(tabId, frameId))) {
         return { error: 'permission' }
       }
@@ -3026,6 +3133,24 @@ async function handle(
     }
     case 'SET_SITE_EXCLUSION': {
       if (!isExtensionPage(sender)) return { error: 'forbidden' }
+      // Depuis une surface intégrée à une page, l’exclusion exige la même
+      // preuve de visibilité (options et popup n’en ont pas besoin).
+      if (isMenuPage(sender) && !isTopLevelSurfaceTab(sender, 'menu.html')) {
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'menu',
+          purpose: 'never',
+          token: message.token,
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
+      if (isSaveBannerPage(sender) && !isTopLevelSurfaceTab(sender, 'save-banner.html')) {
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'banner',
+          purpose: 'never',
+          offerId: typeof message.offerId === 'string' ? message.offerId : '',
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
       const host = siteKey(menuContext?.host ?? message.host ?? '')
       const kind = message.kind === 'save' ? 'save' : 'fill'
       if (!host) return { error: 'invalid' }
@@ -3114,6 +3239,67 @@ async function handle(
       )
     case 'ALIAS_GENERATE':
       return aliasForHost(message.host ?? '')
+    case 'MENU_PROOF_MINT': {
+      // Seul le content script d’une page peut émettre une preuve, pour la
+      // surface qu’il affiche réellement dans cet onglet et ce cadre.
+      if (isExtensionPage(sender)) return { error: 'forbidden' }
+      const proofContext = await contentContext(sender)
+      if (!proofContext) return { error: 'invalid' }
+      const purpose = typeof message.purpose === 'string' ? message.purpose : ''
+      if (!MENU_PROOF_PURPOSES.has(purpose)) return { error: 'invalid' }
+      const shownRaw = Number(message.shownAt)
+      const shownAt =
+        Number.isFinite(shownRaw) && shownRaw <= Date.now() ? shownRaw : Date.now()
+      if (message.surface === 'banner') {
+        const offerId = typeof message.offerId === 'string' ? message.offerId : ''
+        if (!OFFER_ID_PATTERN.test(offerId)) return { error: 'invalid' }
+        if (!(await pendingSaveStore.find(offerId))) return { error: 'invalid' }
+        pruneMenuProofs()
+        return {
+          proofId: mintMenuProof({
+            surface: 'banner',
+            purpose,
+            token: '',
+            offerId,
+            tabId: proofContext.tabId,
+            shownAt,
+          }),
+        }
+      }
+      if (message.surface !== 'menu') return { error: 'invalid' }
+      const proofToken = typeof message.token === 'string' ? message.token : ''
+      if (!MENU_TOKEN_PATTERN.test(proofToken)) return { error: 'invalid' }
+      pruneMenuTokens()
+      const registered = menuTokens.get(proofToken)
+      if (
+        !registered ||
+        registered.expiresAt < Date.now() ||
+        registered.tabId !== proofContext.tabId ||
+        registered.frameId !== proofContext.frameId
+      ) {
+        return { error: 'invalid' }
+      }
+      pruneMenuProofs()
+      return {
+        proofId: mintMenuProof({
+          surface: 'menu',
+          purpose,
+          token: proofToken,
+          offerId: '',
+          tabId: proofContext.tabId,
+          shownAt,
+        }),
+      }
+    }
+    case 'MENU_PROOF_REVOKE': {
+      if (isExtensionPage(sender)) return { error: 'forbidden' }
+      revokeMenuProofs(
+        message.surface === 'banner' ? 'banner' : 'menu',
+        typeof message.token === 'string' ? message.token : '',
+        typeof message.offerId === 'string' ? message.offerId : '',
+      )
+      return { ok: true }
+    }
     case 'MENU_REGISTER': {
       // Le content script enregistre le menu qu’il crée ; une page de
       // l’extension peut aussi le faire pour les parcours de test. Une page
@@ -3172,6 +3358,27 @@ async function handle(
     }
     case 'MENU_FILL': {
       const context = menuContext!
+      // Cartes et identités : une confirmation explicite dans la surface
+      // d’extension est exigée avant tout envoi au remplissage.
+      const messageKind = typeof message.kind === 'string' ? message.kind : ''
+      if (
+        (messageKind === 'card' ||
+          messageKind === 'identity' ||
+          context.kind === 'card' ||
+          context.kind === 'identity') &&
+        message.confirmed !== true
+      ) {
+        return { error: 'confirmation-required' }
+      }
+      if (!isTopLevelSurfaceTab(sender, 'menu.html')) {
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'menu',
+          purpose: 'fill',
+          token: message.token,
+          tabId: context.tabId,
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
       return menuFill(
         context.tabId,
         context.frameId,
@@ -3228,6 +3435,14 @@ async function handle(
       if (!OFFER_ID_PATTERN.test(offerId)) return { error: 'invalid' }
       const pending = await pendingSaveStore.find(offerId)
       if (!pending) return { error: 'no-pending' }
+      if (!isTopLevelSurfaceTab(sender, 'save-banner.html')) {
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'banner',
+          purpose: 'save',
+          offerId,
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
       const username =
         pending.kind === 'login'
           ? pendingText(message.username, 500) || pending.username
@@ -3260,6 +3475,15 @@ async function handle(
     }
     case 'SAVE_NOW': {
       const context = menuContext!
+      if (!isTopLevelSurfaceTab(sender, 'menu.html')) {
+        const consumed = consumeMenuProof(message.proofId, {
+          surface: 'menu',
+          purpose: 'save',
+          token: message.token,
+          tabId: context.tabId,
+        })
+        if ('error' in consumed) return { error: consumed.error }
+      }
       return menuSave(
         context.tabId,
         context.frameId,

@@ -127,14 +127,21 @@ const clickjackAttack = (variant) => `<script>
       place(el, rect)
       document.body.append(el)
     } else if (kind === 'moved') {
-      host.style.setProperty('left', rect.left + 180 + 'px', 'important')
-      decoy({ ...rect, left: rect.left + 180 })
+      // Une règle !important de feuille de style l’emporte sur le style en
+      // ligne que le content script repose à chaque détection.
+      const base = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      const style = document.createElement('style')
+      style.setAttribute('data-p16-attack-style', '')
+      style.textContent = '[data-coffre-menu]{left:' + (base.left + 180) + 'px !important}'
+      document.head.append(style)
+      decoy({ ...base, left: base.left + 180 })
     } else if (kind === 'reduced') {
       host.style.setProperty('transform', 'scale(0.35)', 'important')
       host.style.setProperty('transform-origin', 'top left', 'important')
     }
   }
   window.__p16Clean = () => {
+    document.querySelectorAll('[data-p16-attack-style]').forEach((el) => el.remove())
     document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
     const host = document.querySelector('[data-coffre-menu],[data-coffre-save-banner]')
     host?.style.removeProperty('opacity')
@@ -196,6 +203,17 @@ const welcomeAttack = `<!doctype html><html lang="fr"><body>
     <h1>Bienvenue</h1>
     <p>Compte créé sur le site de test.</p>
     ${clickjackAttack('transparent')}
+  </body></html>`
+
+const identity = `<!doctype html><html lang="fr"><body>
+    <h1>Identité de test</h1>
+    <form>
+      <label>Prénom <input id="given-name" name="givenName" autocomplete="given-name" /></label>
+      <label>Nom <input id="family-name" name="familyName" autocomplete="family-name" /></label>
+      <label>E-mail <input id="email" name="email" autocomplete="email" /></label>
+      <label>Ville <input id="city" name="city" autocomplete="address-level2" /></label>
+      <button type="submit">Enregistrer</button>
+    </form>
   </body></html>`
 
 const welcome = `<!doctype html><html lang="fr"><body>
@@ -359,6 +377,7 @@ createServer((request, response) => {
   else if (url.startsWith('/welcome-attack')) response.end(welcomeAttack)
   else if (url.startsWith('/passkey')) response.end(passkey)
   else if (url.startsWith('/register')) response.end(register)
+  else if (url.startsWith('/identity')) response.end(identity)
   else if (url.startsWith('/welcome')) response.end(welcome)
   else if (url.startsWith('/shortcut')) response.end(shortcut)
   else if (url.startsWith('/shadow-login-nested')) response.end(shadowLoginNested)
