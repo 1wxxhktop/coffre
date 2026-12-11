@@ -85,7 +85,7 @@ function main() {
     process.exit(1)
   }
   if (scale !== 1 && process.env.GITHUB_ACTIONS === 'true') {
-    console.error('COFFRE_BUDGET_SCALE est interdit en CI : le budget ne se négocie pas par variable d'environnement.')
+    console.error('COFFRE_BUDGET_SCALE est interdit en CI : le budget ne se négocie pas par variable d’environnement.')
     process.exit(1)
   }
   const measured = measureFirstScreen()
