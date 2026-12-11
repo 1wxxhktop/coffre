@@ -424,6 +424,41 @@ appairage) est conservée dans `chrome.storage.local`.
   shadow root fermé. La page ne peut ni lire son DOM, ni envoyer un message
   valide : le content script vérifie `event.source` et `event.origin`. Aucun
   identifiant n’est transmis au content script avant un clic dans ce menu.
+  Avant toute action libérant un secret depuis le menu (remplissage, mot de
+  passe proposé à l’inscription, enregistrement, exclusion du site et
+  délivrance des détails d’une connexion — mot de passe et code TOTP
+  renvoyés à l’iframe du menu), la surface demande une preuve de visibilité
+  au content script : il vérifie que l’hôte et tous ses parents sont affichés
+  (ni `display:none`, ni `visibility:hidden`, ni opacité réduite, ni filtre ou
+  masque), que le rectangle de la surface est celui qu’il a posé et
+  entièrement dans la fenêtre, qu’elle est au premier plan sur une grille
+  dense couvrant tout le rectangle (pas d’environ 28 px, plafond de 144
+  points), plus un balayage généralisé des peintres en
+  `pointer-events:none` recouvrant la surface — tous les éléments, toute
+  position comprise (relative et sticky incluses), qui peignent réellement
+  (fond, image, bordures, contour, texte visible, `backdrop-filter`,
+  `box-shadow` ou contenu remplacé), y compris dans les shadow roots
+  ouverts, hors l’hôte, ses descendants et ses ancêtres (bornes : 20 000
+  éléments et 256 racines shadow au plus par balayage). La surface doit être
+  stable depuis au moins 250 ms et affichée depuis au moins 700 ms. La
+  preuve, à usage unique et valable 3 secondes, est émise par le service
+  worker pour cet onglet, ce cadre, cette action et ce jeton de menu ;
+  l’horodatage d’affichage transmis au mint est refusé s’il est futur ou
+  antérieur de plus de 10 minutes. Un moniteur profond rejoue la grille et
+  ce balayage toutes les 150 ms et révoque les preuves dès que la surface
+  devient illisible. Le secret délivré par les détails reste confiné à
+  l’iframe d’origine extension (illisible par la page) : la preuve exigée
+  avant délivrance vise la cohérence de l’invariant « preuve avant tout
+  secret depuis une surface intégrée », pas une exfiltration directe ;
+  révéler ou copier dans le panneau de détails ne redemande ensuite aucun
+  secret au service worker. Les cartes et les identités demandent en outre
+  une confirmation explicite dans la surface d’extension (site, élément et
+  résumé non sensible) avant le remplissage : le contenu de cette surface
+  (iframe d’origine extension) est hors de portée de la page et la preuve de
+  visibilité est re-vérifiée au clic de confirmation lui-même ; seul le
+  placement et la visibilité de l’hôte restent contrôlés par la page, limite
+  résiduelle assumée (déni de service contre le menu), et non une fenêtre
+  séparée.
 - Après une soumission, le **bandeau d’enregistrement** suit les mêmes règles :
   iframe `save-banner.html` dans un shadow root fermé, URL ne contenant qu’un
   identifiant d’offre aléatoire. Le content script ne reçoit jamais le nom
@@ -434,7 +469,13 @@ appairage) est conservée dans `chrome.storage.local`.
   s’affiche que dans le cadre principal et se ferme après 30 secondes sans
   interaction ; « Plus tard » conserve la proposition dans le popup. Aucune
   permission supplémentaire n’est demandée : le bandeau n’existe que là où le
-  content script est déjà autorisé.
+  content script est déjà autorisé. L’enregistrement et le refus définitif
+  depuis le bandeau intégré exigent la même preuve de visibilité que le menu
+  (surface stable et au premier plan, affichée depuis au moins 700 ms), liée
+  à l’onglet émetteur et au cadre principal ; au mint, l’offre doit en outre
+  appartenir à l’onglet émetteur. La preuve est vérifiée à la consommation
+  (enregistrement et exclusion) avec l’identifiant d’onglet déduit du
+  message, pas du contenu.
 - Un champ `risk` est réservé au signal anti-hameçonnage (Q1) ; tant que Q1
   n’est pas livré, il reste absent et le bouton « Enregistrer » n’est pas
   prioritaire par défaut en cas de signal.
@@ -445,7 +486,8 @@ appairage) est conservée dans `chrome.storage.local`.
   seul un aperçu partiel est affiché. Le secret complet n’est jamais dans le
   DOM de la page, dans l’URL ou dans un stockage : il est transmis une fois, du
   menu d’extension au content script, uniquement après le clic, puis rempli
-  dans le champ et sa confirmation. Aucun formulaire n’est soumis
+  dans le champ et sa confirmation. L’utilisation du mot de passe proposé
+  exige la même preuve de visibilité que le remplissage. Aucun formulaire n’est soumis
   automatiquement. Un formulaire de connexion simple avec
   `current-password` ne déclenche pas cette proposition.
 - Lorsque le lot Q3 sera livré, l’historique du générateur pourra être alimenté
@@ -623,10 +665,32 @@ appairage) est conservée dans `chrome.storage.local`.
   complète. L’import/export FIDO CXF n’est pas encore disponible, et
   l’interception n’est pas revendiquée comme un authentificateur matériel.
 - Limites : le menu dans les champs et l’interception WebAuthn ne sont pas
-  validés en exécution réelle sur Firefox ni empaquetés pour Safari ; la
-  protection contre le clickjacking repose sur le shadow root fermé, le z-index
-  et la validation d’origine, mais une page qui contrôle entièrement son DOM
-  peut toujours gêner l’affichage du menu.
+  validés en exécution réelle sur Firefox ni empaquetés pour Safari.
+  Protection contre le clickjacking : outre le shadow root fermé, le z-index
+  et la validation d’origine, toute action libérant un secret depuis une
+  surface intégrée (menu ou bandeau) exige une preuve fraîche de visibilité
+  (surface affichée, stable, au premier plan, parents compris, délai minimal
+  depuis l’affichage, confirmation supplémentaire pour les cartes et les
+  identités). Limites restantes : une page qui contrôle son DOM peut toujours
+  masquer, recouvrir ou déplacer la surface (déni de service contre le menu) ;
+  la fenêtre de course résiduelle sépare le dernier contrôle approfondi du
+  moniteur (grille + balayage des peintres à chaque tick de 150 ms) de la
+  consommation de la preuve par le service worker : un peintre ajouté juste
+  après un tick ne révoque la preuve qu’au tick suivant, soit une fenêtre
+  réelle de l’ordre d’un intervalle du moniteur (150 ms) plus les délais de
+  consommation, la preuve étant à usage unique, valable 3 secondes et
+  révocable à chaque tick ; un peintre positionné légitime recouvrant la
+  surface fait échouer le contrôle (échec sûr, le remplissage intégré peut
+  être refusé) ; les recouvrements par pseudo-éléments
+  (`::before`/`::after`) en `pointer-events:none` ne sont pas balayés ;
+  une page parente de même origine qui intègre le formulaire dans une iframe
+  peut de toute façon lire les champs remplis après remplissage : la preuve
+  protège la surface, pas les champs de la page parente — borne du modèle,
+  inchangée ; un menu ou un
+  bandeau ouvert dans son propre onglet d’extension (surface de confiance,
+  parcours de test) ne demande pas de preuve. Le popup, le menu contextuel du
+  navigateur et les raccourcis restent des surfaces hors de la page et ne sont
+  pas concernés par cette preuve.
 
 ### 2.10.1 Protection anti-hameçonnage
 

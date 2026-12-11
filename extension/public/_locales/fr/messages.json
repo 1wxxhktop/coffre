@@ -608,6 +608,12 @@
   "saveBanner_errorSave": {
     "message": "Enregistrement impossible dans Coffre."
   },
+  "saveBanner_errorNotVisible": {
+    "message": "Le bandeau n’est pas visible — enregistrement refusé."
+  },
+  "saveBanner_errorNotStable": {
+    "message": "Bandeau pas encore stable, cliquez à nouveau dans un instant."
+  },
   "saveBanner_phishingWarning": {
     "message": "Attention : cette page ne correspond pas au site d’origine. Vérifiez l’adresse avant d’enregistrer."
   },
@@ -799,6 +805,18 @@
   },
   "menu_errorExcluded": {
     "message": "Ce site est exclu de Coffre."
+  },
+  "menu_errorNotVisible": {
+    "message": "Le menu n’est pas visible — remplissage refusé."
+  },
+  "menu_errorNotStable": {
+    "message": "Menu pas encore stable, cliquez à nouveau dans un instant."
+  },
+  "menu_errorConfirmation": {
+    "message": "Confirmation requise avant le remplissage."
+  },
+  "menu_confirmFill": {
+    "message": "Confirmer le remplissage"
   },
   "menu_tabCustom": {
     "message": "Modèles"

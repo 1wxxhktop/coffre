@@ -608,6 +608,12 @@
   "saveBanner_errorSave": {
     "message": "Could not save to Coffre."
   },
+  "saveBanner_errorNotVisible": {
+    "message": "The banner is not visible — saving refused."
+  },
+  "saveBanner_errorNotStable": {
+    "message": "Banner not stable yet — click again in a moment."
+  },
   "saveBanner_phishingWarning": {
     "message": "Warning: this page does not match the original site. Check the address before saving."
   },
@@ -799,6 +805,18 @@
   },
   "menu_errorExcluded": {
     "message": "This site is excluded from Coffre."
+  },
+  "menu_errorNotVisible": {
+    "message": "The menu is not visible — filling refused."
+  },
+  "menu_errorNotStable": {
+    "message": "Menu not stable yet — click again in a moment."
+  },
+  "menu_errorConfirmation": {
+    "message": "Confirmation required before filling."
+  },
+  "menu_confirmFill": {
+    "message": "Confirm filling"
   },
   "menu_tabCustom": {
     "message": "Templates"

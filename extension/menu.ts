@@ -140,6 +140,9 @@ const ERROR_KEYS: Record<string, string> = {
   'cross-origin-frame': 'menu_errorFrame',
   cancelled: 'menu_errorCancelled',
   excluded: 'menu_errorExcluded',
+  'menu-not-visible': 'menu_errorNotVisible',
+  'menu-not-stable': 'menu_errorNotStable',
+  'confirmation-required': 'menu_errorConfirmation',
 }
 
 const MENU_TOKEN = new URLSearchParams(window.location.search).get('token') ?? ''
@@ -150,6 +153,86 @@ function send<T>(payload: Record<string, unknown>): Promise<T> {
 
 function errorText(code: string | undefined): string {
   return t((code && ERROR_KEYS[code]) || 'menu_errorGeneric')
+}
+
+interface ProofResult {
+  proofId?: string
+  error?: string
+  exempt?: boolean
+}
+
+/**
+ * Preuve de visibilité (P16) : la surface intégrée à une page demande au
+ * content script de prouver qu’elle est visible, stable et au premier plan
+ * avant toute action libérant un secret. Ouvert dans son propre onglet
+ * d’extension, le menu est une surface de confiance (exempt).
+ */
+function requestProof(
+  purpose: 'fill' | 'signup' | 'save' | 'never' | 'details',
+): Promise<ProofResult> {
+  if (window.parent === window) return Promise.resolve({ exempt: true })
+  return new Promise((resolve) => {
+    const requestId = 'p' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36)
+    const timer = window.setTimeout(() => {
+      window.removeEventListener('message', onMessage)
+      resolve({ error: 'menu-not-visible' })
+    }, 2000)
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return
+      const data = event.data as { type?: string; requestId?: string; proofId?: string; error?: string }
+      if (data?.type !== 'coffre-proof-result' || data.requestId !== requestId) return
+      window.clearTimeout(timer)
+      window.removeEventListener('message', onMessage)
+      resolve({ proofId: data.proofId, error: data.error })
+    }
+    window.addEventListener('message', onMessage)
+    window.parent.postMessage({ type: 'coffre-proof-request', requestId, purpose }, '*')
+  })
+}
+
+let confirmBox: HTMLDivElement | null = null
+
+function hideConfirmFill(): void {
+  if (!confirmBox) return
+  confirmBox.remove()
+  confirmBox = null
+  if (query.mode !== 'save') results.hidden = false
+}
+
+/** Cartes et identités : confirmation explicite dans la surface d’extension. */
+function showConfirmFill(entry: ExtensionAutofillSummary): void {
+  hideConfirmFill()
+  const box = document.createElement('div')
+  box.className = 'phishing'
+  box.setAttribute('role', 'alert')
+  const text = document.createElement('p')
+  text.textContent =
+    t('menu_confirmFill') +
+    ' « ' +
+    entry.title +
+    ' » — ' +
+    summaryText(entry) +
+    ' · ' +
+    (query.host || t('menu_unknownSite'))
+  const row = document.createElement('div')
+  row.className = 'phishing__actions'
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.className = 'button button--secondary'
+  cancel.textContent = t('phishing_cancel')
+  cancel.addEventListener('click', hideConfirmFill)
+  const confirm = document.createElement('button')
+  confirm.type = 'button'
+  confirm.className = 'button button--primary'
+  confirm.id = 'confirm-fill'
+  confirm.textContent = t('menu_confirmFill')
+  confirm.addEventListener('click', () => void fill(entry, false, true))
+  row.append(cancel, confirm)
+  box.append(text, row)
+  panel.insertBefore(box, results)
+  confirmBox = box
+  results.hidden = true
+  confirm.focus()
 }
 
 function showMessage(text: string, tone: 'info' | 'error' | 'success' = 'info') {
@@ -174,6 +257,7 @@ function showPhishing(
   action: 'fill' | 'save',
   itemId?: string,
 ) {
+  hideConfirmFill()
   pendingPhishing = { assessment, action, itemId }
   phishingText.textContent = phishingTextFor(assessment)
   phishing.hidden = false
@@ -275,11 +359,17 @@ async function prepareStrongPassword(): Promise<void> {
 async function excludeSite(): Promise<void> {
   excludeSiteButton.disabled = true
   try {
+    const proof = await requestProof('never')
+    if (proof.error) {
+      showMessage(errorText(proof.error), 'error')
+      return
+    }
     const response = await send<{ ok?: boolean; error?: string }>({
       type: 'SET_SITE_EXCLUSION',
       host: query.host,
       kind: 'fill',
       excluded: true,
+      proofId: proof.proofId,
     })
     if (!response?.ok) {
       showMessage(errorText(response?.error), 'error')
@@ -297,6 +387,11 @@ async function excludeSite(): Promise<void> {
 async function useStrongPassword(): Promise<void> {
   if (!strongPassword) await prepareStrongPassword()
   if (!strongPassword) return
+  const proof = await requestProof('signup')
+  if (proof.error) {
+    showMessage(errorText(proof.error), 'error')
+    return
+  }
   signupUseButton.disabled = true
   try {
     const response = await send<{ ok?: boolean; error?: string }>({
@@ -305,6 +400,7 @@ async function useStrongPassword(): Promise<void> {
       frameId: query.frameId,
       host: query.host,
       password: strongPassword,
+      proofId: proof.proofId,
     })
     if (!response?.ok) {
       showMessage(errorText(response?.error), 'error')
@@ -374,12 +470,21 @@ async function toggleDetails(
     return
   }
 
+  // La délivrance des détails depuis le menu intégré exige une preuve à
+  // usage unique, comme le remplissage : aucun secret n’est envoyé avant
+  // que le content script ait prouvé la surface visible au premier plan.
+  const proof = await requestProof('details')
+  if (proof.error) {
+    content.replaceChildren(detailsNotice(errorText(proof.error)))
+    return
+  }
   try {
     const response = await send<DetailsResponse>({
       type: 'DETAILS',
       itemId: entry.id,
       host: query.host,
       url: query.url,
+      proofId: proof.proofId,
     })
     if (panel.hidden) return
     if (response.error || !response.details) {
@@ -387,7 +492,7 @@ async function toggleDetails(
       return
     }
     renderLoginDetails(content, response.details, () => {
-      void fill(entry.id)
+      void fill(entry)
     })
   } catch {
     if (!panel.hidden) content.replaceChildren(detailsNotice(t('details_error')))
@@ -395,6 +500,7 @@ async function toggleDetails(
 }
 
 function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
+  hideConfirmFill()
   results.replaceChildren()
   empty.hidden = items.length > 0
   empty.textContent = items.length
@@ -476,7 +582,7 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     fillButton.textContent = t('menu_fill')
     fillButton.title = `${t('menu_fill')} — ${entry.title}`
     fillButton.setAttribute('aria-label', `${t('menu_fill')} — ${entry.title}`)
-    fillButton.addEventListener('click', () => void fill(entry.id))
+    fillButton.addEventListener('click', () => void fill(entry))
 
     head.append(fillButton)
     item.append(head)
@@ -502,7 +608,22 @@ async function load(queryText: string): Promise<void> {
   renderResults(response.items ?? [], response.recentId)
 }
 
-async function fill(itemId: string, overridePhishing = false) {
+async function fill(
+  entry: ExtensionAutofillSummary,
+  overridePhishing = false,
+  confirmed = false,
+) {
+  const itemId = entry.id
+  if (!confirmed && (kind === 'card' || kind === 'identity')) {
+    showConfirmFill(entry)
+    return
+  }
+  hideConfirmFill()
+  const proof = await requestProof('fill')
+  if (proof.error) {
+    showMessage(errorText(proof.error), 'error')
+    return
+  }
   try {
     const response = await send<FillResponse>({
       type: 'MENU_FILL',
@@ -514,6 +635,8 @@ async function fill(itemId: string, overridePhishing = false) {
       kind,
       includeSensitive: kind === 'card' && includeSensitive.checked,
       overridePhishing,
+      proofId: proof.proofId,
+      confirmed: confirmed || undefined,
     })
     if (response.error === 'phishing-warning' && response.phishing) {
       showPhishing(response.phishing, 'fill', itemId)
@@ -569,6 +692,11 @@ async function loadSaveStatus() {
 async function save(overridePhishing = false) {
   saveButton.disabled = true
   try {
+    const proof = await requestProof('save')
+    if (proof.error) {
+      showMessage(errorText(proof.error), 'error')
+      return
+    }
     const response = await send<{
       ok?: boolean
       updated?: boolean
@@ -579,6 +707,7 @@ async function save(overridePhishing = false) {
       tabId: query.tabId,
       frameId: query.frameId,
       overridePhishing,
+      proofId: proof.proofId,
     })
     if (response.error === 'phishing-warning' && response.phishing) {
       showPhishing(response.phishing, 'save')

@@ -57,6 +57,8 @@ const ERROR_KEYS: Record<string, string> = {
   forbidden: 'error_generic',
   invalid: 'error_generic',
   excluded: 'error_excluded',
+  'menu-not-visible': 'saveBanner_errorNotVisible',
+  'menu-not-stable': 'saveBanner_errorNotStable',
 }
 
 function send<T>(payload: Record<string, unknown>): Promise<T> {
@@ -65,6 +67,39 @@ function send<T>(payload: Record<string, unknown>): Promise<T> {
 
 function errorText(code: string | undefined): string {
   return t((code && ERROR_KEYS[code]) || 'error_generic')
+}
+
+interface ProofResult {
+  proofId?: string
+  error?: string
+  exempt?: boolean
+}
+
+/**
+ * Preuve de visibilité (P16) : intégré à une page, le bandeau demande au
+ * content script de prouver qu’il est visible, stable et au premier plan
+ * avant d’enregistrer. Ouvert dans son propre onglet d’extension, il est une
+ * surface de confiance (exempt).
+ */
+function requestProof(purpose: 'save' | 'never'): Promise<ProofResult> {
+  if (window.parent === window) return Promise.resolve({ exempt: true })
+  return new Promise((resolve) => {
+    const requestId = 'p' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36)
+    const timer = window.setTimeout(() => {
+      window.removeEventListener('message', onMessage)
+      resolve({ error: 'menu-not-visible' })
+    }, 2000)
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return
+      const data = event.data as { type?: string; requestId?: string; proofId?: string; error?: string }
+      if (data?.type !== 'coffre-proof-result' || data.requestId !== requestId) return
+      window.clearTimeout(timer)
+      window.removeEventListener('message', onMessage)
+      resolve({ proofId: data.proofId, error: data.error })
+    }
+    window.addEventListener('message', onMessage)
+    window.parent.postMessage({ type: 'coffre-proof-request', requestId, purpose }, '*')
+  })
 }
 
 function showMessage(text: string, tone: 'info' | 'success' | 'error'): void {
@@ -142,6 +177,11 @@ async function load(): Promise<void> {
 
 async function save(): Promise<void> {
   if (!view || saving) return
+  const proof = await requestProof('save')
+  if (proof.error) {
+    showMessage(errorText(proof.error), 'error')
+    return
+  }
   saving = true
   saveButton.disabled = true
   laterButton.disabled = true
@@ -156,6 +196,7 @@ async function save(): Promise<void> {
       username:
         view.kind === 'login' ? usernameInput.value.trim() : undefined,
       overridePhishing: view.risk === 'phishing',
+      proofId: proof.proofId,
     })
     if (!response.ok) {
       showMessage(errorText(response.error), 'error')
@@ -181,6 +222,11 @@ async function save(): Promise<void> {
 
 async function never(): Promise<void> {
   if (!view) return
+  const proof = await requestProof('never')
+  if (proof.error) {
+    showMessage(errorText(proof.error), 'error')
+    return
+  }
   neverButton.disabled = true
   try {
     const response = await send<{ ok?: boolean; error?: string }>({
@@ -188,6 +234,8 @@ async function never(): Promise<void> {
       host: view.host,
       kind: 'save',
       excluded: true,
+      offerId: view.offerId,
+      proofId: proof.proofId,
     })
     if (!response?.ok) {
       showMessage(errorText(response?.error), 'error')
