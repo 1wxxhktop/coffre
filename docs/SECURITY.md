@@ -424,6 +424,20 @@ appairage) est conservée dans `chrome.storage.local`.
   shadow root fermé. La page ne peut ni lire son DOM, ni envoyer un message
   valide : le content script vérifie `event.source` et `event.origin`. Aucun
   identifiant n’est transmis au content script avant un clic dans ce menu.
+  Avant toute action libérant un secret depuis le menu (remplissage, mot de
+  passe proposé à l’inscription, enregistrement, exclusion du site), la surface
+  demande une preuve de visibilité au content script : il vérifie que l’hôte et
+  tous ses parents sont affichés (ni `display:none`, ni `visibility:hidden`, ni
+  opacité réduite, ni filtre ou masque), que le rectangle de la surface est
+  celui qu’il a posé et entièrement dans la fenêtre, qu’elle est au premier
+  plan (`elementsFromPoint`, plus balayage des éléments positionnés qui
+  peignent par-dessus malgré `pointer-events:none`), stable depuis au moins
+  250 ms et affichée depuis au moins 700 ms. La preuve, à usage unique et
+  valable 3 secondes, est émise par le service worker pour cet onglet, ce cadre
+  et cette action ; un moniteur révoque les preuves dès que la surface devient
+  illisible. Les cartes et les identités demandent en outre une confirmation
+  explicite dans la surface d’extension (site, élément et résumé non sensible)
+  avant le remplissage.
 - Après une soumission, le **bandeau d’enregistrement** suit les mêmes règles :
   iframe `save-banner.html` dans un shadow root fermé, URL ne contenant qu’un
   identifiant d’offre aléatoire. Le content script ne reçoit jamais le nom
@@ -434,7 +448,9 @@ appairage) est conservée dans `chrome.storage.local`.
   s’affiche que dans le cadre principal et se ferme après 30 secondes sans
   interaction ; « Plus tard » conserve la proposition dans le popup. Aucune
   permission supplémentaire n’est demandée : le bandeau n’existe que là où le
-  content script est déjà autorisé.
+  content script est déjà autorisé. L’enregistrement et le refus définitif
+  depuis le bandeau intégré exigent la même preuve de visibilité que le menu
+  (surface stable et au premier plan, affichée depuis au moins 700 ms).
 - Un champ `risk` est réservé au signal anti-hameçonnage (Q1) ; tant que Q1
   n’est pas livré, il reste absent et le bouton « Enregistrer » n’est pas
   prioritaire par défaut en cas de signal.
@@ -445,7 +461,8 @@ appairage) est conservée dans `chrome.storage.local`.
   seul un aperçu partiel est affiché. Le secret complet n’est jamais dans le
   DOM de la page, dans l’URL ou dans un stockage : il est transmis une fois, du
   menu d’extension au content script, uniquement après le clic, puis rempli
-  dans le champ et sa confirmation. Aucun formulaire n’est soumis
+  dans le champ et sa confirmation. L’utilisation du mot de passe proposé
+  exige la même preuve de visibilité que le remplissage. Aucun formulaire n’est soumis
   automatiquement. Un formulaire de connexion simple avec
   `current-password` ne déclenche pas cette proposition.
 - Lorsque le lot Q3 sera livré, l’historique du générateur pourra être alimenté
@@ -623,10 +640,23 @@ appairage) est conservée dans `chrome.storage.local`.
   complète. L’import/export FIDO CXF n’est pas encore disponible, et
   l’interception n’est pas revendiquée comme un authentificateur matériel.
 - Limites : le menu dans les champs et l’interception WebAuthn ne sont pas
-  validés en exécution réelle sur Firefox ni empaquetés pour Safari ; la
-  protection contre le clickjacking repose sur le shadow root fermé, le z-index
-  et la validation d’origine, mais une page qui contrôle entièrement son DOM
-  peut toujours gêner l’affichage du menu.
+  validés en exécution réelle sur Firefox ni empaquetés pour Safari.
+  Protection contre le clickjacking : outre le shadow root fermé, le z-index
+  et la validation d’origine, toute action libérant un secret depuis une
+  surface intégrée (menu ou bandeau) exige une preuve fraîche de visibilité
+  (surface affichée, stable, au premier plan, parents compris, délai minimal
+  depuis l’affichage, confirmation supplémentaire pour les cartes et les
+  identités). Limites restantes : une page qui contrôle son DOM peut toujours
+  masquer, recouvrir ou déplacer la surface (déni de service contre le menu) ;
+  entre le contrôle du content script et la consommation de la preuve par le
+  service worker, un changement d’affichage survenant à cet instant précis
+  n’est pas rattrapé (fenêtre de quelques millisecondes, preuve à usage unique
+  de 3 secondes et moniteur de révocation continuel) ; les recouvrements par
+  pseudo-éléments en `pointer-events:none` ne sont pas balayés ; un menu ou un
+  bandeau ouvert dans son propre onglet d’extension (surface de confiance,
+  parcours de test) ne demande pas de preuve. Le popup, le menu contextuel du
+  navigateur et les raccourcis restent des surfaces hors de la page et ne sont
+  pas concernés par cette preuve.
 
 ### 2.10.1 Protection anti-hameçonnage
 
