@@ -360,7 +360,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| O11 | Budgets de poids et de vitesse | P0 | 0.18.x | S | À faire | — |
+| O11 | Budgets de poids et de vitesse | P0 | 0.18.x | S | À faire | #198 |
 | O01 | Site docs | P1 | 0.19 | M | À faire | — |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | — |
