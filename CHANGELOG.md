@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Quatre défauts visibles corrigés (U14) : le bouton « Verrouiller » de la
+  barre latérale passe sur sa propre ligne en pleine largeur et ne déborde
+  plus en français ni en anglais ; le monogramme d’un élément prend
+  l’initiale de son titre (celle du domaine seulement si le titre n’a ni
+  lettre ni chiffre, teinte toujours dérivée du domaine) ; le lien des
+  « Points d’attention » du tableau de bord s’appelle désormais « Voir le
+  bilan de sécurité » et est traduit en anglais ; le bouton « Changer le mot
+  de passe » d’une fiche n’est proposé que pour un problème de mot de passe
+  (catégories PASSWORD_ISSUE_CATEGORIES), plus pour un compte sans 2FA au mot
+  de passe solide. Le calcul du score de sécurité est inchangé.
 - Le bouton « Réglages » de la barre latérale ouvre de nouveau la page
   « Général ». Les alertes de conflits et de synchronisation ouvrent toujours
   « Synchronisation ».

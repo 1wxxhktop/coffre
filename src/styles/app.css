@@ -375,8 +375,15 @@ body:has(.app-shell) {
 
 .sidebar__footer-actions {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: var(--space-1);
+}
+
+/* « Verrouiller » prend toute la largeur : son libellé ne doit jamais
+   dépasser la barre latérale, en français comme en anglais. */
+.sidebar__action--lock {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .sidebar__action {

@@ -257,7 +257,7 @@ function monogramForHost(host: string): ServiceVisual {
   }
 }
 
-/** Initiale du titre quand aucun site n’est renseigné. */
+/** Initiale du titre, réservée au repli quand aucun service n’est connu. */
 function monogramForTitle(title: string): ServiceVisual | null {
   const normalized = title
     .normalize('NFD')
@@ -320,6 +320,12 @@ export function serviceForItem(item: VaultItem): ServiceVisual | null {
     const entry = matchHost(host)
     if (entry) {
       return { id: entry.id, label: entry.label, path: entry.icon.path }
+    }
+    const titleVisual = monogramForTitle(item.title)
+    if (titleVisual) {
+      // L’initiale vient du titre ; la teinte reste dérivée du domaine,
+      // donc stable pour un même compte même si le titre change.
+      return { ...titleVisual, tint: monogramForHost(host).tint }
     }
     return monogramForHost(host)
   }

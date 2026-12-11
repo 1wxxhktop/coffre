@@ -175,6 +175,7 @@ export const EN_TEXT: Record<string, string> = {
   'Les éléments qui exposent le plus votre coffre.':
     'The items that expose your vault the most.',
   'Points d’attention': 'Points of attention',
+  'Voir le bilan de sécurité': 'View the security review',
   Récents: 'Recent',
   'Santé du coffre': 'Vault health',
   'Vos derniers éléments utilisés.': 'Your most recently used items.',

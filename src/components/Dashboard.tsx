@@ -440,7 +440,7 @@ export function Dashboard({
                 </p>
               </div>
               <button type="button" className="link-button" onClick={onOpenSecurity}>
-                Tableau de bord
+                {tt('Voir le bilan de sécurité')}
                 <ChevronRight size={14} />
               </button>
             </header>
