@@ -323,9 +323,10 @@ export function serviceForItem(item: VaultItem): ServiceVisual | null {
     }
     const titleVisual = monogramForTitle(item.title)
     if (titleVisual) {
-      // L’initiale vient du titre ; la teinte reste dérivée du domaine,
-      // donc stable pour un même compte même si le titre change.
-      return { ...titleVisual, tint: monogramForHost(host).tint }
+      // L’initiale vient du titre ; l’identifiant et la teinte restent ceux
+      // du domaine, donc stables pour un même compte même si le titre change.
+      const hostVisual = monogramForHost(host)
+      return { ...titleVisual, id: hostVisual.id, tint: hostVisual.tint }
     }
     return monogramForHost(host)
   }
