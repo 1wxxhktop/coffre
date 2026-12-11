@@ -64,6 +64,17 @@ interface MenuHandle {
   anchor: HTMLInputElement
   width: number
   height: number
+  /** Jeton de la surface, enregistré auprès du service worker. */
+  token: string
+  /** Panneau déployé (le mode reste celui de la création : badge/open). */
+  expanded: boolean
+  /** Premier affichage du panneau/bandeau déployé (0 tant qu’il est fermé). */
+  shownAt: number
+  /** Dernier changement de rectangle observé : base du contrôle de stabilité. */
+  stableSince: number
+  lastRectKey: string
+  /** Des preuves ont été révoquées après une perte de visibilité. */
+  revoked: boolean
 }
 
 interface SaveBannerHandle {
@@ -72,6 +83,10 @@ interface SaveBannerHandle {
   offerId: string
   width: number
   height: number
+  shownAt: number
+  stableSince: number
+  lastRectKey: string
+  revoked: boolean
 }
 
 interface PasskeyRelayMessage {
@@ -134,13 +149,15 @@ function removeMenu() {
   menu = null
 }
 
-function positionMenu() {
-  if (!menu) return
+function expectedMenuRect(): {
+  left: number
+  top: number
+  width: number
+  height: number
+} | null {
+  if (!menu) return null
   const rect = menu.anchor.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0 || !isVisible(menu.anchor)) {
-    removeMenu()
-    return
-  }
+  if (rect.width <= 0 || rect.height <= 0 || !isVisible(menu.anchor)) return null
   const width = menu.width
   const height = menu.height
   let left = rect.left + rect.width - width
@@ -152,8 +169,18 @@ function positionMenu() {
   if (top + height > window.innerHeight - 8) {
     top = Math.max(8, rect.top - height - 8)
   }
-  menu.host.style.left = `${Math.round(left)}px`
-  menu.host.style.top = `${Math.round(top)}px`
+  return { left, top, width, height }
+}
+
+function positionMenu() {
+  const expected = expectedMenuRect()
+  if (!expected) {
+    removeMenu()
+    return
+  }
+  if (!menu) return
+  menu.host.style.left = `${Math.round(expected.left)}px`
+  menu.host.style.top = `${Math.round(expected.top)}px`
 }
 
 function setMenuSize(width: number, height: number) {
@@ -167,6 +194,12 @@ function setMenuSize(width: number, height: number) {
   menu.host.style.width = `${boundedWidth}px`
   menu.host.style.height = `${boundedHeight}px`
   positionMenu()
+  // Le panneau déployé devient visible à ce premier dimensionnement.
+  if (boundedWidth > 40 || boundedHeight > 40) {
+    menu.expanded = true
+    if (!menu.shownAt) menu.shownAt = Date.now()
+    ensureSurfaceTimer()
+  }
 }
 
 function isTopFrame(): boolean {
@@ -183,13 +216,29 @@ function removeSaveBanner(): void {
   saveBanner = null
 }
 
-function positionSaveBanner(): void {
-  if (!saveBanner) return
+function expectedBannerRect(): {
+  left: number
+  top: number
+  width: number
+  height: number
+} | null {
+  if (!saveBanner) return null
   const margin = 12
   const width = Math.min(saveBanner.width, Math.max(40, window.innerWidth - margin * 2))
-  saveBanner.host.style.width = `${width}px`
-  saveBanner.host.style.left = `${Math.max(margin, window.innerWidth - width - margin)}px`
-  saveBanner.host.style.top = `${margin}px`
+  return {
+    left: Math.max(margin, window.innerWidth - width - margin),
+    top: margin,
+    width,
+    height: saveBanner.height,
+  }
+}
+
+function positionSaveBanner(): void {
+  const expected = expectedBannerRect()
+  if (!expected || !saveBanner) return
+  saveBanner.host.style.width = `${expected.width}px`
+  saveBanner.host.style.left = `${Math.round(expected.left)}px`
+  saveBanner.host.style.top = `${Math.round(expected.top)}px`
 }
 
 function setSaveBannerSize(width: number, height: number): void {
@@ -200,6 +249,370 @@ function setSaveBannerSize(width: number, height: number): void {
   positionSaveBanner()
 }
 
+/**
+ * Protection anti-détournement de clic (P16).
+ *
+ * La page contrôle le DOM autour de la surface (hôte, styles, ancêtres) : elle
+ * peut la rendre transparente, la recouvrir, la déplacer ou la réduire, puis
+ * placer un leurre cliquable dessus. Avant toute action qui fait sortir un
+ * secret du service worker, la surface demande donc une preuve au content
+ * script, qui vérifie à l’instant T que la surface est visible, à la place
+ * attendue, stable, au premier plan — parents compris — et affichée depuis
+ * un court délai. Le service worker n’accepte que des preuves fraîches, à
+ * usage unique. Un moniteur révoque les preuves dès que la surface devient
+ * illisible.
+ */
+const MENU_MIN_DWELL_MS = 700
+const MENU_STABLE_MS = 250
+
+type SurfaceKind = 'menu' | 'banner'
+
+type SurfaceCheck =
+  | { ok: true }
+  | { ok: false; error: 'menu-not-visible' | 'menu-not-stable'; retryAfterMs?: number }
+
+function surfaceHandle(
+  surface: SurfaceKind,
+): MenuHandle | SaveBannerHandle | null {
+  return surface === 'menu' ? menu : saveBanner
+}
+
+function sampleSurfaceRect(surface: SurfaceKind): void {
+  const handle = surfaceHandle(surface)
+  if (!handle) return
+  const rect = handle.host.getBoundingClientRect()
+  const key = [rect.left, rect.top, rect.width, rect.height]
+    .map((value) => Math.round(value))
+    .join(',')
+  if (handle.lastRectKey !== key) {
+    handle.lastRectKey = key
+    handle.stableSince = Date.now()
+  }
+}
+
+function colorAlpha(color: string): number {
+  const rgba = /^rgba\(([^)]+)\)$/.exec(color.trim())
+  if (!rgba) return color && color !== 'transparent' ? 1 : 0
+  const alpha = Number.parseFloat(rgba[1].split(',')[3] ?? '')
+  return Number.isFinite(alpha) ? alpha : 1
+}
+
+// Un élément en pointer-events:none reste invisible pour elementsFromPoint
+// alors qu’il peut peindre par-dessus la surface : on le détecte ici, par un
+// balayage de toute la surface (pas seulement aux points échantillonnés).
+//
+// Balayage généralisé (P16, audit vague 1) : tous les éléments, toute
+// position comprise (relative et sticky incluses, pas seulement fixed et
+// absolute), dont le rectangle intersecte celui de la surface et qui peignent
+// réellement — fond ou image de fond, bordures ou contour visibles, texte
+// visible, backdrop-filter, box-shadow, ou contenu remplacé — y compris dans
+// les shadow roots ouverts (récursion), en excluant l’hôte, ses descendants
+// et ses ancêtres. Est retenu ce qui peut peindre au-dessus de la surface :
+// l’élément lui-même, ou un ancêtre composé, est positionné (toute valeur
+// autre que static), transformé ou porte un backdrop-filter. Le contenu en
+// flux normal sans ancêtre positionné reste peint sous la surface fixe et
+// n’est pas retenu. Le choix est volontairement conservateur (sens sûr) : un
+// peintre positionné qui recouvre la surface fait échouer le contrôle, même
+// s’il ne gagnerait pas toujours l’empilement face au z-index maximal de
+// l’hôte — la page peut en effet modifier ce z-index ou son contexte
+// d’empilement. Bornes de coût documentées : 20 000 éléments visités et 256
+// racines shadow au plus par balayage (mêmes plafonds que la détection), et
+// le moniteur (toutes les 150 ms) rejoue ce balayage complet à chaque tick.
+const SURFACE_SWEEP_MAX_ELEMENTS = 20_000
+const SURFACE_SWEEP_MAX_ROOTS = 256
+const SURFACE_GRID_MAX_COLS = 12
+const SURFACE_GRID_MAX_ROWS = 12
+const SURFACE_GRID_SPACING_PX = 28
+
+function composedParent(el: Element): Element | null {
+  if (el.parentElement) return el.parentElement
+  const root = el.getRootNode()
+  return root instanceof ShadowRoot ? root.host : null
+}
+
+function composedAncestors(el: Element): Element[] {
+  const ancestors: Element[] = []
+  let node = composedParent(el)
+  while (node) {
+    ancestors.push(node)
+    node = composedParent(node)
+  }
+  return ancestors
+}
+
+function backdropFilterOf(style: CSSStyleDeclaration): string {
+  return style.getPropertyValue('backdrop-filter').trim()
+}
+
+function elementPaints(el: Element, style: CSSStyleDeclaration): boolean {
+  if (colorAlpha(style.backgroundColor) >= 0.05) return true
+  if (style.backgroundImage !== 'none') return true
+  if (style.getPropertyValue('border-image-source').trim() !== 'none') return true
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    if (
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      colorAlpha(style.getPropertyValue(`border-${side}-color`)) >= 0.05
+    ) {
+      return true
+    }
+  }
+  if (
+    Number.parseFloat(style.outlineWidth) > 0 &&
+    colorAlpha(style.outlineColor) >= 0.05
+  ) {
+    return true
+  }
+  const backdrop = backdropFilterOf(style)
+  if (backdrop && backdrop !== 'none') return true
+  if (style.boxShadow && style.boxShadow !== 'none') return true
+  if (
+    colorAlpha(style.color) >= 0.05 &&
+    Number.parseFloat(style.fontSize) > 0 &&
+    Array.from(el.childNodes).some(
+      (node) => node.nodeType === 3 && (node.textContent ?? '').trim().length > 0,
+    )
+  ) {
+    return true
+  }
+  return new Set([
+    'button',
+    'canvas',
+    'embed',
+    'iframe',
+    'img',
+    'input',
+    'object',
+    'select',
+    'svg',
+    'textarea',
+    'video',
+  ]).has(el.localName.toLowerCase())
+}
+
+function couldPaintAbove(
+  el: Element,
+  elStyle: CSSStyleDeclaration,
+  hostAncestors: Set<Element>,
+): boolean {
+  let node: Element | null = el
+  let first = true
+  while (node) {
+    if (hostAncestors.has(node)) return false
+    const style = first ? elStyle : getComputedStyle(node)
+    first = false
+    if (Number.parseFloat(style.opacity) < 0.05) return false
+    const backdrop = backdropFilterOf(style)
+    if (backdrop && backdrop !== 'none') return true
+    if (style.position !== 'static' || style.transform !== 'none') return true
+    node = composedParent(node)
+  }
+  return false
+}
+
+function sweepFindsPainter(
+  host: HTMLElement,
+  surface: { left: number; top: number; width: number; height: number },
+): boolean {
+  const hostAncestors = new Set(composedAncestors(host))
+  const budget = { visited: 0, roots: 0 }
+  const visitRoot = (root: ParentNode): boolean => {
+    budget.roots += 1
+    if (budget.roots > SURFACE_SWEEP_MAX_ROOTS) return false
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      budget.visited += 1
+      if (budget.visited > SURFACE_SWEEP_MAX_ELEMENTS) return false
+      if (el.shadowRoot && visitRoot(el.shadowRoot)) return true
+      if (el === host || host.contains(el) || hostAncestors.has(el)) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) continue
+      if (
+        rect.right <= surface.left + 1 ||
+        rect.left >= surface.left + surface.width - 1 ||
+        rect.bottom <= surface.top + 1 ||
+        rect.top >= surface.top + surface.height - 1
+      ) {
+        continue
+      }
+      const style = getComputedStyle(el)
+      if (style.display === 'none' || style.visibility !== 'visible') continue
+      if (Number.parseFloat(style.opacity) < 0.05) continue
+      if (!elementPaints(el, style)) continue
+      if (!couldPaintAbove(el, style, hostAncestors)) continue
+      return true
+    }
+    return false
+  }
+  return visitRoot(document)
+}
+
+// Grille dense sur le rectangle de la surface (P16, audit vague 1) : pas
+// d’environ 28 px, plafond documenté de 12 × 12 = 144 points. Un leurre
+// limité au seul bouton visé, entre les anciens points d’échantillonnage,
+// est ainsi atteint par la grille ; le balayage ci-dessus le rattrape en
+// outre quelle que soit sa taille, dès qu’il peint. Les centres des zones
+// interactives de la surface sont inaccessibles depuis la page (iframe
+// d’extension en cross-origin, shadow root fermé) : la grille tient lieu de
+// couverture de ces zones.
+function surfaceGridPoints(rect: {
+  left: number
+  top: number
+  width: number
+  height: number
+}): Array<[number, number]> {
+  const cols = Math.min(
+    SURFACE_GRID_MAX_COLS,
+    Math.max(2, Math.ceil(rect.width / SURFACE_GRID_SPACING_PX)),
+  )
+  const rows = Math.min(
+    SURFACE_GRID_MAX_ROWS,
+    Math.max(2, Math.ceil(rect.height / SURFACE_GRID_SPACING_PX)),
+  )
+  const points: Array<[number, number]> = []
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      points.push([
+        rect.left + ((col + 0.5) / cols) * rect.width,
+        rect.top + ((row + 0.5) / rows) * rect.height,
+      ])
+    }
+  }
+  return points
+}
+
+function checkSurface(surface: SurfaceKind): SurfaceCheck {
+  const handle = surfaceHandle(surface)
+  if (!handle || !handle.host.isConnected) {
+    return { ok: false, error: 'menu-not-visible' }
+  }
+  if (surface === 'menu' && (!menu || !menu.expanded)) {
+    return { ok: false, error: 'menu-not-visible' }
+  }
+  const expected = surface === 'menu' ? expectedMenuRect() : expectedBannerRect()
+  if (!expected) return { ok: false, error: 'menu-not-visible' }
+  const rect = handle.host.getBoundingClientRect()
+  // Déplacée ou réduite par la page : le rectangle réel doit rester celui
+  // que le content script a posé.
+  if (
+    Math.abs(rect.left - expected.left) > 2 ||
+    Math.abs(rect.top - expected.top) > 2 ||
+    Math.abs(rect.width - expected.width) > 2 ||
+    Math.abs(rect.height - expected.height) > 2 ||
+    rect.width < 40 ||
+    rect.height < 40 ||
+    rect.left < -1 ||
+    rect.top < -1 ||
+    rect.right > window.innerWidth + 1 ||
+    rect.bottom > window.innerHeight + 1
+  ) {
+    return { ok: false, error: 'menu-not-visible' }
+  }
+  // Hôte et tous ses parents : un ancêtre masqué rend la surface illisible.
+  for (let el: HTMLElement | null = handle.host; el; el = el.parentElement) {
+    const style = getComputedStyle(el)
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse' ||
+      Number.parseFloat(style.opacity) < 0.95 ||
+      style.filter !== 'none' ||
+      style.clipPath !== 'none' ||
+      (el === handle.host && style.pointerEvents === 'none')
+    ) {
+      return { ok: false, error: 'menu-not-visible' }
+    }
+  }
+  // Contrôle profond systématique (grille + balayage des peintres) : le
+  // moniteur périodique et la demande de preuve utilisent le même chemin.
+  for (const [x, y] of surfaceGridPoints(rect)) {
+    if (document.elementsFromPoint(x, y)[0] !== handle.host) {
+      return { ok: false, error: 'menu-not-visible' }
+    }
+  }
+  if (sweepFindsPainter(handle.host, rect)) {
+    return { ok: false, error: 'menu-not-visible' }
+  }
+  sampleSurfaceRect(surface)
+  const now = Date.now()
+  if (!handle.shownAt) handle.shownAt = now
+  const retryAfterMs = Math.max(
+    MENU_MIN_DWELL_MS - (now - handle.shownAt),
+    MENU_STABLE_MS - (now - handle.stableSince),
+    0,
+  )
+  if (retryAfterMs > 0) {
+    return { ok: false, error: 'menu-not-stable', retryAfterMs }
+  }
+  return { ok: true }
+}
+
+let surfaceTimer: number | undefined
+
+function ensureSurfaceTimer(): void {
+  if (surfaceTimer !== undefined) return
+  surfaceTimer = window.setInterval(sampleSurfaces, 150)
+}
+
+function sampleSurfaces(): void {
+  if (!menu && !saveBanner) {
+    if (surfaceTimer !== undefined) window.clearInterval(surfaceTimer)
+    surfaceTimer = undefined
+    return
+  }
+  for (const surface of ['menu', 'banner'] as const) {
+    const handle = surfaceHandle(surface)
+    if (!handle) continue
+    if (surface === 'menu' && menu && !menu.expanded) continue
+    if (!checkSurface(surface).ok) {
+      if (!handle.revoked) {
+        handle.revoked = true
+        void send({
+          type: 'MENU_PROOF_REVOKE',
+          surface,
+          token: surface === 'menu' ? menu?.token : undefined,
+          offerId: surface === 'banner' ? saveBanner?.offerId : undefined,
+        }).catch(() => undefined)
+      }
+    } else {
+      handle.revoked = false
+    }
+  }
+}
+
+const PROOF_PURPOSES = new Set(['fill', 'signup', 'save', 'never', 'details'])
+
+async function answerProofRequest(
+  surface: SurfaceKind,
+  requestId: string,
+  purpose: string,
+): Promise<void> {
+  const target =
+    surface === 'menu' ? menu?.iframe.contentWindow : saveBanner?.iframe.contentWindow
+  if (!target) return
+  const reply = (payload: Record<string, unknown>) => {
+    target.postMessage({ type: 'coffre-proof-result', requestId, ...payload }, MENU_ORIGIN)
+  }
+  const check = checkSurface(surface)
+  if (!check.ok) {
+    reply({ error: check.error, retryAfterMs: check.retryAfterMs ?? 0 })
+    return
+  }
+  const handle = surfaceHandle(surface)
+  if (!handle) return
+  try {
+    const response = await send<{ proofId?: string; error?: string }>({
+      type: 'MENU_PROOF_MINT',
+      surface,
+      purpose,
+      token: surface === 'menu' ? menu?.token : undefined,
+      offerId: surface === 'banner' ? saveBanner?.offerId : undefined,
+      shownAt: handle.shownAt,
+    })
+    if (response?.proofId) reply({ proofId: response.proofId })
+    else reply({ error: response?.error ?? 'menu-not-visible' })
+  } catch {
+    reply({ error: 'menu-not-visible' })
+  }
+}
 /**
  * Bandeau d’enregistrement dans une iframe d’origine extension, placée dans un
  * shadow root fermé. La page ne reçoit que l’identifiant opaque de l’offre.
@@ -247,8 +660,19 @@ function showSaveBanner(offerId: string): void {
   shadow.append(iframe)
   document.documentElement.append(host)
 
-  saveBanner = { host, iframe, offerId, width: 380, height: 210 }
+  saveBanner = {
+    host,
+    iframe,
+    offerId,
+    width: 380,
+    height: 210,
+    shownAt: Date.now(),
+    stableSince: Date.now(),
+    lastRectKey: '',
+    revoked: false,
+  }
   positionSaveBanner()
+  ensureSurfaceTimer()
 }
 
 async function refreshSaveBanner(): Promise<void> {
@@ -400,8 +824,15 @@ function showMenu(
     anchor,
     width: initialWidth,
     height: initialHeight,
+    token,
+    expanded: mode !== 'badge',
+    shownAt: mode === 'badge' ? 0 : Date.now(),
+    stableSince: Date.now(),
+    lastRectKey: '',
+    revoked: false,
   }
   positionMenu()
+  if (mode !== 'badge') ensureSurfaceTimer()
 }
 
 function refreshDetection(): void {
@@ -918,6 +1349,20 @@ window.addEventListener('message', (event) => {
     dismissedUntil = Date.now() + 5_000
     removeMenu()
   }
+})
+
+window.addEventListener('message', (event) => {
+  const fromMenu = Boolean(menu && event.source === (menu as MenuHandle).iframe.contentWindow)
+  const fromBanner = Boolean(
+    saveBanner && event.source === (saveBanner as SaveBannerHandle).iframe.contentWindow,
+  )
+  if ((!fromMenu && !fromBanner) || event.origin !== MENU_ORIGIN) return
+  const data = event.data as { type?: string; requestId?: string; purpose?: string }
+  if (data?.type !== 'coffre-proof-request') return
+  const requestId = typeof data.requestId === 'string' ? data.requestId : ''
+  const purpose = typeof data.purpose === 'string' ? data.purpose : ''
+  if (!requestId || requestId.length > 64 || !PROOF_PURPOSES.has(purpose)) return
+  void answerProofRequest(fromMenu ? 'menu' : 'banner', requestId, purpose)
 })
 
 window.addEventListener('message', (event) => {

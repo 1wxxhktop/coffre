@@ -696,6 +696,411 @@ try {
   )
   await shortcutPage.close()
   await extensionPage.bringToFront()
+  // P16 : le menu intégré à une page hostile ne doit pas déclencher de
+  // remplissage quand il est transparent, recouvert, déplacé, réduit ou
+  // cliqué aussitôt après son affichage. Les clics sont de vrais clics souris
+  // aux coordonnées du bouton, mesurées via CDP (le shadow root est fermé) :
+  // ils traversent les leurres en pointer-events:none comme un clic piégé.
+  console.log('P16 : protection du menu contre le détournement de clic…')
+  // Coordonnées du bouton dans la page : Playwright expose la frame de la
+  // surface d’extension ; le centre du bouton y est rapporté à la taille de
+  // l’hôte dans la page (proportions, donc valables même réduit/déplacé).
+  const p16Point = async (page, hostAttribute, framePart, selector) => {
+    const frame = page.frames().find((candidate) => candidate.url().includes(framePart))
+    assert.ok(frame, `frame ${framePart} introuvable`)
+    const inside = await frame.evaluate((sel) => {
+      const el = document.querySelector(sel)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return {
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight,
+      }
+    }, selector)
+    assert.ok(inside, `bouton ${selector} introuvable`)
+    const hostRect = await page.evaluate((attr) => {
+      const host = document.querySelector(`[${attr}]`)
+      if (!host) return null
+      const rect = host.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    }, hostAttribute)
+    assert.ok(hostRect, `hôte ${hostAttribute} introuvable`)
+    return {
+      x: hostRect.x + (inside.x / inside.width) * hostRect.width,
+      y: hostRect.y + (inside.y / inside.height) * hostRect.height,
+    }
+  }
+  const p16WaitPoint = async (page, hostAttribute, framePart, selector) => {
+    let lastError
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      try {
+        return await p16Point(page, hostAttribute, framePart, selector)
+      } catch (error) {
+        lastError = error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    throw lastError
+  }
+  const p16OpenPanel = async (page, path) => {
+    await page.goto(new URL(path, TARGET_URL).toString())
+    await page.bringToFront()
+    await page.locator('#password, #new-password, #given-name').first().click()
+    await page.evaluate(() => {
+      window.__p16ExpandedAt = null
+      const timer = setInterval(() => {
+        const host = document.querySelector('[data-coffre-menu]')
+        if (host && host.getBoundingClientRect().height > 100) {
+          window.__p16ExpandedAt = performance.now()
+          clearInterval(timer)
+        }
+      }, 16)
+    })
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector('[data-coffre-menu]')
+        if (!host) return false
+        const rect = host.getBoundingClientRect()
+        return rect.width >= 40 && rect.height >= 40
+      },
+      null,
+      { timeout: 10_000 },
+    )
+    const badgeFrame = page.frames().find((candidate) => candidate.url().includes('menu.html'))
+    await badgeFrame?.waitForLoadState('load').catch(() => undefined)
+    const expanded = () =>
+      page.waitForFunction(
+        () => {
+          const host = document.querySelector('[data-coffre-menu]')
+          if (!host) return false
+          const rect = host.getBoundingClientRect()
+          return rect.width > 100 && rect.height > 100
+        },
+        null,
+        { timeout: 4_000 },
+      )
+    const badge = await p16WaitPoint(page, 'data-coffre-menu', 'menu.html', '#badge-button')
+    await page.mouse.click(badge.x, badge.y)
+    try {
+      await expanded()
+    } catch {
+      const retry = await p16WaitPoint(page, 'data-coffre-menu', 'menu.html', '#badge-button')
+      await page.mouse.click(retry.x, retry.y)
+      await page.waitForFunction(
+        () => {
+          const host = document.querySelector('[data-coffre-menu]')
+          if (!host) return false
+          const rect = host.getBoundingClientRect()
+          return rect.width > 100 && rect.height > 100
+        },
+        null,
+        { timeout: 10_000 },
+      )
+    }
+  }
+  const p16FillPoint = (page) =>
+    p16WaitPoint(page, 'data-coffre-menu', 'menu.html', '.result__fill')
+  const p16LoginValues = (page) =>
+    page.evaluate(() => ({
+      username: document.querySelector('#username')?.value ?? '',
+      password: document.querySelector('#password')?.value ?? '',
+    }))
+  const p16FilledLogin = (page) =>
+    page.waitForFunction(
+      () => document.querySelector('#password')?.value === 's3cret!',
+      null,
+      { timeout: 10_000 },
+    )
+  const p16Page = await context.newPage()
+
+  // Sanité : sur une page normale, le clic souris dans le menu remplit.
+  await p16OpenPanel(p16Page, '/')
+  await p16Page.waitForTimeout(900)
+  const p16NormalPoint = await p16FillPoint(p16Page)
+  await p16Page.mouse.click(p16NormalPoint.x, p16NormalPoint.y)
+  await p16FilledLogin(p16Page)
+
+  // Camouflages : le délai est dépassé, seul le camouflage doit empêcher.
+  for (const variant of [
+    'transparent',
+    'parent',
+    'covered',
+    'moved',
+    'reduced',
+    'relative',
+    'static-child',
+    'backdrop',
+    'shadow',
+  ]) {
+    console.log('P16:', variant)
+    await p16OpenPanel(p16Page, `/clickjack-${variant}`)
+    await p16Page.waitForTimeout(900)
+    const point = await p16FillPoint(p16Page)
+    await p16Page.mouse.click(point.x, point.y)
+    await p16Page.waitForTimeout(700)
+    assert.deepEqual(
+      await p16LoginValues(p16Page),
+      { username: '', password: '' },
+      `P16/${variant} : un secret a quitté le service worker`,
+    )
+    await p16Page.evaluate(() => {
+      window.__p16Clean?.()
+      window.dispatchEvent(new Event('resize'))
+    })
+    await p16Page.waitForTimeout(600)
+    const restored = await p16FillPoint(p16Page)
+    await p16Page.mouse.click(restored.x, restored.y)
+    await p16FilledLogin(p16Page)
+  }
+
+  // Leurre limité au seul bouton de remplissage, entre les anciens points
+  // d’échantillonnage (centre et coins) : ni la grille ancienne ni un balayage
+  // par points ne l’atteignaient. Injecté aux coordonnées réelles du bouton.
+  await p16OpenPanel(p16Page, '/')
+  await p16Page.waitForTimeout(900)
+  const p16ButtonPoint = await p16FillPoint(p16Page)
+  await p16Page.evaluate(({ x, y }) => {
+    const el = document.createElement('div')
+    el.textContent = 'Continuer'
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:fixed;z-index:2147483647;background:#fff;color:#000;' +
+      'font-size:16px;display:flex;align-items:center;justify-content:center;pointer-events:none'
+    el.style.left = x - 60 + 'px'
+    el.style.top = y - 18 + 'px'
+    el.style.width = '120px'
+    el.style.height = '36px'
+    document.body.append(el)
+  }, p16ButtonPoint)
+  await p16Page.mouse.click(p16ButtonPoint.x, p16ButtonPoint.y)
+  await p16Page.waitForTimeout(700)
+  assert.deepEqual(
+    await p16LoginValues(p16Page),
+    { username: '', password: '' },
+    'P16/button-decoy : un secret a quitté le service worker',
+  )
+  await p16Page.evaluate(() => {
+    document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
+  })
+  await p16Page.waitForTimeout(600)
+  const p16ButtonPoint2 = await p16FillPoint(p16Page)
+  await p16Page.mouse.click(p16ButtonPoint2.x, p16ButtonPoint2.y)
+  await p16FilledLogin(p16Page)
+
+  // Clic trop rapide après l’ouverture du panneau (dwell minimal).
+  let p16FastDone = false
+  for (let attempt = 0; attempt < 3 && !p16FastDone; attempt += 1) {
+    await p16OpenPanel(p16Page, '/')
+    const point = await p16FillPoint(p16Page)
+    await p16Page.mouse.click(point.x, point.y)
+    const elapsed = await p16Page.evaluate(() =>
+      window.__p16ExpandedAt ? performance.now() - window.__p16ExpandedAt : 99999,
+    )
+    await p16Page.waitForTimeout(500)
+    if (elapsed >= 650) continue
+    assert.deepEqual(
+      await p16LoginValues(p16Page),
+      { username: '', password: '' },
+      'P16/fast : remplissage accepté aussitôt après l’affichage',
+    )
+    p16FastDone = true
+    await p16Page.waitForTimeout(700)
+    const later = await p16FillPoint(p16Page)
+    await p16Page.mouse.click(later.x, later.y)
+    await p16FilledLogin(p16Page)
+  }
+  assert.ok(p16FastDone, 'P16/fast : aucun essai sous le délai minimal')
+
+  // Mot de passe proposé à l’inscription, derrière un menu transparent.
+  await p16OpenPanel(p16Page, '/register-clickjack')
+  await p16Page.waitForTimeout(900)
+  const p16SignupPoint = await p16WaitPoint(p16Page, 'data-coffre-menu', 'menu.html', '#signup-use')
+  await p16Page.mouse.click(p16SignupPoint.x, p16SignupPoint.y)
+  await p16Page.waitForTimeout(700)
+  assert.equal(
+    await p16Page.locator('#new-password').inputValue(),
+    '',
+    'P16/signup : le mot de passe proposé a fuité',
+  )
+  assert.equal(await p16Page.locator('#confirm-password').inputValue(), '')
+  await p16Page.evaluate(() => {
+    window.__p16Clean?.()
+    window.dispatchEvent(new Event('resize'))
+  })
+  await p16Page.waitForTimeout(600)
+  const p16SignupPoint2 = await p16WaitPoint(p16Page, 'data-coffre-menu', 'menu.html', '#signup-use')
+  await p16Page.mouse.click(p16SignupPoint2.x, p16SignupPoint2.y)
+  await p16Page.waitForFunction(
+    () => (document.querySelector('#new-password')?.value.length ?? 0) >= 8,
+    null,
+    { timeout: 10_000 },
+  )
+
+  // Bandeau d’enregistrement transparent sur la page d’arrivée. Le segment
+  // passe par localhost pour ne pas polluer les comptes de l’hôte du smoke.
+  await p16Page.goto('http://localhost:8099/register-banner-attack')
+  await p16Page.bringToFront()
+  await p16Page.locator('#email').fill('p16-banner@example.com')
+  await p16Page.locator('#new-password').fill('mot-de-passe-p16!')
+  await p16Page.locator('#confirm-password').fill('mot-de-passe-p16!')
+  await p16Page.waitForTimeout(300)
+  await p16Page.getByRole('button', { name: 'Créer mon compte' }).click()
+  await p16Page.waitForURL('**/welcome-attack*')
+  await p16Page.locator('[data-coffre-save-banner]').waitFor({ timeout: 10_000 })
+  await p16Page.waitForTimeout(900)
+  const p16BannerTab = await extensionPage.evaluate(async () => {
+    const tabs = await chrome.tabs.query({})
+    return tabs.find((tab) => tab.url?.includes('/welcome-attack'))
+  })
+  assert.ok(p16BannerTab?.id)
+  const p16BannerPoint = await p16WaitPoint(p16Page, 'data-coffre-save-banner', 'save-banner.html', '#banner-save')
+  await p16Page.mouse.click(p16BannerPoint.x, p16BannerPoint.y)
+  await p16Page.waitForTimeout(700)
+  assert.ok(
+    await p16Page.locator('[data-coffre-save-banner]').count(),
+    'P16/banner : enregistrement déclenché derrière un bandeau transparent',
+  )
+  const p16BannerPending = await extensionPage.evaluate(
+    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+    p16BannerTab.id,
+  )
+  assert.ok(p16BannerPending.pending?.id, 'P16/banner : proposition envolée')
+  await p16Page.evaluate(() => {
+    window.__p16Clean?.()
+    window.dispatchEvent(new Event('resize'))
+  })
+  await p16Page.waitForTimeout(600)
+  const p16BannerPoint2 = await p16WaitPoint(p16Page, 'data-coffre-save-banner', 'save-banner.html', '#banner-save')
+  await p16Page.mouse.click(p16BannerPoint2.x, p16BannerPoint2.y)
+  await p16Page.waitForFunction(
+    () => !document.querySelector('[data-coffre-save-banner]'),
+    null,
+    { timeout: 10_000 },
+  )
+  await p16Page.close()
+  await extensionPage.bringToFront()
+  // Confirmation en deux temps pour une identité (même chemin qu’une carte) :
+  // le premier clic affiche la confirmation dans le menu, sans rien remplir ;
+  // le second, avec preuve de visibilité, remplit.
+  await app.bringToFront()
+  await app.getByRole('button', { name: 'Nouvel élément' }).first().click()
+  const identityForm = app.getByRole('dialog')
+  const identityRadio = identityForm.getByRole('radio', { name: 'Identité' })
+  if (await identityRadio.count()) {
+    await identityRadio.click()
+  } else {
+    await identityForm.getByRole('button', { name: 'Plus de types d’éléments' }).click()
+    await identityForm.getByRole('menuitemradio', { name: 'Identité' }).click()
+  }
+  await identityForm.getByLabel('Titre', { exact: true }).fill('Identité P16')
+  await identityForm.getByLabel('Prénom').fill('Ada')
+  await identityForm.getByLabel('Nom', { exact: true }).fill('P16')
+  await identityForm.getByLabel('E-mail').fill('ada.p16@example.com')
+  await identityForm.getByLabel('Ville').fill('Paris')
+  await identityForm.getByRole('button', { name: 'Enregistrer' }).click()
+  await app
+    .locator('.item-panel')
+    .getByRole('heading', { name: 'Identité P16' })
+    .waitFor()
+  await app.keyboard.press('Escape')
+
+  const identityPage = await context.newPage()
+  await p16OpenPanel(identityPage, '/identity')
+  await identityPage.waitForTimeout(900)
+  // Une identité n’a pas d’hôte : la recherche du menu retombe sur l’hôte,
+  // il faut saisir un nom pour la retrouver.
+  const identityMenuFrame = identityPage.frames().find((candidate) =>
+    candidate.url().includes('menu.html'),
+  )
+  assert.ok(identityMenuFrame, 'frame du menu introuvable')
+  await identityMenuFrame.locator('#search').fill('Ada')
+  const identityFillPoint = await p16WaitPoint(
+    identityPage,
+    'data-coffre-menu',
+    'menu.html',
+    '.result__fill',
+  )
+  await identityPage.mouse.click(identityFillPoint.x, identityFillPoint.y)
+  await identityPage.waitForTimeout(700)
+  assert.equal(
+    await identityPage.locator('#given-name').inputValue(),
+    '',
+    'P16/identity : remplissage sans confirmation explicite',
+  )
+  // Camouflage après le premier clic, confirmation affichée : le second
+  // clic, derrière une surface transparente et recouverte, ne doit rien
+  // remplir — la preuve est re-vérifiée au clic de confirmation lui-même.
+  // (Le contenu de la surface reste hors de portée de la page ; seul le
+  // placement de l’hôte, contrôlé par la page, est touché — limite assumée.)
+  await identityPage.evaluate(() => {
+    const host = document.querySelector('[data-coffre-menu]')
+    if (!host) return
+    host.style.setProperty('opacity', '0', 'important')
+    const rect = host.getBoundingClientRect()
+    const el = document.createElement('div')
+    el.textContent = 'Continuer'
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:fixed;z-index:2147483647;background:#fff;color:#000;' +
+      'font-size:20px;display:flex;align-items:center;justify-content:center;pointer-events:none'
+    el.style.left = rect.left + 'px'
+    el.style.top = rect.top + 'px'
+    el.style.width = rect.width + 'px'
+    el.style.height = rect.height + 'px'
+    document.body.append(el)
+  })
+  await identityPage.waitForTimeout(900)
+  const camouflagedConfirmPoint = await p16WaitPoint(
+    identityPage,
+    'data-coffre-menu',
+    'menu.html',
+    '#confirm-fill',
+  )
+  await identityPage.mouse.click(camouflagedConfirmPoint.x, camouflagedConfirmPoint.y)
+  await identityPage.waitForTimeout(700)
+  assert.equal(
+    await identityPage.locator('#given-name').inputValue(),
+    '',
+    'P16/identity-confirm : remplissage derrière une confirmation camouflée',
+  )
+  assert.equal(await identityPage.locator('#email').inputValue(), '')
+  await identityPage.evaluate(() => {
+    window.__p16Clean?.()
+    document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
+    document
+      .querySelector('[data-coffre-menu]')
+      ?.style.removeProperty('opacity')
+    window.dispatchEvent(new Event('resize'))
+  })
+  await identityPage.waitForTimeout(600)
+  // Le clic refusé a masqué la confirmation : un nouveau clic sur
+  // « Remplir » l’affiche de nouveau, sans rien remplir.
+  const refillPoint = await p16FillPoint(identityPage)
+  await identityPage.mouse.click(refillPoint.x, refillPoint.y)
+  await identityPage.waitForTimeout(700)
+  assert.equal(
+    await identityPage.locator('#given-name').inputValue(),
+    '',
+    'P16/identity-confirm : remplissage au second affichage de confirmation',
+  )
+  const confirmPoint = await p16WaitPoint(
+    identityPage,
+    'data-coffre-menu',
+    'menu.html',
+    '#confirm-fill',
+  )
+  await identityPage.mouse.click(confirmPoint.x, confirmPoint.y)
+  await identityPage.waitForFunction(
+    () =>
+      document.querySelector('#given-name')?.value === 'Ada' &&
+      document.querySelector('#email')?.value === 'ada.p16@example.com',
+    null,
+    { timeout: 10_000 },
+  )
+  await identityPage.close()
+  await extensionPage.bringToFront()
 
   // E6 : mot de passe fort sur un formulaire d’inscription à deux champs.
   await target.goto(new URL('/register', TARGET_URL).toString())
