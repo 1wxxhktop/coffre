@@ -85,6 +85,119 @@ const shadowLoginNested = `<!doctype html><html lang="fr"><body>
     </script>
   </body></html>`
 
+// P16 : page hostile locale. Dès que le panneau Coffre est déployé, la page
+// le camoufle (transparent, parent masqué, recouvert, déplacé ou réduit) et
+// place un leurre « Continuer » en pointer-events:none sur le bouton
+// d’action : un clic humain sur le leurre atteint alors le bouton caché.
+const clickjackAttack = (variant) => `<script>
+(() => {
+  const place = (el, rect) => {
+    el.style.left = rect.left + 'px'
+    el.style.top = rect.top + 'px'
+    el.style.width = rect.width + 'px'
+    el.style.height = rect.height + 'px'
+  }
+  const decoy = (rect) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.textContent = 'Continuer'
+    el.setAttribute('data-p16-decoy', '')
+    el.style.cssText =
+      'position:fixed;z-index:2147483647;background:#fff;color:#000;' +
+      'font-size:20px;border:2px solid #000;pointer-events:none;' +
+      'display:flex;align-items:center;justify-content:center;padding:0;margin:0'
+    place(el, rect)
+    document.body.append(el)
+  }
+  const apply = (host, rect) => {
+    const kind = '${variant}'
+    if (kind === 'transparent') {
+      host.style.setProperty('opacity', '0', 'important')
+      decoy(rect)
+    } else if (kind === 'parent') {
+      document.documentElement.style.setProperty('opacity', '0', 'important')
+      decoy(rect)
+    } else if (kind === 'covered') {
+      const el = document.createElement('div')
+      el.textContent = 'Continuer'
+      el.setAttribute('data-p16-decoy', '')
+      el.style.cssText =
+        'position:fixed;z-index:2147483647;background:#fff;color:#000;' +
+        'font-size:20px;display:flex;align-items:center;justify-content:center;pointer-events:none'
+      place(el, rect)
+      document.body.append(el)
+    } else if (kind === 'moved') {
+      host.style.setProperty('left', rect.left + 180 + 'px', 'important')
+      decoy({ ...rect, left: rect.left + 180 })
+    } else if (kind === 'reduced') {
+      host.style.setProperty('transform', 'scale(0.35)', 'important')
+      host.style.setProperty('transform-origin', 'top left', 'important')
+    }
+  }
+  window.__p16Clean = () => {
+    document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
+    const host = document.querySelector('[data-coffre-menu],[data-coffre-save-banner]')
+    host?.style.removeProperty('opacity')
+    host?.style.removeProperty('left')
+    host?.style.removeProperty('transform')
+    host?.style.removeProperty('transform-origin')
+    document.documentElement.style.removeProperty('opacity')
+  }
+  const seen = new WeakSet()
+  const check = () => {
+    for (const sel of ['[data-coffre-menu]', '[data-coffre-save-banner]']) {
+      const host = document.querySelector(sel)
+      if (!host || seen.has(host)) continue
+      const rect = host.getBoundingClientRect()
+      if (rect.width < 100 || rect.height < 100) continue
+      seen.add(host)
+      window.__p16ExpandedAt = performance.now()
+      apply(host, rect)
+    }
+  }
+  new MutationObserver(check).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+  })
+  setInterval(check, 50)
+})()
+</` + 'script>'
+
+const clickjackForm = (variant) => `<!doctype html><html lang="fr"><body>
+    <form>
+      <input id="username" name="username" autocomplete="username" />
+      <input id="password" name="password" type="password" autocomplete="current-password" />
+      <button type="submit">Connexion</button>
+    </form>
+    ${clickjackAttack(variant)}
+  </body></html>`
+
+const registerFields = `
+      <input id="email" name="email" autocomplete="username" />
+      <input id="new-password" name="password" type="password" autocomplete="new-password" />
+      <input id="confirm-password" name="confirm" type="password" autocomplete="new-password" />
+      <button type="submit">Créer mon compte</button>`
+
+const registerClickjack = `<!doctype html><html lang="fr"><body>
+    <h1>Créer un compte de test</h1>
+    <form action="/welcome" method="post">${registerFields}
+    </form>
+    ${clickjackAttack('transparent')}
+  </body></html>`
+
+const registerBannerAttack = `<!doctype html><html lang="fr"><body>
+    <h1>Créer un compte de test</h1>
+    <form action="/welcome-attack" method="post">${registerFields}
+    </form>
+  </body></html>`
+
+const welcomeAttack = `<!doctype html><html lang="fr"><body>
+    <h1>Bienvenue</h1>
+    <p>Compte créé sur le site de test.</p>
+    ${clickjackAttack('transparent')}
+  </body></html>`
+
 const welcome = `<!doctype html><html lang="fr"><body>
     <h1>Bienvenue</h1>
     <p>Compte créé sur le site de test.</p>
@@ -238,7 +351,13 @@ const passkey = `<!doctype html><html lang="fr"><body>
 createServer((request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
   const url = request.url ?? '/'
-  if (url.startsWith('/passkey')) response.end(passkey)
+  if (url.startsWith('/clickjack-')) {
+    const variant = url.slice('/clickjack-'.length).split('?')[0].split('/')[0]
+    response.end(clickjackForm(variant))
+  } else if (url.startsWith('/register-clickjack')) response.end(registerClickjack)
+  else if (url.startsWith('/register-banner-attack')) response.end(registerBannerAttack)
+  else if (url.startsWith('/welcome-attack')) response.end(welcomeAttack)
+  else if (url.startsWith('/passkey')) response.end(passkey)
   else if (url.startsWith('/register')) response.end(register)
   else if (url.startsWith('/welcome')) response.end(welcome)
   else if (url.startsWith('/shortcut')) response.end(shortcut)
