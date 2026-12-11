@@ -63,7 +63,9 @@ export function measureFirstScreen(distDir = new URL('../dist/', import.meta.url
   })
   const totalBrut = files.reduce((s, f) => s + f.brut, 0)
   const totalGzip = files.reduce((s, f) => s + f.gzip, 0)
-  const principal = files.reduce((m, f) => (f.brut > m.brut ? f : m), files[0] ?? { ref: '', brut: 0, gzip: 0 })
+  const jsFiles = files.filter((f) => f.ref.endsWith('.js'))
+  const pool = jsFiles.length > 0 ? jsFiles : files
+  const principal = pool.reduce((m, f) => (f.brut > m.brut ? f : m), pool[0] ?? { ref: '', brut: 0, gzip: 0 })
   return { files, totalBrut, totalGzip, principalBrut: principal.brut, principalGzip: principal.gzip, principalRef: principal.ref }
 }
 
@@ -80,6 +82,10 @@ function main() {
   const scale = Number(process.env.COFFRE_BUDGET_SCALE ?? 1)
   if (!Number.isFinite(scale) || scale <= 0) {
     console.error('COFFRE_BUDGET_SCALE invalide : nombre positif attendu.')
+    process.exit(1)
+  }
+  if (scale !== 1 && process.env.GITHUB_ACTIONS === 'true') {
+    console.error('COFFRE_BUDGET_SCALE est interdit en CI : le budget ne se négocie pas par variable d'environnement.')
     process.exit(1)
   }
   const measured = measureFirstScreen()

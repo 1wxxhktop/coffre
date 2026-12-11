@@ -156,12 +156,13 @@ externe (`e2e/corpus/`).
   catégorie fait échouer la CI.
 - Non couvert : Shadow DOM, iframes, formulaires injectés après chargement et
   échantillon Playwright dédié. Ces cas restent à traiter dans E12/E13.
+
 ## 8. Budgets de poids et de vitesse (O11)
 
 Mesures du 11 décembre 2026, sur la machine de développement partagée
 (Apple M4 arm64, 10 cœurs, 16 Gio RAM, macOS 27.2.1 ; d'autres agents
-peuvent y travailler en parallèle : chaque mesure est une médiane de
-3 répétitions, et la campagne a été rejouée une seconde fois — voir la
+peuvent y travailler en parallèle : les mesures sont des médianes de
+3 répétitions (analyse de sécurité et lancement : passage unique, signalés comme tels), et la campagne a été rejouée une seconde fois — voir la
 note de stabilité). Base : `origin/main` 7324c1c, build réel
 (`bun run build`).
 
