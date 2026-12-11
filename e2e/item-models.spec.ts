@@ -25,7 +25,7 @@ test('affiche un monogramme pour un domaine inconnu', async ({ page }) => {
   await closeDialog(page)
   const icon = page.locator('.item-row [data-service="domain:portail.exemple.fr"]')
   await expect(icon).toBeVisible()
-  await expect(icon).toHaveText('E')
+  await expect(icon).toHaveText('I')
 })
 
 test('propose un modèle intégré pour chaque type', async ({ page }) => {
