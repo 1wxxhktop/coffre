@@ -2,6 +2,14 @@
 
 ## Non publié
 
+- Budgets de poids et de vitesse (O11) : `bun run budget` fait échouer la
+  CI « Qualité » (après le build PWA) si le JS/CSS du premier écran dépasse
+  la mesure du 11 décembre 2026 + 3 % ; `bun run bench:report` mesure
+  déverrouillage, recherche et ouverture de fiche à 100 / 1 000 / 10 000
+  éléments (médiane, machine notée dans `docs/QA-FINAL.md` §8) et la CI
+  publie ce rapport en artefact sans bloquer sur les temps. Aucun code
+  applicatif modifié.
+
 - Le bouton « Réglages » de la barre latérale ouvre de nouveau la page
   « Général ». Les alertes de conflits et de synchronisation ouvrent toujours
   « Synchronisation ».

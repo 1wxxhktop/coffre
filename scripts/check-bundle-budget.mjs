@@ -1,36 +1,118 @@
 #!/usr/bin/env node
 /**
- * Budget de poids du premier écran (O11) — version initiale de preuve.
+ * Budget de poids du premier écran (O11).
  *
- * Mesure les JS/CSS sous /assets/ cites par dist/index.html et echoue tant
- * qu'aucun budget n'est fixe : c'est le test rouge de O11, qui prouve
- * qu'aucun controle n'empeche l'application de grossir. Les seuils
- * (mesure actuelle + 3 %) sont fixes dans le commit suivant.
+ * Mesure les fichiers JS/CSS sous /assets/ cités par dist/index.html
+ * (script d'entrée, modulepreload et feuilles de style) et échoue si
+ * l'un des seuils est dépassé. Les seuils valent la mesure du build réel
+ * du 11 décembre 2026 (base 7324c1c) augmentée de 3 %, arrondie au Ko
+ * supérieur :
+ *
+ *   - total premier écran brut : 1 362 317 o -> budget 1 371 Ko
+ *   - total premier écran gzip :   404 110 o -> budget   407 Ko
+ *   - plus gros JS brut         :   822 051 o -> budget   827 Ko
+ *   - plus gros JS gzip         :   260 276 o -> budget   262 Ko
+ *
+ * La compression est celle de cette machine (zlib niveau 9), pas celle
+ * affichée par Vite : le contrôle doit être reproductible partout.
+ * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
+ * applicatif et restent hors périmètre.
+ *
+ * Prérequis : `bun run build` d'abord (dist/ est ignoré par Git).
+ * Variable de test : COFFRE_BUDGET_SCALE multiplie tous les seuils
+ * (par exemple 0.5 pour prouver que le contrôle devient rouge) ;
+ * elle ne sert pas en CI.
+ *
+ * Câblage : la CI « Qualité » appelle ce script après le build PWA,
+ * car `bun run lint` y tourne avant que dist/ existe. En local :
+ * `bun run build && bun run budget`.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import { pathToFileURL } from 'node:url'
 
-const distIndex = new URL('../dist/index.html', import.meta.url)
-if (!existsSync(distIndex)) {
-  console.error("dist/index.html absent : lancer 'bun run build' d'abord.")
-  process.exit(1)
+export const BUDGETS_KIB = {
+  totalBrut: 1371,
+  totalGzip: 407,
+  principalBrut: 827,
+  principalGzip: 262,
 }
-const html = readFileSync(distIndex, 'utf8')
-const allRefs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
-const refs = [...new Set(allRefs.filter((r) => r.startsWith('/assets/') && (r.endsWith('.js') || r.endsWith('.css'))))]
-let total = 0
-let totalGzip = 0
-let principal = 0
-for (const ref of refs) {
-  const bytes = readFileSync(new URL('../dist' + ref, import.meta.url))
-  const gz = gzipSync(bytes, { level: 9 }).length
-  total += bytes.length
-  totalGzip += gz
-  principal = Math.max(principal, bytes.length)
-  console.log(ref, bytes.length, '(gzip ' + gz + ')')
+
+const KIB = 1024
+
+export function firstScreenRefs(html) {
+  const all = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
+  return [
+    ...new Set(
+      all.filter(
+        (r) =>
+          r.startsWith('/assets/') &&
+          (r.endsWith('.js') || r.endsWith('.css')),
+      ),
+    ),
+  ]
 }
-console.log('Total premier ecran (brut) :', total)
-console.log('Total premier ecran (gzip) :', totalGzip)
-console.log('Plus gros JS (brut) :', principal)
-console.error("Budget O11 non defini : aucun seuil ne bloque encore une regression.")
-process.exit(1)
+
+export function measureFirstScreen(distDir = new URL('../dist/', import.meta.url)) {
+  const indexPath = new URL('index.html', distDir)
+  if (!existsSync(indexPath)) return null
+  const html = readFileSync(indexPath, 'utf8')
+  const files = firstScreenRefs(html).map((ref) => {
+    const bytes = readFileSync(new URL('.' + ref, distDir))
+    return { ref, brut: bytes.length, gzip: gzipSync(bytes, { level: 9 }).length }
+  })
+  const totalBrut = files.reduce((s, f) => s + f.brut, 0)
+  const totalGzip = files.reduce((s, f) => s + f.gzip, 0)
+  const principal = files.reduce((m, f) => (f.brut > m.brut ? f : m), files[0] ?? { ref: '', brut: 0, gzip: 0 })
+  return { files, totalBrut, totalGzip, principalBrut: principal.brut, principalGzip: principal.gzip, principalRef: principal.ref }
+}
+
+export function budgetsInBytes(scale = 1) {
+  return {
+    totalBrut: Math.floor(BUDGETS_KIB.totalBrut * KIB * scale),
+    totalGzip: Math.floor(BUDGETS_KIB.totalGzip * KIB * scale),
+    principalBrut: Math.floor(BUDGETS_KIB.principalBrut * KIB * scale),
+    principalGzip: Math.floor(BUDGETS_KIB.principalGzip * KIB * scale),
+  }
+}
+
+function main() {
+  const scale = Number(process.env.COFFRE_BUDGET_SCALE ?? 1)
+  if (!Number.isFinite(scale) || scale <= 0) {
+    console.error('COFFRE_BUDGET_SCALE invalide : nombre positif attendu.')
+    process.exit(1)
+  }
+  const measured = measureFirstScreen()
+  if (!measured) {
+    console.error("dist/index.html absent : lancer « bun run build » d'abord.")
+    process.exit(1)
+  }
+  for (const f of measured.files) {
+    console.log(`${f.ref}  ${f.brut} o (gzip ${f.gzip} o)`)
+  }
+  const budgets = budgetsInBytes(scale)
+  const rows = [
+    ['Total premier écran (brut)', measured.totalBrut, budgets.totalBrut],
+    ['Total premier écran (gzip)', measured.totalGzip, budgets.totalGzip],
+    [`Plus gros JS (brut) — ${measured.principalRef}`, measured.principalBrut, budgets.principalBrut],
+    [`Plus gros JS (gzip) — ${measured.principalRef}`, measured.principalGzip, budgets.principalGzip],
+  ]
+  let failed = false
+  for (const [label, value, budget] of rows) {
+    const ok = value <= budget
+    if (!ok) failed = true
+    console.log(`${ok ? 'OK  ' : 'KO  '} ${label} : ${value} o / budget ${budget} o`)
+  }
+  if (failed) {
+    console.error(
+      'Budget de poids dépassé (O11) : le premier écran a grossi au-delà de la mesure de référence + 3 %. ' +
+        'Si la hausse est assumée, relever les seuils dans scripts/check-bundle-budget.mjs en expliquant pourquoi.',
+    )
+    process.exit(1)
+  }
+  console.log('Budget de poids respecté (O11).')
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+}
