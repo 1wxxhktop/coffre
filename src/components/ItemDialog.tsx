@@ -1332,6 +1332,17 @@ export function ItemDialog({
             </button>
           </>
         )}
+        {current.type === 'login' && (
+          <button
+            type="button"
+            role="menuitem"
+            className="menu__item"
+            onClick={() => setShowAlias(true)}
+          >
+            <AtSign size={16} />
+            {tt('Alias e-mail')}
+          </button>
+        )}
         <div className="menu__separator" />
         <button
           type="button"
@@ -1368,6 +1379,66 @@ export function ItemDialog({
     ) : (
       <span className="button__label">{text}</span>
     )
+
+  // U15 : valeur la plus utile à copier pour les autres types (numéro de
+  // carte, secret d’API…) ; sans valeur utile, aucun bouton (affichage actuel).
+  const primaryCopy = ((): {
+    value: string
+    toastLabel: string
+    ariaLabel: string
+  } | null => {
+    if (!current || trashed) return null
+    const pick = (value: string, toastLabel: string, ariaLabel: string) =>
+      value.trim() ? { value, toastLabel, ariaLabel } : null
+    switch (current.type) {
+      case 'card':
+        return pick(
+          current.number.replace(/\s/g, ''),
+          'Numéro de carte',
+          tt('Copier le numéro de carte'),
+        )
+      case 'bank-account':
+        return (
+          pick(
+            current.cardNumber.replace(/\s/g, ''),
+            'Numéro de carte',
+            tt('Copier le numéro de carte'),
+          ) ??
+          pick(current.iban, 'IBAN', tt("Copier l’IBAN")) ??
+          pick(current.password ?? '', 'Mot de passe', tt('Copier le mot de passe'))
+        )
+      case 'identity':
+        return pick(current.email, 'E-mail', tt("Copier l’e-mail"))
+      case 'ssh-key':
+        return pick(current.privateKey, 'Clé privée', tt('Copier la clé privée'))
+      case 'wifi':
+        return current.security !== 'nopass'
+          ? (pick(current.password, 'Mot de passe', tt('Copier le mot de passe')) ??
+              pick(current.ssid, 'SSID', tt('Copier le SSID')))
+          : pick(current.ssid, 'SSID', tt('Copier le SSID'))
+      case 'api-credential':
+        return (
+          pick(current.secret, 'Secret', tt('Copier le secret')) ??
+          pick(current.keyId, 'Identifiant de clé', tt("Copier l’identifiant de clé"))
+        )
+      case 'software-license':
+        return pick(current.licenseKey, 'Clé de licence', tt('Copier la clé de licence'))
+      case 'document':
+        return pick(
+          current.documentNumber,
+          'Numéro du document',
+          tt('Copier le numéro du document'),
+        )
+      default:
+        return null
+    }
+  })()
+
+  // U15 : première adresse sûre d’une connexion, pour « Ouvrir le site ».
+  const loginSiteUrl =
+    current?.type === 'login'
+      ? (current.urls.map((url) => safeUrl(url)).find(Boolean) ?? null)
+      : null
 
   const primaryAction = editing ? (
     <>
@@ -1407,7 +1478,7 @@ export function ItemDialog({
   ) : current?.type !== 'passkey' ? (
     <button
       type="button"
-      className="button button--primary"
+      className="button button--secondary"
       onClick={startEditing}
       aria-label={tt('Modifier')}
       title={tt('Modifier')}
@@ -1423,7 +1494,7 @@ export function ItemDialog({
         <>
           <button
             type="button"
-            className="button button--secondary"
+            className="button button--primary"
             onClick={() => void copyValue(current.password, 'Mot de passe')}
             aria-label={tt('Copier le mot de passe')}
             title={tt('Copier le mot de passe')}
@@ -1431,6 +1502,18 @@ export function ItemDialog({
             <Copy size={16} />
             {label(tt('Copier le mot de passe'), tt('Copier'))}
           </button>
+          {loginSiteUrl && (
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => void openExternal(loginSiteUrl)}
+              aria-label={tt('Ouvrir le site')}
+              title={tt('Ouvrir le site')}
+            >
+              <ExternalLink size={16} />
+              {label(tt('Ouvrir le site'), tt('Ouvrir'))}
+            </button>
+          )}
           {isTauriRuntime() && (
             <button
               type="button"
@@ -1443,17 +1526,19 @@ export function ItemDialog({
               {label(tt('Saisie automatique'), tt('Saisie'))}
             </button>
           )}
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => setShowAlias(true)}
-            aria-label={tt('Alias e-mail')}
-            title={tt('Alias e-mail')}
-          >
-            <AtSign size={16} />
-            {label(tt('Alias e-mail'), tt('Alias'))}
-          </button>
         </>
+      )}
+      {!trashed && current?.type !== 'login' && primaryCopy && (
+        <button
+          type="button"
+          className="button button--primary"
+          onClick={() => void copyValue(primaryCopy.value, primaryCopy.toastLabel)}
+          aria-label={primaryCopy.ariaLabel}
+          title={primaryCopy.ariaLabel}
+        >
+          <Copy size={16} />
+          {label(primaryCopy.ariaLabel, tt('Copier'))}
+        </button>
       )}
       {moreMenu}
     </>

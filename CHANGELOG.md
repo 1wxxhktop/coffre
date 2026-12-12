@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Fiche : actions utiles en premier (U15). Sur une connexion, « Copier le mot
+  de passe » devient le bouton le plus visible (primaire, en tête de la ligne
+  d’actions) et « Ouvrir le site » s’ajoute en secondaire seulement si une
+  adresse sûre existe (safeExternalUrl) ; sans adresse, « Copier » occupe
+  seul la ligne. « Alias e-mail » quitte la ligne pour le menu « … » (toujours
+  accessible au clavier) et « Modifier » reste sur la ligne du titre à toutes
+  les largeurs, en style secondaire. Pour les autres types, l’action
+  principale copie la valeur la plus utile (numéro de carte, IBAN, secret
+  d’API, clé de licence…) quand elle existe ; à défaut, l’affichage est
+  inchangé. Édition, corbeille et calcul du score de sécurité inchangés.
 - Annuler une suppression (U20) : après la mise à la corbeille d’un ou
   plusieurs éléments, la notification propose « Annuler » pendant au moins
   8 secondes, compte à rebours suspendu au survol et au focus. L’annulation

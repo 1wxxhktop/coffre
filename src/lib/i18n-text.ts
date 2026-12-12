@@ -1286,6 +1286,26 @@ export const EN_TEXT: Record<string, string> = {
     "Copy password",
   "Copier l’adresse web":
     "Copy web address",
+  "Copier le numéro de carte":
+    "Copy card number",
+  "Copier l’IBAN":
+    "Copy IBAN",
+  "Copier l’e-mail":
+    "Copy email",
+  "Copier la clé privée":
+    "Copy private key",
+  "Copier le SSID":
+    "Copy SSID",
+  "Copier le secret":
+    "Copy secret",
+  "Copier l’identifiant de clé":
+    "Copy key ID",
+  "Copier la clé de licence":
+    "Copy licence key",
+  "Copier le numéro du document":
+    "Copy document number",
+  "Ouvrir le site":
+    "Open site",
   "Créer un élément":
     "Create item",
   "Créé via WebAuthn":

@@ -311,7 +311,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U14 | Quatre défauts visibles (Verrouiller coupé, initiales, libellé, conseil inadapté) | P0 | 0.19.0 | S | Livré | #199 ; non publié. Réglages ouverts sur Général : #197 |
 | U01 | Assistant de migration | P1 | 0.19 | M | À faire | — |
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
-| U15 | Fiche : actions utiles en premier | P1 | 0.19 | S | À faire | — |
+| U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19 | M | À faire | — |
 | U17 | Alertes plus calmes | P1 | 0.19 | S | À faire | — |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | — |
@@ -403,40 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U15 — Fiche : actions utiles en premier
-
-**Pourquoi**
-
-Le bouton le plus visible d’une connexion est « Modifier », alors qu’on ouvre
-une fiche surtout pour copier ou se connecter. « Alias e-mail », rarement utile,
-occupe autant de place que « Copier le mot de passe ».
-
-**Conception**
-
-- Dans `primaryAction` et `secondaryActions` (`ItemDialog.tsx`), pour une
-  connexion :
-  - **action principale** : « Copier le mot de passe » ;
-  - **action secondaire** : « Ouvrir le site », si une adresse sûre existe
-    (`safeExternalUrl`) ;
-  - « Alias e-mail » passe dans le menu « … ».
-- « Modifier » **reste sur la ligne du titre à toutes les largeurs** (demande
-  explicite du mainteneur), dans un style secondaire.
-- Les autres actions restent sur **une seule ligne** justifiée.
-- Autres types : l’action principale copie la valeur la plus utile (numéro de
-  carte, clé d’API…) ; à défaut, garder l’affichage actuel.
-- Édition et corbeille : inchangées.
-
-**Critères d’acceptation**
-
-- Copier un mot de passe demande un seul clic, sur le bouton le plus visible.
-- Sans adresse, la ligne reste équilibrée, sans bouton mort.
-- « Alias e-mail » reste accessible au clavier par le menu.
-
-**Tests**
-
-Adapter `design.spec.ts`, `comfort.spec.ts` et `accessibility.spec.ts` ; ajouter
-un cas avec et un cas sans adresse.
 
 #### U16 — Formulaire : l’essentiel d’abord
 
