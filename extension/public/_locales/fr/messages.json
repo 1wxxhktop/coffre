@@ -45,13 +45,19 @@
     "message": "Application Web"
   },
   "welcome_webCopy": {
-    "message": "Un onglet Coffre déverrouillé suffit"
+    "message": "Un onglet Coffre déverrouillé et appairé"
   },
   "welcome_pairCopy": {
     "message": "Ouvrez Coffre, déverrouillez votre coffre, puis cliquez sur le bouton ci-dessous."
   },
   "welcome_pair": {
     "message": "Associer l’extension"
+  },
+  "welcome_pairWeb": {
+    "message": "Associer l’application Web"
+  },
+  "welcome_webPairCopy": {
+    "message": "Enregistrez l’adresse, ouvrez l’application Web, déverrouillez votre coffre, puis associez l’extension."
   },
   "welcome_openApp": {
     "message": "Ouvrir Coffre"
@@ -106,6 +112,9 @@
   },
   "welcome_testOk": {
     "message": "Coffre est ouvert et déverrouillé."
+  },
+  "welcome_testWebPair": {
+    "message": "Application ouverte : associez l’extension pour terminer le test."
   },
   "welcome_testLocked": {
     "message": "Coffre est verrouillé."
@@ -269,6 +278,9 @@
   "popup_pair": {
     "message": "Associer l’extension"
   },
+  "popup_pairWeb": {
+    "message": "Associer"
+  },
   "popup_openApp": {
     "message": "Ouvrir Coffre"
   },
@@ -310,6 +322,9 @@
   },
   "popup_footerPairing": {
     "message": "Coffre desktop · non associé"
+  },
+  "popup_footerWebPairing": {
+    "message": "Application Web : appairage requis"
   },
   "popup_footerReconnect": {
     "message": "Coffre desktop · à reconnecter"
@@ -382,6 +397,18 @@
   },
   "state_pairText": {
     "message": "Associez cette extension à Coffre : le code s’affichera ici et dans l’application."
+  },
+  "state_webPairTitle": {
+    "message": "Associer l’application Web"
+  },
+  "state_webPairText": {
+    "message": "L’onglet Coffre est ouvert, mais l’extension n’y est pas encore associée. Associez-la, puis comparez le code affiché dans l’application."
+  },
+  "state_webOutdatedTitle": {
+    "message": "Application Web à mettre à jour"
+  },
+  "state_webOutdatedText": {
+    "message": "La page Coffre ouverte est antérieure à l’appairage du mode Web. Mettez à jour Coffre dans cet onglet, puis associez à nouveau l’extension."
   },
   "state_reconnectTitle": {
     "message": "Extension à reconnecter"
@@ -661,6 +688,12 @@
   },
   "error_pairProtocol": {
     "message": "Association interrompue. Réessayez depuis Coffre."
+  },
+  "error_pairExpired": {
+    "message": "L’appairage a expiré. Réessayez."
+  },
+  "error_webOutdated": {
+    "message": "Application Web trop ancienne : mettez à jour Coffre dans l’onglet, puis associez à nouveau l’extension."
   },
   "error_domainMismatch": {
     "message": "Cet identifiant n’est pas enregistré pour ce site."
@@ -988,6 +1021,12 @@
   },
   "settings_status_pair": {
     "message": "Ouvrez le popup pour associer l’extension."
+  },
+  "settings_status_webPair": {
+    "message": "Application Web ouverte : associez l’extension"
+  },
+  "settings_status_webOutdated": {
+    "message": "Application Web à mettre à jour, puis à associer à nouveau"
   },
   "settings_status_closed": {
     "message": "Coffre n’est pas ouvert."

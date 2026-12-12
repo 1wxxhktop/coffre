@@ -120,7 +120,7 @@ const policy = {
   fileFormat: 4,
   manifest: 3,
   bridgeProtocol: 2,
-  extensionBridge: 2,
+  extensionBridge: 3,
   lanProtocol: 2,
 }
 

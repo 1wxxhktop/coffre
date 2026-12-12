@@ -56,6 +56,8 @@ interface AppStatus {
   mode?: 'native' | 'tab'
   tabId?: number
   appUrl: string
+  webOutdated?: boolean
+  webPairingRequired?: boolean
 }
 
 interface SearchResponse {
@@ -191,6 +193,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   'needs-pairing': 'error_needsPairing',
   'pair-rejected': 'error_pairRejected',
   'pair-protocol': 'error_pairProtocol',
+  'pair-expired': 'error_pairExpired',
+  'web-outdated': 'error_webOutdated',
   'domain-mismatch': 'error_domainMismatch',
   permission: 'error_permission',
   'no-fields': 'error_noFields',
@@ -508,6 +512,10 @@ async function testSettings(): Promise<void> {
       } else {
         setSettingsStatus(t('settings_status_native'), 'ok')
       }
+    } else if (response.webOutdated) {
+      setSettingsStatus(t('settings_status_webOutdated'), 'error')
+    } else if (response.webPairingRequired) {
+      setSettingsStatus(t('settings_status_webPair'), 'error')
     } else if (!response.appOpen) {
       setSettingsStatus(t('settings_status_closed'), 'error')
     } else if (!response.unlocked) {
@@ -658,6 +666,24 @@ function renderStatus(): void {
     footerStatus.textContent = reconnect
       ? t('popup_footerReconnect')
       : t('popup_footerPairing')
+    return
+  }
+
+  if (status.mode === 'tab' && status.webOutdated) {
+    showState('pair', t('state_webOutdatedTitle'), t('state_webOutdatedText'), {
+      label: t('popup_openApp'),
+      run: openApp,
+    })
+    footerStatus.textContent = t('popup_footerWebPairing')
+    return
+  }
+
+  if (status.mode === 'tab' && status.webPairingRequired) {
+    showState('pair', t('state_webPairTitle'), t('state_webPairText'), {
+      label: t('popup_pairWeb'),
+      run: () => void pairExtensionWeb(),
+    })
+    footerStatus.textContent = t('popup_footerWebPairing')
     return
   }
 
@@ -1349,7 +1375,47 @@ async function activateInline(): Promise<void> {
   }
 }
 
+async function pairExtensionWeb(): Promise<void> {
+  if (busy) return
+  setBusy(true)
+  stateAction.disabled = true
+  showMessage(t('popup_pairRequested'), 'info')
+  try {
+    const response = await send<{
+      ok?: boolean
+      error?: string
+      volatile?: boolean
+    }>({
+      type: 'WEB_PAIR',
+    })
+    if (!response.ok) {
+      showMessage(pairingErrorText(response.error), 'error')
+      return
+    }
+    let paired = false
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await init()
+      paired = status.mode === 'tab' && status.unlocked === true
+      if (paired) break
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    showMessage(
+      t(paired ? 'popup_paired' : 'error_needsPairing'),
+      paired ? 'success' : 'error',
+    )
+  } catch {
+    showMessage(t('popup_pairFailed'), 'error')
+  } finally {
+    stateAction.disabled = false
+    setBusy(false)
+  }
+}
+
 async function pairExtension(): Promise<void> {
+  if (status.mode === 'tab') {
+    await pairExtensionWeb()
+    return
+  }
   if (busy) return
   setBusy(true)
   stateAction.disabled = true
