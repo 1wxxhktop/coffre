@@ -1040,7 +1040,7 @@ body:has(.app-shell) {
   white-space: nowrap;
 }
 
-/* Action principale (Modifier, Enregistrer, Restaurer) : sur la ligne du titre. */
+/* Rangée du titre : Modifier (secondaire, U15), Enregistrer, Restaurer. */
 .item-panel__primary {
   display: flex;
   flex: none;
