@@ -12,7 +12,16 @@
  * l’application la conserve dans le trousseau du système.
  */
 
-export const BRIDGE_PROTOCOL_VERSION = 2
+export const BRIDGE_PROTOCOL_VERSION = 3
+
+/** Type de client demandeur d’un appairage natif (extension navigateur ou CLI). */
+export type BridgeClientKind = 'extension' | 'cli'
+
+/** Tentatives d’appairage bien formées comptées par fenêtre et par kind (P19, D5). */
+export const BRIDGE_PAIRING_MAX_ATTEMPTS = 5
+export const BRIDGE_PAIRING_ATTEMPT_WINDOW_MS = 5 * 60_000
+/** Durée de vie d’une demande d’appairage en attente (inchangée). */
+export const BRIDGE_PAIRING_TTL_MS = 120_000
 export const BRIDGE_HOST_NAME = 'app.coffre.bridge'
 export const BRIDGE_SESSION_STORAGE_KEY = 'bridgeSession'
 /** Compte du trousseau pour la clé d’appairage (Windows et Linux). */
@@ -29,24 +38,35 @@ export interface BridgeKeyPair {
 export interface BridgePairBegin {
   id: string
   type: 'pair-begin'
+  /** Version du protocole exigée sur tout nouvel appairage (P19 : 3). */
+  protocolVersion?: number
   publicKey: string
   /**
-   * Type de client demandeur (additif, protocole v2 inchangé). Absent =
-   * extension navigateur historique. 'cli' = coffre-cli sur Unix : l'appairage
-   * utilise alors un emplacement de clé distinct, pour ne jamais écraser la
-   * clé de l'extension.
+   * Type de client demandeur. Absent = extension navigateur historique.
+   * 'cli' = coffre-cli sur Unix : l'appairage utilise alors un emplacement
+   * de clé distinct, pour ne jamais écraser la clé de l'extension.
    */
-  client?: 'cli'
+  client?: 'extension' | 'cli'
   /**
-   * Demande de récupération de la clé existante. L’application ne la traite
-   * que si elle possède déjà une clé ; sinon elle refait un appairage normal.
+   * Demande de récupération de la clé existante. Liée au transcript SAS et
+   * à la dérivation v3, et affichée comme restauration des deux côtés
+   * (jamais silencieuse). Sans clé existante côté application, refus
+   * explicite `pairing-recover-unavailable`.
    */
   recover?: boolean
+  /**
+   * Identité déclarative de l’extension (EXT-08) : `runtime.id` et nom du
+   * manifeste, affichés à titre indicatif seulement — aucune valeur
+   * d’authentification, jamais liées au transcript.
+   */
+  extensionId?: string
+  extensionName?: string
 }
 
 export interface BridgePairPending {
   id: string
   type: 'pair-pending'
+  protocolVersion?: number
   code: string
   publicKey: string
 }
@@ -63,6 +83,7 @@ export interface BridgeEncryptedEnvelope {
 export interface BridgeHello {
   id: string
   type: 'hello'
+  protocolVersion?: number
   session: string
   paired: boolean
   unlocked: boolean
@@ -116,26 +137,186 @@ export function bridgeRandomId(): string {
 }
 
 /**
- * Empreinte courte de la clé publique d’appairage, affichée des deux côtés.
- * Elle permet à l’utilisateur de comparer l’extension réelle avec la demande
- * affichée dans Coffre, au lieu de traiter le code envoyé au demandeur comme
- * une authentification.
+ * Empreinte courte d’une clé publique, affichée des deux côtés : les 16
+ * premiers caractères hexadécimaux en majuscules du SHA-256 de la clé brute
+ * (8 premiers octets), regroupés par 4. Rendu d’affichage seulement — aucune
+ * valeur stockée ni comparée par le code n’en dépend. Même définition en
+ * Rust côté CLI (P19, D1) : la comparaison visuelle des empreintes croisées
+ * (sa clé et celle du pair, libellées par partie) est la barrière réelle
+ * contre un substitut ; le code court seul peut être meulé (~1000 clés par
+ * jambe pour une collision à 6 chiffres).
  */
 export async function bridgePublicKeyFingerprint(
   publicKey: string,
 ): Promise<string> {
   const bytes = decodeBase64(publicKey)
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
-  return encodeBase64(new Uint8Array(digest))
-    .replace(/[+/=]/g, '')
-    .slice(0, 16)
-    .toUpperCase()
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)),
+  )
+  try {
+    let hex = ''
+    for (let index = 0; index < 8; index++) {
+      hex += digest[index].toString(16).padStart(2, '0')
+    }
+    return hex.toUpperCase().replace(/(.{4})(?=.)/g, '$1-')
+  } finally {
+    digest.fill(0)
+  }
 }
 
-/** Code à six chiffres affiché pendant l’appairage. */
-export function bridgePairingCode(): string {
-  const value = new DataView(randomBytes(4).buffer).getUint32(0)
-  return String(value % 1_000_000).padStart(6, '0')
+/**
+ * Réduction partagée vers le code à six chiffres : premiers 4 octets du
+ * SHA-256 du transcript, entier 32 bits modulo 1 000 000. Extraite du mode
+ * Web P20 (comportement inchangé : mêmes vecteurs) ; le transcript natif v3
+ * ci-dessous est un domaine distinct.
+ */
+export async function computeBridgePairingCode(
+  transcript: string,
+): Promise<string> {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', encoder.encode(transcript)),
+  )
+  try {
+    const value =
+      (digest[0] * 0x1000000 +
+        ((digest[1] << 16) | (digest[2] << 8) | digest[3])) >>>
+      0
+    return String(value % 1_000_000).padStart(6, '0')
+  } finally {
+    digest.fill(0)
+  }
+}
+
+/**
+ * Code d’appairage natif v3 (SAS) : SHA-256 réduit du transcript ordonné
+ * liant version, rôles, kind et recover aux deux clés publiques. Contrôle
+ * de cohérence seulement (un substitut actif recalcule le SAS de chacune de
+ * ses jambes) ; la barrière est la comparaison visuelle du code et des
+ * empreintes croisées (docs/SECURITY.md § 2.11).
+ */
+export async function computeNativeBridgePairingCode(
+  appPublicKey: string,
+  clientPublicKey: string,
+  kind: BridgeClientKind,
+  recover: boolean,
+): Promise<string> {
+  const transcript = [
+    'coffre-bridge-pairing-v3',
+    `version=${BRIDGE_PROTOCOL_VERSION}`,
+    `app=${appPublicKey}`,
+    `client=${clientPublicKey}`,
+    `kind=${kind}`,
+    `recover=${recover ? 1 : 0}`,
+  ].join('\n')
+  return computeBridgePairingCode(transcript)
+}
+
+/** Vrai si la clé publique ressemble à une clé P-256 brute (65 octets, 0x04). */
+export function isP256PublicKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !value) return false
+  try {
+    const bytes = decodeBase64(value)
+    const valid = bytes.length === 65 && bytes[0] === 0x04
+    bytes.fill(0)
+    return valid
+  } catch {
+    return false
+  }
+}
+
+export type BridgePairBeginFormError =
+  | 'pairing-version'
+  | 'pairing-key'
+
+export interface BridgePairBeginForm {
+  kind: BridgeClientKind
+  recover: boolean
+  clientPublicKey: string
+  /** Identité déclarative sanitisée (affichage seulement, jamais liée). */
+  extensionId?: string
+  extensionName?: string
+}
+
+function declarativeIdentity(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  let cleaned = ''
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    cleaned += code <= 0x1f || code === 0x7f ? ' ' : char
+  }
+  cleaned = cleaned.trim().slice(0, maxLength)
+  return cleaned || undefined
+}
+
+/**
+ * Validation de forme d’un `pair-begin` (P19, D3/D5) : seuls les messages
+ * bien formés sont comptés par la limite de tentatives. Version absente,
+ * < 3 ou > 3 sur un nouvel appairage = `pairing-version` explicite ;
+ * clé invalide, kind invalide ou `recover` interdit pour le CLI =
+ * `pairing-key`. L’identité d’extension déclarative (EXT-08) est seulement
+ * sanitisée pour l’affichage : une forme invalide l’ignore, sans refuser
+ * l’appairage (builds de développement à autre identifiant).
+ */
+export function validateBridgePairBeginForm(
+  message: Record<string, unknown>,
+): BridgePairBeginForm | { error: BridgePairBeginFormError } {
+  if (message.protocolVersion !== BRIDGE_PROTOCOL_VERSION) {
+    return { error: 'pairing-version' }
+  }
+  if (!isP256PublicKey(message.publicKey)) {
+    return { error: 'pairing-key' }
+  }
+  const client = message.client
+  if (client !== undefined && client !== 'extension' && client !== 'cli') {
+    return { error: 'pairing-key' }
+  }
+  const kind: BridgeClientKind = client === 'cli' ? 'cli' : 'extension'
+  if (
+    message.recover !== undefined &&
+    typeof message.recover !== 'boolean'
+  ) {
+    return { error: 'pairing-key' }
+  }
+  const recover = message.recover === true
+  if (kind === 'cli' && recover) {
+    return { error: 'pairing-key' }
+  }
+  const extensionId = declarativeIdentity(message.extensionId, 128)
+  const extensionName = declarativeIdentity(message.extensionName, 80)
+  return {
+    kind,
+    recover,
+    clientPublicKey: message.publicKey,
+    ...(extensionId ? { extensionId } : {}),
+    ...(extensionName ? { extensionName } : {}),
+  }
+}
+
+/**
+ * Limite des tentatives d’appairage natif côté application (P19, D5) :
+ * 5 `pair-begin` bien formés par fenêtre fixe de 5 minutes ancrée au
+ * premier essai compté, compteurs séparés par kind. `tryAcquire` compte à
+ * l’acceptation (demande en attente créée) ; un refus de quota ne compte
+ * pas et ne prolonge pas la fenêtre. Aucune remise à zéro au verrouillage
+ * ni au succès (l’instance vit avec le composant) ; un redémarrage de
+ * l’application réinitialise le quota — limite assumée et documentée.
+ */
+export class BridgePairingAttemptLimiter {
+  readonly #windows = new Map<
+    BridgeClientKind,
+    { anchor: number; count: number }
+  >()
+
+  tryAcquire(kind: BridgeClientKind, now: number = Date.now()): boolean {
+    const current = this.#windows.get(kind)
+    if (!current || now >= current.anchor + BRIDGE_PAIRING_ATTEMPT_WINDOW_MS) {
+      this.#windows.set(kind, { anchor: now, count: 1 })
+      return true
+    }
+    if (current.count >= BRIDGE_PAIRING_MAX_ATTEMPTS) return false
+    current.count += 1
+    return true
+  }
 }
 
 export async function createBridgeKeyPair(): Promise<BridgeKeyPair> {
@@ -151,15 +332,11 @@ export async function createBridgeKeyPair(): Promise<BridgeKeyPair> {
   }
 }
 
-/**
- * Dérive la clé de session. La clé publique locale et celle du pair sont
- * triées et incluses dans l’information HKDF : les deux côtés obtiennent la
- * même clé, et une substitution de clé publique change la dérivation.
- */
-export async function deriveBridgeSessionKey(
+async function deriveSessionKeyHkdf(
   privateKey: CryptoKey,
-  ownPublicKey: string,
   peerPublicKey: string,
+  salt: string,
+  infoText: string,
 ): Promise<string> {
   let peerKey: CryptoKey
   try {
@@ -179,14 +356,12 @@ export async function deriveBridgeSessionKey(
     privateKey,
     256,
   )
-  const pair = [ownPublicKey, peerPublicKey].sort().join(':')
-  const info = encoder.encode(`aes-256-gcm:${pair}`)
+  const info = encoder.encode(infoText)
   const sharedBytes = new Uint8Array(shared)
   try {
     // HKDF-SHA-256 (extract puis expand) implémenté avec HMAC WebCrypto :
     // évite de dépendre de l’algorithme HKDF des anciennes WebViews.
-    const salt = encoder.encode('coffre-bridge-v1')
-    const prk = await hmacSha256(salt, sharedBytes)
+    const prk = await hmacSha256(encoder.encode(salt), sharedBytes)
     const blockInput = new Uint8Array(info.length + 1)
     blockInput.set(info)
     blockInput[info.length] = 1
@@ -205,6 +380,52 @@ export async function deriveBridgeSessionKey(
     sharedBytes.fill(0)
     info.fill(0)
   }
+}
+
+/**
+ * Dérive la clé de session historique (v1). La clé publique locale et celle
+ * du pair sont triées et incluses dans l’information HKDF : les deux côtés
+ * obtiennent la même clé, et une substitution de clé publique change la
+ * dérivation. Conservée telle quelle pour le mode Web P20 et pour les
+ * sessions déjà appairées pendant la fenêtre de transition v3 (P19, D6) —
+ * la clé stockée porte déjà son domaine, aucun marqueur n’est requis.
+ */
+export async function deriveBridgeSessionKey(
+  privateKey: CryptoKey,
+  ownPublicKey: string,
+  peerPublicKey: string,
+): Promise<string> {
+  const pair = [ownPublicKey, peerPublicKey].sort().join(':')
+  return deriveSessionKeyHkdf(
+    privateKey,
+    peerPublicKey,
+    'coffre-bridge-v1',
+    `aes-256-gcm:${pair}`,
+  )
+}
+
+/**
+ * Dérive la clé d’un NOUVEL appairage v3 (P19, D3/D4) : domaine HKDF distinct
+ * liant version (via le domaine), rôles ordonnés, kind et recover aux deux
+ * clés. `peerPublicKey` est la clé ECDH du pair ; les rôles restent ordonnés
+ * (`app` = application, `client` = extension ou CLI) sur les deux côtés.
+ * Pour `recover`, cette dérivation protège l’enveloppe de la clé existante
+ * (la clé transportée reste celle déjà stockée).
+ */
+export async function deriveBridgeSessionKeyV3(
+  privateKey: CryptoKey,
+  peerPublicKey: string,
+  appPublicKey: string,
+  clientPublicKey: string,
+  kind: BridgeClientKind,
+  recover: boolean,
+): Promise<string> {
+  return deriveSessionKeyHkdf(
+    privateKey,
+    peerPublicKey,
+    'coffre-bridge-v3',
+    `aes-256-gcm-v3:app=${appPublicKey}:client=${clientPublicKey}:kind=${kind}:recover=${recover ? 1 : 0}`,
+  )
 }
 
 async function hmacSha256(

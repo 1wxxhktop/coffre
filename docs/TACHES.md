@@ -238,7 +238,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
 | P16 | Menu de l’extension protégé du détournement de clic | P0 | 0.19.0 | M | Livré | #200 ; non publié. Limites restantes : `docs/SECURITY.md` § 2.9 |
-| P19 | Appairage de l’extension lié aux clés | P0 | 0.19 | M | À faire | Constats EXT-02, 07, 08. Accord sur le protocole |
+| P19 | Appairage de l’extension lié aux clés | P0 | 0.19.0 | M | Livré | #207 ; non publié. Reste : extinction de la tolérance hello v1 à la release suivante (docs/VERSIONING.md § 3.4) |
 | P20 | Mode Web de l’extension : authentifier l’application ou le retirer | P0 | 0.19.0 | M | Livré | #204 ; non publié. Reste : aligner le transcript avec P19 (pont natif) |
 | P03 | Passkey unlock (PRF) | P1 | 0.19 | M | À faire | Clé matérielle (PRF) livrée ; reste le déverrouillage entre appareils |
 | P04 | Transfert de passkey par QR | P1 | 0.19 | M | À faire | — |
@@ -855,21 +855,6 @@ Les deux touchent probablement au format. Une note commune d’abord : besoin r�
 face aux étiquettes existantes, migration, anciennes versions, synchronisation.
 
 ### Reprises des anciens plans et des audits
-
-#### P19 — Appairage de l’extension lié aux clés
-
-**Pourquoi.** Constats EXT-02, EXT-07 et EXT-08 de
-[l’audit de l’extension](EXTENSION-AUDIT-2026-11-15.md) : le code à six chiffres
-n’est pas lié aux clés échangées, et la version du protocole n’est pas négociée.
-
-**À faire** : code court calculé depuis les deux clés publiques et affiché des
-deux côtés ; version négociée, avec un refus clair ; limite du nombre d’essais.
-
-**Accord** : note de conception, car le protocole change. Prévoir le passage des
-extensions déjà associées.
-
-**Terminé quand** une clé substituée donne un code différent ou un refus, et
-qu’un échange modifié est rejeté.
 
 #### P21 — Code 2FA et mot de passe au même endroit
 

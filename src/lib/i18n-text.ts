@@ -463,6 +463,17 @@ export const EN_TEXT: Record<string, string> = {
   'Association…': 'Pairing…',
   'Vérifiez que le code et l’empreinte affichés dans l’extension sont identiques, puis autorisez l’accès. L’extension pourra demander des identifiants uniquement lorsque ce coffre est déverrouillé.':
     'Check that the code and fingerprint shown in the extension match, then authorize access. The extension will only be able to request credentials while this vault is unlocked.',
+  'Vérifiez que le code et les deux empreintes affichés dans l’extension sont identiques à ceux-ci, puis autorisez l’accès. Comparer le seul code ne suffit pas. L’extension pourra demander des identifiants uniquement lorsque ce coffre est déverrouillé.':
+    'Check that the code and both fingerprints shown in the extension match these, then authorize access. Comparing the code alone is not enough. The extension will only be able to request credentials while this vault is unlocked.',
+  'Vérifiez que le code et les deux empreintes affichés dans le terminal sont identiques à ceux-ci, puis autorisez l’accès. Comparer le seul code ne suffit pas. Le CLI pourra lister les éléments et révéler le champ demandé d’un élément uniquement lorsque ce coffre est déverrouillé ; chaque révélation est journalisée. Il ne reçoit jamais le mot de passe maître.':
+    'Check that the code and both fingerprints shown in the terminal match these, then authorize access. Comparing the code alone is not enough. The CLI will be able to list items and reveal the requested field of an item only while this vault is unlocked; each reveal is logged. It never receives the master password.',
+  'Restaurer l’appairage existant': 'Restore the existing pairing',
+  'L’extension a perdu sa copie de la clé d’appairage. La clé existante lui sera renvoyée chiffrée ; les autres contextes déjà associés ne sont pas invalidés.':
+    'The extension has lost its copy of the pairing key. The existing key will be sent back encrypted; other contexts that are already paired are not invalidated.',
+  'Restauration…': 'Restoring…',
+  'Empreinte de l’application': 'Application fingerprint',
+  'Extension déclarée (indicatif seulement, non authentifié)':
+    'Declared extension (indicative only, not authenticated)',
   'Code d’appairage': 'Pairing code',
   'Scannez ce code ou copiez-le sur l’autre appareil.':
     'Scan this code or copy it to the other device.',

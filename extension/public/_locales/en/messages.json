@@ -68,6 +68,18 @@
   "welcome_pairFingerprint": {
     "message": "Extension fingerprint: $1"
   },
+  "welcome_pairFingerprintApp": {
+    "message": "Application: $1"
+  },
+  "welcome_pairFingerprintClient": {
+    "message": "Extension: $1"
+  },
+  "welcome_pairRecover": {
+    "message": "Restore the existing pairing:"
+  },
+  "welcome_pairRecoverConfirm": {
+    "message": "Confirm the code in Coffre to restore the existing pairing."
+  },
   "welcome_pairing": {
     "message": "Opening Coffre… Unlock it if needed, then confirm the code shown."
   },
@@ -452,6 +464,15 @@
   "popup_pairFingerprint": {
     "message": "Fingerprint: $1"
   },
+  "popup_pairFingerprintApp": {
+    "message": "Application: $1"
+  },
+  "popup_pairFingerprintClient": {
+    "message": "Extension: $1"
+  },
+  "popup_pairRecover": {
+    "message": "Restore the existing pairing:"
+  },
   "popup_updated": {
     "message": "Password updated."
   },
@@ -691,6 +712,12 @@
   },
   "error_pairExpired": {
     "message": "Pairing expired. Try again."
+  },
+  "error_pairingRateLimited": {
+    "message": "Too many pairing attempts. Try again in a few minutes."
+  },
+  "error_pairingVersion": {
+    "message": "Bridge version incompatible. Update Coffre, then pair the extension again."
   },
   "error_webOutdated": {
     "message": "Web app too old: update Coffre in the tab, then pair the extension again."

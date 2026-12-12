@@ -326,12 +326,24 @@ api.runtime.onMessage.addListener((message: unknown) => {
       return false
     }
     pairedCode = (message as { code: string }).code
+    const appFingerprint = (message as { appFingerprint?: unknown })
+      .appFingerprint
+    const clientFingerprint = (message as { clientFingerprint?: unknown })
+      .clientFingerprint
+    const recover = (message as { recover?: unknown }).recover === true
     pairCode.textContent =
-      typeof fingerprint === 'string'
-        ? `${t('welcome_pairCode', [pairedCode])} · ${t('welcome_pairFingerprint', [fingerprint])}`
-        : t('welcome_pairCode', [pairedCode])
+      typeof appFingerprint === 'string' &&
+      typeof clientFingerprint === 'string'
+        ? `${recover ? `${t('welcome_pairRecover')} ` : ''}${t('welcome_pairCode', [pairedCode])} · ${t('welcome_pairFingerprintApp', [appFingerprint])} · ${t('welcome_pairFingerprintClient', [clientFingerprint])}`
+        : typeof fingerprint === 'string'
+          ? `${t('welcome_pairCode', [pairedCode])} · ${t('welcome_pairFingerprint', [fingerprint])}`
+          : t('welcome_pairCode', [pairedCode])
     pairCode.hidden = false
-    setStatus(pairStatus, t('welcome_pairConfirm'), 'info')
+    setStatus(
+      pairStatus,
+      t(recover ? 'welcome_pairRecoverConfirm' : 'welcome_pairConfirm'),
+      'info',
+    )
   }
   return false
 })

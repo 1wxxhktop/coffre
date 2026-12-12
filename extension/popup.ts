@@ -194,6 +194,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   'pair-rejected': 'error_pairRejected',
   'pair-protocol': 'error_pairProtocol',
   'pair-expired': 'error_pairExpired',
+  'pairing-rate-limited': 'error_pairingRateLimited',
+  'pairing-version': 'error_pairingVersion',
   'web-outdated': 'error_webOutdated',
   'domain-mismatch': 'error_domainMismatch',
   permission: 'error_permission',
@@ -1498,10 +1500,18 @@ api.runtime.onMessage.addListener((message: unknown) => {
   ) {
     const code = (message as { code: string }).code
     const fingerprint = (message as { fingerprint?: unknown }).fingerprint
+    const appFingerprint = (message as { appFingerprint?: unknown })
+      .appFingerprint
+    const clientFingerprint = (message as { clientFingerprint?: unknown })
+      .clientFingerprint
+    const recover = (message as { recover?: unknown }).recover === true
     showMessage(
-      typeof fingerprint === 'string'
-        ? `${t('popup_pairCode', [code])} · ${t('popup_pairFingerprint', [fingerprint])}`
-        : t('popup_pairCode', [code]),
+      typeof appFingerprint === 'string' &&
+        typeof clientFingerprint === 'string'
+        ? `${recover ? `${t('popup_pairRecover')} ` : ''}${t('popup_pairCode', [code])} · ${t('popup_pairFingerprintApp', [appFingerprint])} · ${t('popup_pairFingerprintClient', [clientFingerprint])}`
+        : typeof fingerprint === 'string'
+          ? `${t('popup_pairCode', [code])} · ${t('popup_pairFingerprint', [fingerprint])}`
+          : t('popup_pairCode', [code]),
       'info',
     )
   }

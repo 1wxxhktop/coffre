@@ -49,13 +49,17 @@ import {
   type LoginItem,
 } from '../lib/types'
 import {
-  bridgePairingCode,
+  BRIDGE_PAIRING_TTL_MS,
+  BRIDGE_PROTOCOL_VERSION,
+  BridgePairingAttemptLimiter,
   bridgePublicKeyFingerprint,
   bridgeRandomId,
+  computeNativeBridgePairingCode,
   createBridgeKeyPair,
   decryptBridgePayload,
-  deriveBridgeSessionKey,
+  deriveBridgeSessionKeyV3,
   encryptBridgePayload,
+  validateBridgePairBeginForm,
   type BridgeEncryptedEnvelope,
   type BridgePairBegin,
   type BridgePlainMessage,
@@ -81,6 +85,10 @@ interface PendingPairing {
   code: string
   extensionPublicKey: string
   extensionFingerprint: string
+  appFingerprint: string
+  /** Identité déclarative de l’extension (EXT-08, affichage seulement). */
+  extensionId?: string
+  extensionName?: string
   appPrivateKey: CryptoKey
   appPublicKey: string
   /** Récupération de la clé existante au lieu d’en créer une nouvelle. */
@@ -182,6 +190,10 @@ export function NativeBridge() {
   const sessionsRef = useRef(new Map<number, BridgeSessionState>())
   const pendingPairingRef = useRef<PendingPairing | null>(null)
   const pairingTimerRef = useRef<number | null>(null)
+  // Limite P19 (D5) : instance liée au composant, jamais remise à zéro au
+  // verrouillage ni au succès ; un redémarrage de l’application la
+  // réinitialise (limite assumée, docs/SECURITY.md § 2.11).
+  const pairingLimiterRef = useRef(new BridgePairingAttemptLimiter())
 
   const clearPairingTimer = useCallback(() => {
     if (pairingTimerRef.current !== null) {
@@ -279,10 +291,13 @@ export function NativeBridge() {
         // dans l'emplacement CLI distinct. La clé de l'extension n'est
         // jamais touchée (ni en mémoire, ni dans le trousseau/fichier).
         const previousCliKey = cliSessionKeyRef.current
-        const key = await deriveBridgeSessionKey(
+        const key = await deriveBridgeSessionKeyV3(
           pending.appPrivateKey,
+          pending.extensionPublicKey,
           pending.appPublicKey,
           pending.extensionPublicKey,
+          'cli',
+          false,
         )
         cliSessionKeyRef.current = key
         session.key = key
@@ -317,10 +332,13 @@ export function NativeBridge() {
         // l’ont déjà ne sont pas invalidés, et l’extension n’a pas besoin de
         // la persister pour cette session.
         const key = pending.existingKey
-        const wrapKey = await deriveBridgeSessionKey(
+        const wrapKey = await deriveBridgeSessionKeyV3(
           pending.appPrivateKey,
+          pending.extensionPublicKey,
           pending.appPublicKey,
           pending.extensionPublicKey,
+          'extension',
+          true,
         )
         const recovered = await encryptBridgePayload(
           wrapKey,
@@ -345,10 +363,13 @@ export function NativeBridge() {
           throw new Error('La session du pont natif a expiré. Réessayez.')
         }
       } else {
-        const key = await deriveBridgeSessionKey(
+        const key = await deriveBridgeSessionKeyV3(
           pending.appPrivateKey,
+          pending.extensionPublicKey,
           pending.appPublicKey,
           pending.extensionPublicKey,
+          'extension',
+          false,
         )
         sessionKeyRef.current = key
         session.key = key
@@ -398,16 +419,45 @@ export function NativeBridge() {
 
   const handlePairBegin = useCallback(
     async (connectionId: number, message: BridgePairBegin) => {
+      // Ordre P19 (D3/D5) : forme → verrouillage → recover disponible →
+      // quota. Seuls les pair-begin bien formés atteignant l’acceptation
+      // (demande en attente créée) sont comptés ; aucun secret ne part
+      // avant l’autorisation explicite dans la modale.
+      const form = validateBridgePairBeginForm(
+        message as unknown as Record<string, unknown>,
+      )
+      if ('error' in form) {
+        await send(connectionId, {
+          id: message.id,
+          type: 'protocol-error',
+          error: form.error,
+        })
+        return
+      }
       if (statusRef.current !== 'unlocked') {
         await send(connectionId, { id: message.id, type: 'locked' })
         await focusWindow()
         return
       }
-      if (!message.publicKey || typeof message.publicKey !== 'string') {
+      const existingKey =
+        form.kind === 'extension' && form.recover
+          ? await loadSessionKey()
+          : null
+      if (form.recover && !existingKey) {
+        // Jamais de restauration silencieuse ni de nouvel appairage
+        // déguisé : sans clé existante, refus explicite sans modale.
         await send(connectionId, {
           id: message.id,
           type: 'protocol-error',
-          error: 'pairing-key',
+          error: 'pairing-recover-unavailable',
+        })
+        return
+      }
+      if (!pairingLimiterRef.current.tryAcquire(form.kind)) {
+        await send(connectionId, {
+          id: message.id,
+          type: 'protocol-error',
+          error: 'pairing-rate-limited',
         })
         return
       }
@@ -433,22 +483,28 @@ export function NativeBridge() {
         }
       }
 
-      const kind: 'extension' | 'cli' =
-        message.client === 'cli' ? 'cli' : 'extension'
       const pair = await createBridgeKeyPair()
-      const existingKey =
-        kind === 'extension' && message.recover ? await loadSessionKey() : null
       const pending: PendingPairing = {
         connectionId,
         id: message.id,
-        code: bridgePairingCode(),
-        extensionPublicKey: message.publicKey,
-        extensionFingerprint: await bridgePublicKeyFingerprint(message.publicKey),
+        code: await computeNativeBridgePairingCode(
+          pair.publicKey,
+          form.clientPublicKey,
+          form.kind,
+          form.recover,
+        ),
+        extensionPublicKey: form.clientPublicKey,
+        extensionFingerprint: await bridgePublicKeyFingerprint(
+          form.clientPublicKey,
+        ),
+        appFingerprint: await bridgePublicKeyFingerprint(pair.publicKey),
+        ...(form.extensionId ? { extensionId: form.extensionId } : {}),
+        ...(form.extensionName ? { extensionName: form.extensionName } : {}),
         appPrivateKey: pair.privateKey,
         appPublicKey: pair.publicKey,
-        recover: Boolean(existingKey),
+        recover: form.recover,
         existingKey,
-        kind,
+        kind: form.kind,
       }
       clearPairingTimer()
       pendingPairingRef.current = pending
@@ -457,11 +513,15 @@ export function NativeBridge() {
       await send(connectionId, {
         id: message.id,
         type: 'pair-pending',
+        protocolVersion: BRIDGE_PROTOCOL_VERSION,
         code: pending.code,
         publicKey: pair.publicKey,
       })
       await focusWindow()
-      pairingTimerRef.current = window.setTimeout(() => rejectPairing('expired'), 120_000)
+      pairingTimerRef.current = window.setTimeout(
+        () => rejectPairing('expired'),
+        BRIDGE_PAIRING_TTL_MS,
+      )
     },
     [clearPairingTimer, loadSessionKey, rejectPairing, send],
   )
@@ -1228,6 +1288,31 @@ export function NativeBridge() {
         const kind: 'extension' | 'cli' =
           message.client === 'cli' ? 'cli' : 'extension'
         const key = await loadKeyForKind(kind)
+        // Tolérance hello bornée (P19, D3/D6, une release) : une version
+        // absente ou entière < 3 (2.5 refusé) n’est tolérée que pour établir/rafraîchir le canal
+        // chiffré d’une session DÉJÀ appairée (clé stockée présente) ; la
+        // possession sera prouvée par le déchiffrement AES-GCM qui suit,
+        // aucun secret ne part avant. Version > 3 refusée partout ; sans
+        // clé stockée, absent/< 3 = refus explicite (aucun nouvel
+        // appairage v2 ne peut démarrer par un hello toléré).
+        const version = message.protocolVersion
+        const legacyHello =
+          version === undefined ||
+          (typeof version === 'number' &&
+            Number.isInteger(version) &&
+            version < BRIDGE_PROTOCOL_VERSION)
+        const versionAccepted =
+          version === BRIDGE_PROTOCOL_VERSION ||
+          (legacyHello && Boolean(key))
+        if (!versionAccepted) {
+          sessionsRef.current.delete(connectionId)
+          await send(connectionId, {
+            id: message.id,
+            type: 'protocol-error',
+            error: 'pairing-version',
+          })
+          return
+        }
         const session = bridgeRandomId()
         sessionsRef.current.set(connectionId, {
           session,
@@ -1239,6 +1324,7 @@ export function NativeBridge() {
         await send(connectionId, {
           id: message.id,
           type: 'hello',
+          protocolVersion: BRIDGE_PROTOCOL_VERSION,
           session,
           paired: Boolean(key),
           unlocked: statusRef.current === 'unlocked',
@@ -1369,14 +1455,18 @@ export function NativeBridge() {
   return (
     <Modal
       title={tt(
-        pendingPairing.kind === 'cli'
-          ? 'Associer le CLI Coffre'
-          : 'Associer l’extension navigateur',
+        pendingPairing.recover
+          ? 'Restaurer l’appairage existant'
+          : pendingPairing.kind === 'cli'
+            ? 'Associer le CLI Coffre'
+            : 'Associer l’extension navigateur',
       )}
       description={tt(
-        pendingPairing.kind === 'cli'
-          ? 'Le CLI Coffre demande à se connecter à ce coffre.'
-          : 'Une extension demande à se connecter à ce coffre.',
+        pendingPairing.recover
+          ? 'L’extension a perdu sa copie de la clé d’appairage. La clé existante lui sera renvoyée chiffrée ; les autres contextes déjà associés ne sont pas invalidés.'
+          : pendingPairing.kind === 'cli'
+            ? 'Le CLI Coffre demande à se connecter à ce coffre.'
+            : 'Une extension demande à se connecter à ce coffre.',
       )}
       size="sm"
       onClose={() => {
@@ -1397,13 +1487,16 @@ export function NativeBridge() {
             className="button button--primary"
             onClick={() => void acceptPairing()}
             disabled={pairingBusy}
-            data-autofocus
           >
             {pairingBusy
-              ? 'Association…'
-              : pendingPairing.kind === 'cli'
-                ? 'Autoriser le CLI'
-                : 'Autoriser l’extension'}
+              ? pendingPairing.recover
+                ? 'Restauration…'
+                : 'Association…'
+              : pendingPairing.recover
+                ? 'Restaurer'
+                : pendingPairing.kind === 'cli'
+                  ? 'Autoriser le CLI'
+                  : 'Autoriser l’extension'}
           </button>
         </>
       }
@@ -1411,17 +1504,15 @@ export function NativeBridge() {
       <div style={{ display: 'grid', gap: '14px', justifyItems: 'center' }}>
         {pendingPairing.kind === 'cli' ? (
           <p>
-            Vérifiez que le code et l’empreinte affichés dans le terminal sont
-            identiques, puis autorisez l’accès. Le CLI pourra lister les
-            éléments et révéler le champ demandé d’un élément uniquement
-            lorsque ce coffre est déverrouillé ; chaque révélation est
-            journalisée. Il ne reçoit jamais le mot de passe maître.
+            {tt(
+              'Vérifiez que le code et les deux empreintes affichés dans le terminal sont identiques à ceux-ci, puis autorisez l’accès. Comparer le seul code ne suffit pas. Le CLI pourra lister les éléments et révéler le champ demandé d’un élément uniquement lorsque ce coffre est déverrouillé ; chaque révélation est journalisée. Il ne reçoit jamais le mot de passe maître.',
+            )}
           </p>
         ) : (
           <p>
-            Vérifiez que le code et l’empreinte affichés dans l’extension sont
-            identiques, puis autorisez l’accès. L’extension pourra demander des
-            identifiants uniquement lorsque ce coffre est déverrouillé.
+            {tt(
+              'Vérifiez que le code et les deux empreintes affichés dans l’extension sont identiques à ceux-ci, puis autorisez l’accès. Comparer le seul code ne suffit pas. L’extension pourra demander des identifiants uniquement lorsque ce coffre est déverrouillé.',
+            )}
           </p>
         )}
         <strong
@@ -1436,6 +1527,10 @@ export function NativeBridge() {
           {pendingPairing.code}
         </strong>
         <p className="field__hint">
+          {tt('Empreinte de l’application')}:{' '}
+          <span className="mono">{pendingPairing.appFingerprint}</span>
+        </p>
+        <p className="field__hint">
           {tt(
             pendingPairing.kind === 'cli'
               ? 'Empreinte du CLI'
@@ -1444,6 +1539,17 @@ export function NativeBridge() {
           :{' '}
           <span className="mono">{pendingPairing.extensionFingerprint}</span>
         </p>
+        {(pendingPairing.extensionId || pendingPairing.extensionName) && (
+          <p className="field__hint">
+            {tt(
+              'Extension déclarée (indicatif seulement, non authentifié)',
+            )}
+            :{' '}
+            {[pendingPairing.extensionName, pendingPairing.extensionId]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
         {pairingError && <p className="form-error">{pairingError}</p>}
       </div>
     </Modal>

@@ -119,7 +119,7 @@ if (new Set(Object.values(manifestVersions)).size !== 1) {
 const policy = {
   fileFormat: 4,
   manifest: 3,
-  bridgeProtocol: 2,
+  bridgeProtocol: 3,
   extensionBridge: 3,
   lanProtocol: 2,
 }

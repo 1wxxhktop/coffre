@@ -39,7 +39,7 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 | Crates | `0.18.0` | `src-tauri/crates/*/Cargo.toml` |
 | Format `.coffre` | `4` | `VAULT_FILE_VERSION`, `format.rs` |
 | Manifeste d’intégrité | `3` (lecture `3`, `2`, `1`) | `VAULT_MANIFEST_VERSION`, `format.rs` |
-| Pont natif | `2` (0.14) | `BRIDGE_PROTOCOL_VERSION` |
+| Pont natif | `3` (0.19) | `BRIDGE_PROTOCOL_VERSION` |
 | Extension ↔ application | `3` (0.19) | `EXTENSION_BRIDGE_VERSION` |
 | LAN | `2` (0.14) | `LAN_PROTOCOL_VERSION` |
 | Bundle partagé | `1` | `format: 'coffre-shared-vault'` |
@@ -122,7 +122,7 @@ Trois protocoles indépendants, versionnés séparément :
 
 | Protocole | Constante | Version 0.13 | Version 0.14 | Version 0.19 |
 | --- | --- | --- | --- | --- |
-| Pont natif | `BRIDGE_PROTOCOL_VERSION` | `1` | `2` | `2` |
+| Pont natif | `BRIDGE_PROTOCOL_VERSION` | `1` | `2` | `3` |
 | Extension ↔ application | `EXTENSION_BRIDGE_VERSION` | `1` | `2` | `3` |
 | LAN | `LAN_PROTOCOL_VERSION` | `1` | `2` | `2` |
 
@@ -132,6 +132,21 @@ Trois protocoles indépendants, versionnés séparément :
   utiliser la même version.
 - Une version inconnue est refusée avec un message actionnable (« mettez à jour
   Coffre sur cet appareil »), jamais ignorée.
+- Le pont natif `3` (P19, 0.19) lie la version au transcript du code
+  d’appairage (rôles ordonnés, kind, recover) et à un domaine HKDF distinct
+  (`coffre-bridge-v3`) pour les **nouveaux** appairages : aucun nouvel
+  appairage v2 n’est accepté des deux côtés (extension, desktop, CLI) —
+  version absente, < 3 ou > 3 = refus explicite `pairing-version`
+  (« mettez à jour, puis réappairez »). Tolérance **transitoire bornée,
+  une release** : un `hello` sans version (extension/desktop) ou à version
+  entière < 3 (2.5 refusé) n’est toléré que pour une session déjà appairée
+  (côté CLI, seule une version présente et entière < 3 est tolérée :
+  absente ou non entière = refus explicite, même avec une clé stockée ;
+  clé stockée présente des deux côtés, possession
+  prouvée par le déchiffrement du canal chiffré qui suit, aucun secret avant
+  cette preuve, aucun appairage créé ou renouvelé) ; les clés déjà dérivées
+  en v1 sont conservées telles quelles pendant cette fenêtre. Extinction à
+  la release suivante : les sessions v1 restantes réappairent alors en v3.
 - L’extension `3` (P20, 0.19) exige l’appairage de l’application Web :
   autorisation explicite, code lié aux deux clés publiques, preuve fraîche
   avant chaque opération sensible. Une application Web `2` est refusée

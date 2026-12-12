@@ -9,14 +9,17 @@
 
 import {
   BRIDGE_HOST_NAME,
+  BRIDGE_PROTOCOL_VERSION,
   BRIDGE_SESSION_STORAGE_KEY,
   bridgePublicKeyFingerprint,
   bridgeRandomId,
+  computeNativeBridgePairingCode,
   createBridgeKeyPair,
   decodeBase64,
   decryptBridgePayload,
-  deriveBridgeSessionKey,
+  deriveBridgeSessionKeyV3,
   encryptBridgePayload,
+  isP256PublicKey,
   type BridgeEncryptedEnvelope,
 } from '../src/lib/bridgeProtocol'
 import type {
@@ -80,6 +83,7 @@ let pairingAttempt:
       publicKey: string
       appPublicKey: string | null
       code: string | null
+      recover: boolean
     }
   | null = null
 /**
@@ -144,20 +148,55 @@ async function handleMessage(message: Record<string, unknown>): Promise<void> {
   if (!entry) return
 
   if (message.type === 'pair-pending' && entry.pairing && pairingAttempt) {
-    if (typeof message.publicKey === 'string') {
-      pairingAttempt.appPublicKey = message.publicKey
+    // P19 (D1/D3) : version exigée et SAS recalculé depuis les clés locales
+    // (contrôle de cohérence — un substitut actif recalcule le SAS de sa
+    // jambe ; la barrière réelle est la comparaison visuelle des empreintes
+    // croisées). Écart = abandon immédiat, rien n’est affiché ni stocké.
+    const appPublicKey = message.publicKey
+    const receivedCode = message.code
+    const expectedCode =
+      message.protocolVersion === BRIDGE_PROTOCOL_VERSION &&
+      isP256PublicKey(appPublicKey) &&
+      typeof receivedCode === 'string'
+        ? await computeNativeBridgePairingCode(
+            appPublicKey,
+            pairingAttempt.publicKey,
+            'extension',
+            pairingAttempt.recover,
+          )
+        : null
+    if (!expectedCode || receivedCode !== expectedCode) {
+      clearTimeout(entry.timer)
+      pending.delete(message.id)
+      pairingAttempt.appPublicKey = null
+      pairingAttempt.code = null
+      entry.resolve({ type: 'protocol-error', error: 'pair-protocol' })
+      return
     }
-    if (typeof message.code === 'string') {
-      pairingAttempt.code = message.code
-      const fingerprint = await bridgePublicKeyFingerprint(
-        pairingAttempt.publicKey,
-      )
-      // Le popup peut rester ouvert pendant que l’utilisateur confirme dans
-      // l’application desktop.
-      void api.runtime
-        .sendMessage({ type: 'PAIRING_CODE', code: message.code, fingerprint })
-        .catch(() => undefined)
-    }
+    pairingAttempt.appPublicKey = appPublicKey as string
+    pairingAttempt.code = receivedCode as string
+    // Empreinte du PAIR (l’application) — correction EXT-08 : l’écran
+    // affiche l’empreinte reçue, pas celle de sa propre clé. Les deux
+    // empreintes libellées permettent la comparaison croisée des deux côtés.
+    const appFingerprint = await bridgePublicKeyFingerprint(
+      appPublicKey as string,
+    )
+    const clientFingerprint = await bridgePublicKeyFingerprint(
+      pairingAttempt.publicKey,
+    )
+    // Le popup peut rester ouvert pendant que l’utilisateur confirme dans
+    // l’application desktop.
+    void api.runtime
+      .sendMessage({
+        type: 'PAIRING_CODE',
+        channel: 'native',
+        code: receivedCode,
+        fingerprint: appFingerprint,
+        appFingerprint,
+        clientFingerprint,
+        recover: pairingAttempt.recover,
+      })
+      .catch(() => undefined)
     return
   }
 
@@ -201,8 +240,8 @@ async function connect(launch = false): Promise<NativeHello> {
     try {
       instance.postMessage(
         launch
-          ? { id, type: 'hello', launch: true }
-          : { id, type: 'hello' },
+          ? { id, type: 'hello', launch: true, protocolVersion: BRIDGE_PROTOCOL_VERSION }
+          : { id, type: 'hello', protocolVersion: BRIDGE_PROTOCOL_VERSION },
       )
     } catch {
       resetConnection()
@@ -210,11 +249,31 @@ async function connect(launch = false): Promise<NativeHello> {
       return
     }
     void waiting
-      .then((message) => {
+      .then(async (message) => {
         if (message.type !== 'hello' || typeof message.session !== 'string') {
           resetConnection()
           reject(nativeError('native-protocol'))
           return
+        }
+        // Tolérance hello bornée (P19, D3/D6, une release) : une réponse
+        // sans version ou à version entière < 3 (2.5 refusé) n’est acceptée que si une clé stockée locale
+        // existe ; la possession sera prouvée par le déchiffrement du canal
+        // chiffré qui suit (aucun secret ne part avant). Sans clé locale —
+        // donc pour tout nouvel appairage — version absente/≠3 = refus
+        // `pairing-version` explicite ; version > 3 refusée partout.
+        const version = message.protocolVersion
+        const legacyHello =
+          version === undefined ||
+          (typeof version === 'number' &&
+            Number.isInteger(version) &&
+            version < BRIDGE_PROTOCOL_VERSION)
+        if (version !== BRIDGE_PROTOCOL_VERSION) {
+          const tolerated = legacyHello && Boolean(await readStoredKey())
+          if (!tolerated) {
+            resetConnection()
+            reject(nativeError('pairing-version'))
+            return
+          }
         }
         hello = {
           session: message.session,
@@ -1119,17 +1178,36 @@ async function performPairing(): Promise<{
       publicKey: pair.publicKey,
       appPublicKey: null,
       code: null,
+      recover,
     }
     const waiting = waitFor(id, 120_000, true)
     await send({
       id,
       type: 'pair-begin',
+      protocolVersion: BRIDGE_PROTOCOL_VERSION,
       publicKey: pair.publicKey,
+      // Identité déclarative (EXT-08) : affichée par le desktop à titre
+      // indicatif seulement, jamais liée au transcript ni authentifiante.
+      ...(typeof api.runtime.id === 'string' && api.runtime.id
+        ? { extensionId: api.runtime.id }
+        : {}),
+      ...(typeof api.runtime.getManifest?.().name === 'string' &&
+      api.runtime.getManifest().name
+        ? { extensionName: api.runtime.getManifest().name }
+        : {}),
       ...(recover ? { recover: true } : {}),
     })
     const response = await waiting
 
     if (response.type === 'locked') return { error: 'locked' }
+    if (response.type === 'protocol-error') {
+      // Refus explicites P19 (version, quota, recover indisponible,
+      // incohérence SAS) : aucun stockage, code propagé pour l’affichage.
+      const known =
+        response.error === 'pairing-rate-limited' ||
+        response.error === 'pairing-version'
+      return { error: known ? String(response.error) : 'pair-protocol' }
+    }
     if (response.type !== 'pair-accepted') return { error: 'pair-rejected' }
     if (response.session !== current.session || !pairingAttempt?.appPublicKey) {
       return { error: 'pair-protocol' }
@@ -1146,10 +1224,13 @@ async function performPairing(): Promise<{
       typeof recovered.data === 'string'
     ) {
       try {
-        const wrapKey = await deriveBridgeSessionKey(
+        const wrapKey = await deriveBridgeSessionKeyV3(
           pair.privateKey,
-          pair.publicKey,
           pairingAttempt.appPublicKey,
+          pairingAttempt.appPublicKey,
+          pair.publicKey,
+          'extension',
+          true,
         )
         const decoded = (await decryptBridgePayload(
           wrapKey,
@@ -1172,10 +1253,16 @@ async function performPairing(): Promise<{
       if (!key) return { error: 'pair-protocol' }
     }
     if (!key) {
-      key = await deriveBridgeSessionKey(
+      // Restauration attendue mais aucune enveloppe valide reçue : jamais
+      // de bascule silencieuse vers un nouvel appairage (P19, D4).
+      if (recover) return { error: 'pair-protocol' }
+      key = await deriveBridgeSessionKeyV3(
         pair.privateKey,
-        pair.publicKey,
         pairingAttempt.appPublicKey,
+        pairingAttempt.appPublicKey,
+        pair.publicKey,
+        'extension',
+        false,
       )
     }
 

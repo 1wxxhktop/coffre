@@ -68,6 +68,18 @@
   "welcome_pairFingerprint": {
     "message": "Empreinte de l’extension : $1"
   },
+  "welcome_pairFingerprintApp": {
+    "message": "Application : $1"
+  },
+  "welcome_pairFingerprintClient": {
+    "message": "Extension : $1"
+  },
+  "welcome_pairRecover": {
+    "message": "Restaurer l’appairage existant :"
+  },
+  "welcome_pairRecoverConfirm": {
+    "message": "Confirmez le code dans Coffre pour restaurer l’appairage existant."
+  },
   "welcome_pairing": {
     "message": "Ouverture de Coffre… Déverrouillez-le si nécessaire, puis confirmez le code affiché."
   },
@@ -452,6 +464,15 @@
   "popup_pairFingerprint": {
     "message": "Empreinte : $1"
   },
+  "popup_pairFingerprintApp": {
+    "message": "Application : $1"
+  },
+  "popup_pairFingerprintClient": {
+    "message": "Extension : $1"
+  },
+  "popup_pairRecover": {
+    "message": "Restaurer l’appairage existant :"
+  },
   "popup_updated": {
     "message": "Mot de passe mis à jour."
   },
@@ -691,6 +712,12 @@
   },
   "error_pairExpired": {
     "message": "L’appairage a expiré. Réessayez."
+  },
+  "error_pairingRateLimited": {
+    "message": "Trop de tentatives d’appairage. Réessayez dans quelques minutes."
+  },
+  "error_pairingVersion": {
+    "message": "Version du pont incompatible. Mettez à jour Coffre, puis réassociez l’extension."
   },
   "error_webOutdated": {
     "message": "Application Web trop ancienne : mettez à jour Coffre dans l’onglet, puis associez à nouveau l’extension."
