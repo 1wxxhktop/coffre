@@ -233,7 +233,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| P16 | Menu de l’extension protégé du détournement de clic | P0 | 0.18.x | M | En relecture | PR #200 ; corrections de l’audit vague 1 poussées, reste relecture et fusion |
+| P16 | Menu de l’extension protégé du détournement de clic | P0 | 0.19.0 | M | Livré | #200 ; non publié. Limites restantes : `docs/SECURITY.md` § 2.9 |
 | P19 | Appairage de l’extension lié aux clés | P0 | 0.19 | M | À faire | Constats EXT-02, 07, 08. Accord sur le protocole |
 | P20 | Mode Web de l’extension : authentifier l’application ou le retirer | P0 | 0.19 | M | À faire | Constat EXT-03. Accord |
 | P03 | Passkey unlock (PRF) | P1 | 0.19 | M | À faire | Clé matérielle (PRF) livrée ; reste le déverrouillage entre appareils |
@@ -304,7 +304,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| U14 | Quatre défauts visibles (Verrouiller coupé, initiales, libellé, conseil inadapté) | P0 | 0.18.x | S | À faire | #199 (brouillon) : correctifs des 4 défauts terminés, en attente de relecture |
+| U14 | Quatre défauts visibles (Verrouiller coupé, initiales, libellé, conseil inadapté) | P0 | 0.19.0 | S | Livré | #199 ; non publié. Réglages ouverts sur Général : #197 |
 | U01 | Assistant de migration | P1 | 0.19 | M | À faire | — |
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19 | S | À faire | — |
@@ -360,7 +360,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| O11 | Budgets de poids et de vitesse | P0 | 0.18.x | S | À faire | #198 |
+| O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | À faire | — |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | — |
