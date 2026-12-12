@@ -2,6 +2,14 @@
 
 ## Non publié
 
+- Extension (P20, constat EXT-03) : preuve reproductible qu’un faux serveur
+  local à l’adresse configurée est accepté comme l’application déverrouillée
+  par le mode Web, sans aucune authentification de l’application (nouveau
+  test `extension/webModeFakeServer.test.ts` branchant le vrai service worker
+  sur une page factice exposant seulement `window.__coffreExtension`, sans
+  secret réel). La conception — retirer le mode Web ou exiger un appairage —
+  est en attente de l’accord du mainteneur ; aucun changement de comportement.
+
 - Quatre défauts visibles corrigés (U14) : le bouton « Verrouiller » de la
   barre latérale passe sur sa propre ligne en pleine largeur et ne déborde
   plus en français ni en anglais ; le monogramme d’un élément prend
