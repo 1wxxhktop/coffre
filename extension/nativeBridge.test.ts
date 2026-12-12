@@ -2,9 +2,11 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  BRIDGE_PROTOCOL_VERSION,
   BRIDGE_SESSION_STORAGE_KEY,
+  computeNativeBridgePairingCode,
   createBridgeKeyPair,
-  deriveBridgeSessionKey,
+  deriveBridgeSessionKeyV3,
   encryptBridgePayload,
 } from '../src/lib/bridgeProtocol'
 
@@ -69,6 +71,7 @@ async function createHarness(
       send({
         id,
         type: 'hello',
+        protocolVersion: BRIDGE_PROTOCOL_VERSION,
         session,
         paired: state.paired,
         unlocked,
@@ -96,21 +99,34 @@ async function createHarness(
       const app = await createBridgeKeyPair()
       const peerPublicKey =
         typeof message.publicKey === 'string' ? message.publicKey : ''
+      const recover = message.recover === true && Boolean(state.sessionKey)
       const derived = peerPublicKey
-        ? await deriveBridgeSessionKey(
+        ? await deriveBridgeSessionKeyV3(
             app.privateKey,
+            peerPublicKey,
             app.publicKey,
             peerPublicKey,
+            'extension',
+            recover,
           )
         : null
-      const recover = message.recover === true && Boolean(state.sessionKey)
       setTimeout(() => {
-        send({
-          id,
-          type: 'pair-pending',
-          code: '123456',
-          publicKey: app.publicKey,
-        })
+        void (async () => {
+          const code = peerPublicKey
+            ? await computeNativeBridgePairingCode(
+                app.publicKey,
+                peerPublicKey,
+                'extension',
+                recover,
+              )
+            : '000000'
+          send({
+            id,
+            type: 'pair-pending',
+            protocolVersion: BRIDGE_PROTOCOL_VERSION,
+            code,
+            publicKey: app.publicKey,
+          })
         // Laisser le temps à l’extension de traiter la clé publique avant
         // l’acceptation.
         setTimeout(async () => {
@@ -127,8 +143,9 @@ async function createHarness(
             return
           }
           if (derived) state.sessionKey = derived
-          send({ id, type: 'pair-accepted', session })
-        }, 20)
+            send({ id, type: 'pair-accepted', session })
+          }, 20)
+        })()
       }, 0)
       return
     }

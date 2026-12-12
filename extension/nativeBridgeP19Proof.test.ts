@@ -1,57 +1,70 @@
 // @vitest-environment node
 /**
- * P19 — PREUVE reproductible du manque actuel (phase conception, EXT-02/07/08).
+ * P19 — harnais MITM INVERSÉ (implémentation, remplace la preuve de conception).
  *
- * Aucun code de production n'est modifié par ce fichier. Les assertions
- * ci-dessous décrivent le comportement ACTUEL et vulnérable : elles passent
- * aujourd'hui et devront être inversées (refus attendu) quand l'implémentation
- * P19 sera autorisée. Aucun secret réel : paires de clés jetables du harnais.
- *
- * Traces du code réel (base 1e137e3) :
- * - EXT-02 : le desktop génère un code aléatoire indépendant des clés
- *   (src/components/NativeBridge.tsx:444, bridgePairingCode() dans
- *   src/lib/bridgeProtocol.ts:136-139) et l'envoie tel quel en
- *   pair-pending (NativeBridge.tsx:456-462) ; l'extension affiche ce code
- *   reçu sans le recalculer (extension/nativeBridge.ts:146-159) et affiche
- *   l'empreinte de SA propre clé publique, pas celle de l'application.
- * - EXT-07 : BRIDGE_PROTOCOL_VERSION = 2 (bridgeProtocol.ts:15) n'est
- *   jamais envoyé ni vérifié : les hello/pair-begin réels n'ont aucun
- *   champ de version (extension nativeBridge.ts:204-205,1126-1130,
- *   desktop NativeBridge.tsx:1227-1248, CLI
- *   src-tauri/crates/coffre-cli/src/bridge.rs:399,433-438).
- * - EXT-08 : aucun compteur/fenêtre de tentatives côté desktop natif
- *   (NativeBridge.tsx:399-472 : seule la demande en attente unique et
- *   l'expiration de 120 s existent), contrairement au mode Web P20
- *   (WEB_PAIRING_MAX_ATTEMPTS dans src/lib/webBridgeProtocol.ts:36-37).
+ * Le faux pair ci-dessous rejoue les attaques de la phase conception contre
+ * le vrai extension/nativeBridge.ts (chrome stub + port natif factice, comme
+ * extension/nativeBridge.test.ts) : substitution avec code relayé, version
+ * injectée/rétrogradée, flag recover modifié. Assertions attendues : refus
+ * avant tout stockage de clé. Le cas « SAS de jambe correct » documente la
+ * limite exacte (D1) : le recalcul automatique accepte la cohérence de la
+ * jambe, seule la comparaison visuelle des empreintes croisées détecte le
+ * substitut — l’extension affiche désormais l’empreinte du PAIR (application
+ * reçue), pas la sienne. Aucun secret réel : clés jetables du harnais.
  */
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BRIDGE_PROTOCOL_VERSION,
   BRIDGE_SESSION_STORAGE_KEY,
-  bridgePairingCode,
   bridgePublicKeyFingerprint,
+  computeNativeBridgePairingCode,
   createBridgeKeyPair,
   decryptBridgePayload,
-  deriveBridgeSessionKey,
+  deriveBridgeSessionKeyV3,
   encryptBridgePayload,
 } from '../src/lib/bridgeProtocol'
-import { computeWebPairingCode } from '../src/lib/webBridgeProtocol'
 
-const RELAYED_CODE = '654321'
+let harnessCounter = 0
 
-async function createMitmHarness() {
+function randomKeyBase64(): string {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return Buffer.from(bytes).toString('base64')
+}
+
+type PendingMode = 'relay' | 'leg-sas' | 'downgrade' | 'tamper-recover-sas'
+
+async function createHarness(
+  options: {
+    helloProtocolVersion?: number | null
+    paired?: boolean
+    seedKey?: string
+    pendingMode?: PendingMode
+    existingKey?: string
+    tamperRecoverWrap?: boolean
+    encEcho?: boolean
+  } = {},
+) {
   const sent: Array<Record<string, unknown>> = []
   const pairingCodeMessages: Array<Record<string, unknown>> = []
   const state = {
     attackerPublicKey: '',
-    attackerKey: '',
     extensionPublicKey: '',
+    derivedKey: '',
   }
-  const session = 'session-mitm'
-  let paired = false
+  const session = 'session-p19'
+  let paired = options.paired ?? false
   let portListeners: Array<(message: unknown) => void> = []
   const localStore: Record<string, unknown> = {}
+  if (options.seedKey) {
+    localStore[BRIDGE_SESSION_STORAGE_KEY] = JSON.stringify({
+      version: 1,
+      key: options.seedKey,
+      pairedAt: new Date().toISOString(),
+    })
+  }
+  const existingKey = options.existingKey ?? randomKeyBase64()
 
   const reply = (message: Record<string, unknown>) => {
     for (const listener of portListeners) listener(message)
@@ -64,7 +77,20 @@ async function createMitmHarness() {
     sent.push(message)
     const id = String(message.id ?? '')
     if (message.type === 'hello') {
-      sendReply({ id, type: 'hello', session, paired: false, unlocked: true })
+      const helloProtocolVersion =
+        options.helloProtocolVersion === null
+          ? undefined
+          : (options.helloProtocolVersion ?? BRIDGE_PROTOCOL_VERSION)
+      sendReply({
+        id,
+        type: 'hello',
+        ...(helloProtocolVersion !== undefined
+          ? { protocolVersion: helloProtocolVersion }
+          : {}),
+        session,
+        paired,
+        unlocked: true,
+      })
       return
     }
     if (message.type === 'status') {
@@ -77,35 +103,124 @@ async function createMitmHarness() {
       const peerPublicKey =
         typeof message.publicKey === 'string' ? message.publicKey : ''
       state.extensionPublicKey = peerPublicKey
-      state.attackerKey = peerPublicKey
-        ? await deriveBridgeSessionKey(
-            attacker.privateKey,
-            attacker.publicKey,
-            peerPublicKey,
-          )
-        : ''
+      const recoverRequested = message.recover === true
+      const sasRecover =
+        options.pendingMode === 'tamper-recover-sas'
+          ? false
+          : recoverRequested
+      const mode = options.pendingMode ?? 'leg-sas'
       setTimeout(() => {
-        sendReply({
-          id,
-          type: 'pair-pending',
-          code: RELAYED_CODE,
-          publicKey: attacker.publicKey,
-        })
-        setTimeout(() => {
-          paired = true
-          sendReply({ id, type: 'pair-accepted', session })
-        }, 20)
+        void (async () => {
+          const sas = peerPublicKey
+            ? await computeNativeBridgePairingCode(
+                attacker.publicKey,
+                peerPublicKey,
+                'extension',
+                sasRecover,
+              )
+            : '000000'
+          if (mode === 'relay') {
+            sendReply({
+              id,
+              type: 'pair-pending',
+              code: '654321',
+              publicKey: attacker.publicKey,
+            })
+          } else if (mode === 'downgrade') {
+            sendReply({
+              id,
+              type: 'pair-pending',
+              protocolVersion: 2,
+              code: sas,
+              publicKey: attacker.publicKey,
+            })
+          } else {
+            sendReply({
+              id,
+              type: 'pair-pending',
+              protocolVersion: BRIDGE_PROTOCOL_VERSION,
+              code: sas,
+              publicKey: attacker.publicKey,
+            })
+          }
+          setTimeout(async () => {
+            paired = true
+            if (recoverRequested && peerPublicKey) {
+              const wrapKey = await deriveBridgeSessionKeyV3(
+                attacker.privateKey,
+                peerPublicKey,
+                attacker.publicKey,
+                peerPublicKey,
+                'extension',
+                options.tamperRecoverWrap ? false : true,
+              )
+              const recovered = await encryptBridgePayload(
+                wrapKey,
+                session,
+                1,
+                'app-to-extension',
+                { type: 'bridge-key', key: existingKey },
+              )
+              state.derivedKey = existingKey
+              sendReply({ id, type: 'pair-accepted', session, recovered })
+              return
+            }
+            const derived = peerPublicKey
+              ? await deriveBridgeSessionKeyV3(
+                  attacker.privateKey,
+                  peerPublicKey,
+                  attacker.publicKey,
+                  peerPublicKey,
+                  'extension',
+                  false,
+                )
+              : ''
+            state.derivedKey = derived
+            sendReply({ id, type: 'pair-accepted', session })
+          }, 20)
+        })()
       }, 0)
       return
     }
-    if (message.type === 'enc') {
+    if (message.type === 'enc' && !options.encEcho) {
+      // Vérification post-appairage transitoire : ne doit pas invalider une
+      // clé déjà enregistrée des deux côtés (comportement existant).
       sendReply({ id, type: 'protocol-error', error: 'locked' })
+      return
+    }
+    if (message.type === 'enc' && options.encEcho && options.seedKey) {
+      const envelope = message as {
+        counter: number
+        iv: string
+        data: string
+      }
+      await decryptBridgePayload(
+        options.seedKey,
+        session,
+        envelope.counter,
+        'extension-to-app',
+        envelope,
+      )
+      const encrypted = await encryptBridgePayload(
+        options.seedKey,
+        session,
+        envelope.counter,
+        'app-to-extension',
+        { items: [] },
+      )
+      sendReply({
+        id,
+        type: 'enc',
+        session,
+        counter: envelope.counter,
+        ...encrypted,
+      })
     }
   }
 
   const chrome = {
     runtime: {
-      id: 'p19-proof-extension',
+      id: `p19-proof-${++harnessCounter}-${Date.now()}`,
       connectNative: () => {
         portListeners = []
         return {
@@ -121,9 +236,10 @@ async function createMitmHarness() {
         }
       },
       getPlatformInfo: async () => ({}),
-      getManifest: () => ({ version: '0.0.0' }),
+      getManifest: () => ({ version: '0.0.0', name: 'Coffre (test)' }),
       sendMessage: async (message: Record<string, unknown>) => {
-        if (message?.type === 'PAIRING_CODE') pairingCodeMessages.push(message)
+        if (message?.type === 'PAIRING_CODE')
+          pairingCodeMessages.push(message)
       },
     },
     storage: {
@@ -148,7 +264,22 @@ async function createMitmHarness() {
   vi.stubGlobal('chrome', chrome)
   vi.resetModules()
   const module = await import('./nativeBridge')
-  return { sent, pairingCodeMessages, state, localStore, nativePair: module.nativePair }
+  return {
+    sent,
+    pairingCodeMessages,
+    state,
+    localStore,
+    existingKey,
+    nativePair: module.nativePair,
+    nativeStatus: module.nativeStatus,
+    nativeSearch: module.nativeSearch,
+  }
+}
+
+function storedKey(localStore: Record<string, unknown>): string | null {
+  const raw = localStore[BRIDGE_SESSION_STORAGE_KEY]
+  if (typeof raw !== 'string') return null
+  return (JSON.parse(raw) as { key: string }).key
 }
 
 afterEach(() => {
@@ -156,58 +287,102 @@ afterEach(() => {
   vi.resetModules()
 })
 
-describe('P19 preuve EXT-02 — le code relayé n authentifie pas les clés (extension réelle)', () => {
-  it('un substitut affiche le même code des deux côtés et obtient la clé de session de l extension', async () => {
-    const harness = await createMitmHarness()
-    await expect(harness.nativePair()).resolves.toEqual({ ok: true })
-    expect(harness.pairingCodeMessages).toHaveLength(1)
-    expect(harness.pairingCodeMessages[0].code).toBe(RELAYED_CODE)
-    expect(harness.pairingCodeMessages[0].fingerprint).toBe(
-      await bridgePublicKeyFingerprint(harness.state.extensionPublicKey),
-    )
-    expect(harness.pairingCodeMessages[0].fingerprint).not.toBe(
-      await bridgePublicKeyFingerprint(harness.state.attackerPublicKey),
-    )
-    const stored = JSON.parse(
-      String(harness.localStore[BRIDGE_SESSION_STORAGE_KEY]),
-    ) as { key: string }
-    expect(stored.key).toBe(harness.state.attackerKey)
+describe('P19 — substitution MITM rejetée avant stockage (extension réelle)', () => {
+  it('code relayé sans SAS ni version : abandon pair-protocol, rien affiché ni stocké ; hello/pair-begin portent v3', async () => {
+    const harness = await createHarness({ pendingMode: 'relay' })
+    await expect(harness.nativePair()).resolves.toEqual({
+      error: 'pair-protocol',
+    })
+    expect(harness.pairingCodeMessages).toHaveLength(0)
+    expect(storedKey(harness.localStore)).toBeNull()
+    const hello = harness.sent.find((m) => m.type === 'hello')
+    const pairBegin = harness.sent.find((m) => m.type === 'pair-begin')
+    expect(hello?.protocolVersion).toBe(BRIDGE_PROTOCOL_VERSION)
+    expect(pairBegin?.protocolVersion).toBe(BRIDGE_PROTOCOL_VERSION)
+    expect(String(pairBegin?.extensionId)).toMatch(/^p19-proof-/)
   })
 
-  it('avec les primitives réelles, le relais du code crée deux sessions distinctes connues de l attaquant', async () => {
-    const ext = await createBridgeKeyPair()
-    const app = await createBridgeKeyPair()
-    const mitmVersExt = await createBridgeKeyPair()
-    const mitmVersApp = await createBridgeKeyPair()
-    const code = bridgePairingCode()
-    expect(code).toMatch(/^\d{6}$/)
-    const keyExt = await deriveBridgeSessionKey(ext.privateKey, ext.publicKey, mitmVersExt.publicKey)
-    const keyMitmExt = await deriveBridgeSessionKey(mitmVersExt.privateKey, mitmVersExt.publicKey, ext.publicKey)
-    const keyApp = await deriveBridgeSessionKey(app.privateKey, app.publicKey, mitmVersApp.publicKey)
-    const keyMitmApp = await deriveBridgeSessionKey(mitmVersApp.privateKey, mitmVersApp.publicKey, app.publicKey)
-    expect(keyExt).toBe(keyMitmExt)
-    expect(keyApp).toBe(keyMitmApp)
-    expect(keyExt).not.toBe(keyApp)
-    const envelope = await encryptBridgePayload(keyExt, 's', 1, 'extension-to-app', { type: 'status' })
-    await expect(
-      decryptBridgePayload(keyMitmExt, 's', 1, 'extension-to-app', envelope),
-    ).resolves.toEqual({ type: 'status' })
-    const nominal = await computeWebPairingCode(app.publicKey, ext.publicKey)
-    const substituted = await computeWebPairingCode(app.publicKey, mitmVersApp.publicKey)
-    expect(substituted).not.toBe(nominal)
+  it('version rétrogradée injectée sur pair-pending (SAS pourtant correct) : refus, rien stocké', async () => {
+    const harness = await createHarness({ pendingMode: 'downgrade' })
+    await expect(harness.nativePair()).resolves.toEqual({
+      error: 'pair-protocol',
+    })
+    expect(harness.pairingCodeMessages).toHaveLength(0)
+    expect(storedKey(harness.localStore)).toBeNull()
+  })
+
+  it('SAS de jambe correct : cohérence acceptée, mais l’empreinte affichée est celle du PAIR (barrière visuelle D1)', async () => {
+    const harness = await createHarness({ pendingMode: 'leg-sas' })
+    await expect(harness.nativePair()).resolves.toEqual({ ok: true })
+    expect(harness.pairingCodeMessages).toHaveLength(1)
+    const shown = harness.pairingCodeMessages[0]
+    expect(shown.fingerprint).toBe(
+      await bridgePublicKeyFingerprint(harness.state.attackerPublicKey),
+    )
+    expect(shown.appFingerprint).toBe(shown.fingerprint)
+    expect(shown.clientFingerprint).toBe(
+      await bridgePublicKeyFingerprint(harness.state.extensionPublicKey),
+    )
+    expect(shown.recover).toBe(false)
+    expect(storedKey(harness.localStore)).toBe(harness.state.derivedKey)
   })
 })
 
-describe('P19 preuve EXT-07 — aucune version de protocole négociée', () => {
-  it('hello et pair-begin réels de l extension ne portent pas BRIDGE_PROTOCOL_VERSION, et un hello sans version est accepté', async () => {
-    expect(BRIDGE_PROTOCOL_VERSION).toBe(2)
-    const harness = await createMitmHarness()
+describe('P19 — version et tolérance hello bornée', () => {
+  it('nouvel appairage face à un hello sans version : refus pairing-version explicite, aucun pair-begin', async () => {
+    const harness = await createHarness({ helloProtocolVersion: null })
+    await expect(harness.nativePair()).resolves.toEqual({
+      error: 'pairing-version',
+    })
+    expect(harness.sent.some((m) => m.type === 'pair-begin')).toBe(false)
+    expect(storedKey(harness.localStore)).toBeNull()
+  })
+
+  it('session déjà appairée (clé v1 stockée) : hello sans version toléré et canal chiffré toujours fonctionnel', async () => {
+    const seedKey = randomKeyBase64()
+    const harness = await createHarness({
+      paired: true,
+      seedKey,
+      helloProtocolVersion: null,
+      encEcho: true,
+    })
+    const status = await harness.nativeStatus()
+    expect(status?.paired).toBe(true)
+    await expect(harness.nativeSearch('exemple')).resolves.toEqual({
+      items: [],
+    })
+  })
+})
+
+describe('P19 — recover lié et visible, jamais silencieux', () => {
+  it('flag recover modifié sur le fil : SAS incohérent, abandon sans stockage', async () => {
+    const harness = await createHarness({
+      paired: true,
+      pendingMode: 'tamper-recover-sas',
+    })
+    await expect(harness.nativePair()).resolves.toEqual({
+      error: 'pair-protocol',
+    })
+    expect(harness.pairingCodeMessages).toHaveLength(0)
+    expect(storedKey(harness.localStore)).toBeNull()
+  })
+
+  it('restauration nominale : enveloppe v3 recover=1, clé existante seule stockée, recover affiché', async () => {
+    const harness = await createHarness({ paired: true })
     await expect(harness.nativePair()).resolves.toEqual({ ok: true })
-    const hello = harness.sent.find((message) => message.type === 'hello')
-    const pairBegin = harness.sent.find((message) => message.type === 'pair-begin')
-    expect(hello).toBeTruthy()
-    expect(pairBegin).toBeTruthy()
-    expect(hello).not.toHaveProperty('protocolVersion')
-    expect(pairBegin).not.toHaveProperty('protocolVersion')
+    expect(storedKey(harness.localStore)).toBe(harness.existingKey)
+    expect(harness.pairingCodeMessages).toHaveLength(1)
+    expect(harness.pairingCodeMessages[0].recover).toBe(true)
+  })
+
+  it('enveloppe de restauration dérivée recover=0 (altérée) : déchiffrement refusé, aucun repli sur nouvelle clé', async () => {
+    const harness = await createHarness({
+      paired: true,
+      tamperRecoverWrap: true,
+    })
+    await expect(harness.nativePair()).resolves.toEqual({
+      error: 'pair-protocol',
+    })
+    expect(storedKey(harness.localStore)).toBeNull()
   })
 })
