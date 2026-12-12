@@ -4,10 +4,10 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Captures U15 (phase maquettes) : fiche connexion avant/après, bureau et mobile.
-// Avant : état réel de origin/main, via le harnais Playwright du dépôt.
-// Après : manipulation temporaire du DOM dans la page (evaluate), classes
-// existantes uniquement, aucun fichier src/ modifié. Aucune requête ajoutée.
+// Captures U15 : fiche connexion avant/après, bureau et mobile.
+// Avant : état réel d’avant U15, via le harnais Playwright du dépôt.
+// Après : UI réelle implémentée (aucune manipulation du DOM) — les captures
+// « apres » ne se régénèrent qu’avec le code U15 en place. Aucune requête ajoutée.
 // Usage : node scripts/capture-u15.mjs avant|apres|tout
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -117,53 +117,9 @@ async function proof(page, tag) {
   return info
 }
 
-// Maquette U15 dans la page réelle : mêmes zones et classes que le code actuel.
-// - Modifier : reste dans .item-panel__primary (ligne du titre), style secondaire.
-// - Copier le mot de passe : .item-panel__actions, style primaire, en tête.
-// - Ouvrir le site : ajouté en secondaire si une adresse sûre existe (cas avec adresse).
-// - Alias e-mail : retiré de la ligne, gardé pour le menu « … » (variante menu).
-async function applyApres(page, withUrl) {
-  await page.evaluate((hasUrl) => {
-    const panel = document.querySelector('.item-panel')
-    if (!panel) throw new Error('panneau de détail absent')
-    const edit = panel.querySelector('.item-panel__primary button[aria-label="Modifier"]')
-    if (edit) edit.className = 'button button--secondary'
-    const actions = panel.querySelector('.item-panel__actions')
-    const copy = actions.querySelector('button[aria-label="Copier le mot de passe"]')
-    copy.className = 'button button--primary'
-    const alias = actions.querySelector('button[aria-label="Alias e-mail"]')
-    window.__u15AliasSvg = alias ? alias.querySelector('svg')?.outerHTML ?? '' : ''
-    if (alias) alias.remove()
-    if (hasUrl && !actions.querySelector('button[aria-label="Ouvrir le site"]')) {
-      const open = document.createElement('button')
-      open.type = 'button'
-      open.className = 'button button--secondary'
-      open.setAttribute('aria-label', 'Ouvrir le site')
-      open.setAttribute('title', 'Ouvrir le site')
-      open.innerHTML =
-        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>' +
-        '<span class="button__label button__label--full">Ouvrir le site</span>' +
-        '<span class="button__label button__label--short">Ouvrir</span>'
-      copy.after(open)
-    }
-  }, withUrl)
-}
-
-async function insertAliasInMenu(page) {
-  await page.evaluate(() => {
-    const menu = document.querySelector('.menu__panel')
-    if (!menu) throw new Error('menu absent')
-    const item = document.createElement('button')
-    item.type = 'button'
-    item.className = 'menu__item'
-    item.setAttribute('role', 'menuitem')
-    item.innerHTML = (window.__u15AliasSvg || '') + 'Alias e-mail'
-    const separator = menu.querySelector('.menu__separator')
-    if (separator) separator.before(item)
-    else menu.appendChild(item)
-  })
-}
-
+// Après U15 implémenté : Modifier en secondaire sur la ligne du titre,
+// « Copier le mot de passe » en primaire dans les actions, « Ouvrir le site »
+// seulement si une adresse sûre existe, « Alias e-mail » dans le menu « … ».
 const browser = await chromium.launch()
 try {
   await waitServer()
@@ -182,13 +138,11 @@ try {
         await shot(page, 'avant-' + format.label + '-' + theme.label + '.png')
       }
       if (MODE === 'apres' || MODE === 'tout') {
-        await applyApres(page, true)
         await proof(page, 'après avec adresse ' + tag)
         await shot(page, 'apres-' + format.label + '-' + theme.label + '.png')
         if (format.label === '1366x860' && theme.label === 'clair') {
           await panel.getByRole('button', { name: 'Plus d’actions' }).click()
           await page.locator('.menu__panel').waitFor()
-          await insertAliasInMenu(page)
           await page.waitForTimeout(300)
           await proof(page, 'après menu ' + tag)
           await shot(page, 'apres-menu-1366x860-clair.png')
@@ -196,7 +150,6 @@ try {
           await page.locator('.menu__panel').waitFor({ state: 'detached' }).catch(() => {})
         }
         const panel2 = await addLogin(page, 'Compte local', 'marie', '', 'AutreTresLongMotDePasseUnique!42xyz-2027')
-        await applyApres(page, false)
         await proof(page, 'après sans adresse ' + tag)
         await shot(page, 'apres-sans-adresse-' + format.label + '-' + theme.label + '.png')
         void panel2
