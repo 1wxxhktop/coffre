@@ -447,6 +447,12 @@ export const EN_TEXT: Record<string, string> = {
     'Devices on the same Wi-Fi network, with no server or Internet. The port is only open while receiving.',
   'Empreinte de cet appareil': 'This device’s fingerprint',
   'Empreinte de l’extension': 'Extension fingerprint',
+  'Une extension demande à se connecter à ce coffre via l’application Web.':
+    'An extension is asking to connect to this vault via the web app.',
+  'Changer l’adresse Web dans l’extension exigera un nouvel appairage.':
+    'Changing the web address in the extension will require pairing again.',
+  'La clé d’appairage n’a pas pu être enregistrée.':
+    'The pairing key could not be saved.',
   'Nom de cet appareil': 'This device’s name',
   'Créer un code d’appairage': 'Create a pairing code',
   'Recevoir une synchronisation': 'Receive a sync',

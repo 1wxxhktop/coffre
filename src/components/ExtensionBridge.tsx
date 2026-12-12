@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVault } from '../state/VaultProvider'
+import { useI18n } from '../state/I18nProvider'
+import { Modal } from './Modal'
 import { generateTotp, isTotpUri, parseTotpUri } from '../lib/totp'
 import { confirmSensitiveFill } from '../lib/biometrics'
 import { generateEmailAlias, getAliasDefaults } from '../lib/emailAlias'
@@ -24,6 +26,27 @@ import {
 } from '../lib/extensionProtocol'
 import { assessPhishingForItems, type PhishingQuery } from '../lib/phishing'
 import {
+  bridgePublicKeyFingerprint,
+  bridgeRandomId,
+  deriveBridgeSessionKey,
+} from '../lib/bridgeProtocol'
+import {
+  WEB_PAIRING_ATTEMPT_WINDOW_MS,
+  WEB_PAIRING_MAX_ATTEMPTS,
+  WEB_PAIRING_TTL_MS,
+  WEB_PROOF_METHODS,
+  WEB_PROOF_TTL_MS,
+  computeWebPairingCode,
+  createWebProof,
+  isP256PublicKey,
+  type WebPairStatus,
+} from '../lib/webBridgeProtocol'
+import {
+  loadOrCreateWebBridgeKeyPair,
+  loadWebPairedExtensionPublicKey,
+  storeWebPairedExtensionPublicKey,
+} from '../lib/webBridgeStore'
+import {
   emptyDraft,
   type IdentityItem,
   type ItemDraft,
@@ -45,30 +68,161 @@ export function ExtensionBridge() {
     recordActivity,
     recordGeneratedPassword,
   } = useVault()
+  const { tt } = useI18n()
+
+  // Appairage du mode Web (P20) : une seule demande à la fois, expiration de
+  // 120 s et limitation des tentatives, sur le modèle du pont natif. Les refs
+  // vivent hors de l’effet qui publie la passerelle : un changement
+  // d’éléments recrée la passerelle sans perdre la demande en cours.
+  const [pendingPair, setPendingPair] = useState<{
+    pairId: string
+    code: string
+    fingerprint: string
+  } | null>(null)
+  const [pairBusy, setPairBusy] = useState(false)
+  const [pairError, setPairError] = useState<string | null>(null)
+  const pendingPairRef = useRef<{
+    pairId: string
+    extPublicKey: string
+  } | null>(null)
+  const pairStatusRef = useRef(new Map<string, WebPairStatus>())
+  const pairTimerRef = useRef<number | null>(null)
+  const proofsRef = useRef(new Map<string, number>())
+  const attemptsRef = useRef({ count: 0, since: 0 })
+
+  const settlePairing = useCallback((pairId: string, status: WebPairStatus) => {
+    pairStatusRef.current.set(pairId, status)
+    if (pairTimerRef.current !== null) {
+      window.clearTimeout(pairTimerRef.current)
+      pairTimerRef.current = null
+    }
+    if (pendingPairRef.current?.pairId === pairId) {
+      pendingPairRef.current = null
+      setPendingPair(null)
+    }
+  }, [])
+
+  const acceptPairing = useCallback(async () => {
+    const pending = pendingPairRef.current
+    if (!pending || pairBusy) return
+    setPairBusy(true)
+    setPairError(null)
+    try {
+      const stored = await storeWebPairedExtensionPublicKey(pending.extPublicKey)
+      if (!stored) {
+        setPairError(tt('La clé d’appairage n’a pas pu être enregistrée.'))
+        return
+      }
+      settlePairing(pending.pairId, 'accepted')
+    } finally {
+      setPairBusy(false)
+    }
+  }, [pairBusy, settlePairing, tt])
+
+  const rejectPairing = useCallback(() => {
+    const pending = pendingPairRef.current
+    if (pending) settlePairing(pending.pairId, 'rejected')
+  }, [settlePairing])
 
   useEffect(() => {
     if (status !== 'unlocked') {
       delete window.__coffreExtension
+      // Le verrouillage retire la passerelle et annule toute demande
+      // d’appairage en cours : rien ne survit à la session déverrouillée.
+      if (pendingPairRef.current) {
+        settlePairing(pendingPairRef.current.pairId, 'rejected')
+      }
+      proofsRef.current.clear()
       return
     }
 
     // Une passerelle capturée avant le verrouillage ne doit plus répondre.
     let revoked = false
+    // Défense en profondeur (P20) : même dans la page appairée, une méthode
+    // sensible exige la preuve fraîche émise juste avant par l’extension
+    // (défi à usage unique, fenêtre courte). Sans preuve, rien n’est servi.
+    const requireProof = (method: string): boolean => {
+      const expiresAt = proofsRef.current.get(method)
+      if (expiresAt === undefined) return false
+      proofsRef.current.delete(method)
+      return expiresAt >= Date.now()
+    }
     const bridge: CoffreExtensionBridge = {
       version: EXTENSION_BRIDGE_VERSION,
+      async webPairBegin(input) {
+        if (revoked) return null
+        const extPublicKey =
+          input && typeof input.publicKey === 'string' ? input.publicKey : ''
+        if (!isP256PublicKey(extPublicKey)) return null
+        const now = Date.now()
+        const attempts = attemptsRef.current
+        if (now - attempts.since > WEB_PAIRING_ATTEMPT_WINDOW_MS) {
+          attempts.count = 0
+          attempts.since = now
+        }
+        attempts.count += 1
+        if (attempts.count > WEB_PAIRING_MAX_ATTEMPTS) return null
+        // Une seule demande à la fois : la nouvelle remplace la précédente.
+        if (pendingPairRef.current) {
+          settlePairing(pendingPairRef.current.pairId, 'rejected')
+        }
+        const keyPair = await loadOrCreateWebBridgeKeyPair()
+        if (!keyPair || revoked) return null
+        const pairId = bridgeRandomId()
+        const code = await computeWebPairingCode(keyPair.publicKey, extPublicKey)
+        const fingerprint = await bridgePublicKeyFingerprint(extPublicKey)
+        pendingPairRef.current = { pairId, extPublicKey }
+        pairStatusRef.current.set(pairId, 'pending')
+        setPairError(null)
+        setPendingPair({ pairId, code, fingerprint })
+        if (pairTimerRef.current !== null) {
+          window.clearTimeout(pairTimerRef.current)
+        }
+        pairTimerRef.current = window.setTimeout(() => {
+          settlePairing(pairId, 'expired')
+        }, WEB_PAIRING_TTL_MS)
+        return { pairId, publicKey: keyPair.publicKey, code }
+      },
+      async webPairStatus(pairId) {
+        return pairStatusRef.current.get(pairId) ?? 'expired'
+      },
+      async proveChallenge(challenge, method) {
+        if (revoked) return null
+        if (
+          typeof challenge !== 'string' ||
+          challenge.length < 16 ||
+          challenge.length > 512 ||
+          !(WEB_PROOF_METHODS as readonly string[]).includes(method)
+        ) {
+          return null
+        }
+        const extPublicKey = await loadWebPairedExtensionPublicKey()
+        if (!extPublicKey || revoked) return null
+        const keyPair = await loadOrCreateWebBridgeKeyPair()
+        if (!keyPair || revoked) return null
+        const key = await deriveBridgeSessionKey(
+          keyPair.privateKey,
+          keyPair.publicKey,
+          extPublicKey,
+        )
+        const proof = await createWebProof(key, challenge, method)
+        proofsRef.current.set(method, Date.now() + WEB_PROOF_TTL_MS)
+        return proof
+      },
       async search(query) {
-        if (revoked || !query.trim()) return []
+        if (revoked || !requireProof('search') || !query.trim()) return []
         return searchLogins(items, query)
       },
       async searchCards(query) {
-        if (revoked || !query.trim()) return []
+        if (revoked || !requireProof('search') || !query.trim()) return []
         return searchCards(items, query)
       },
       async searchIdentities(query) {
-        if (revoked || !query.trim()) return []
+        if (revoked || !requireProof('search') || !query.trim()) return []
         return searchIdentities(items, query)
       },
       async generateAlias(site) {
+        if (revoked || !requireProof('generateAlias')) return null
         const defaults = getAliasDefaults()
         if (!defaults.baseEmail) return null
         try {
@@ -82,7 +236,7 @@ export function ExtensionBridge() {
         }
       },
       async searchCustom(query) {
-        if (revoked || !query.trim()) return []
+        if (revoked || !requireProof('search') || !query.trim()) return []
         const text = query.trim().toLowerCase()
         return items
           .filter(
@@ -107,7 +261,7 @@ export function ExtensionBridge() {
           })
       },
       async fillItem(itemId, options) {
-        if (revoked) return null
+        if (revoked || !requireProof('fill')) return null
         const item = items.find(
           (candidate) => candidate.id === itemId && !candidate.deletedAt,
         )
@@ -201,7 +355,7 @@ export function ExtensionBridge() {
         return null
       },
       async fill(itemId, host) {
-        if (revoked) return null
+        if (revoked || !requireProof('fill')) return null
         const item = items.find(
           (candidate) => candidate.id === itemId && !candidate.deletedAt,
         )
@@ -230,6 +384,7 @@ export function ExtensionBridge() {
         }
       },
       async assessHost(query: PhishingQuery) {
+        if (revoked || !requireProof('assessHost')) return null
         const item = query.itemId
           ? items.find(
               (candidate) => candidate.id === query.itemId && !candidate.deletedAt,
@@ -242,6 +397,7 @@ export function ExtensionBridge() {
         return assessPhishingForItems(items, { ...query, skipDomainSignals })
       },
       async recordPhishingChoice(input: ExtensionPhishingChoice) {
+        if (revoked || !requireProof('recordPhishingChoice')) return
         await recordActivity(
           'phishing-warning',
           `${input.choice}:${input.signals.join(',')}`,
@@ -249,9 +405,11 @@ export function ExtensionBridge() {
         )
       },
       async recordGeneratedPassword(input: { password: string; host?: string }) {
+        if (revoked || !requireProof('recordGeneratedPassword')) return
         await recordGeneratedPassword(input)
       },
       async saveLogin(input) {
+        if (revoked || !requireProof('saveLogin')) return null
         // `input.host` peut être une origine (`http://hôte:port`) : elle sert
         // à la règle de domaines et à l’URL enregistrée, l’hôte au titre.
         const service = input.host.trim()
@@ -321,6 +479,7 @@ export function ExtensionBridge() {
         return { id: item.id, updated: false }
       },
       async checkLogin(input) {
+        if (revoked || !requireProof('checkLogin')) return null
         const host = input.host.trim()
         if (!host) return 'missing'
         const username = input.username.trim()
@@ -337,6 +496,7 @@ export function ExtensionBridge() {
           : 'different'
       },
       async saveCard(input) {
+        if (revoked || !requireProof('saveCard')) return null
         const number = input.number.replace(/\s+/g, '').trim()
         if (!number) return null
         const expiry = input.expiry.trim()
@@ -392,6 +552,7 @@ export function ExtensionBridge() {
         return { id: item.id, updated: false }
       },
       async saveIdentity(input) {
+        if (revoked || !requireProof('saveIdentity')) return null
         const email = input.email.trim().toLowerCase()
         const name = [input.firstName, input.lastName]
           .filter(Boolean)
@@ -446,7 +607,7 @@ export function ExtensionBridge() {
         return { id: item.id, updated: false }
       },
       async passkeyCreate(input) {
-        if (revoked) return null
+        if (revoked || !requireProof('passkeyCreate')) return null
         if (
           !(await confirmSensitiveFill(
             `Créer une passkey pour ${input.rpId}`,
@@ -472,7 +633,7 @@ export function ExtensionBridge() {
         }
       },
       async passkeyGet(input) {
-        if (revoked) return null
+        if (revoked || !requireProof('passkeyGet')) return null
         if (
           !(await confirmSensitiveFill(
             `Signer une passkey pour ${input.rpId}`,
@@ -510,7 +671,71 @@ export function ExtensionBridge() {
     updateItem,
     recordActivity,
     recordGeneratedPassword,
+    settlePairing,
   ])
 
-  return null
+  if (!pendingPair) return null
+
+  return (
+    <Modal
+      title={tt('Associer l’extension navigateur')}
+      description={tt(
+        'Une extension demande à se connecter à ce coffre via l’application Web.',
+      )}
+      size="sm"
+      onClose={() => {
+        if (!pairBusy) rejectPairing()
+      }}
+      footer={
+        <>
+          <button
+            type="button"
+            className="button button--ghost"
+            onClick={() => rejectPairing()}
+            disabled={pairBusy}
+          >
+            Refuser
+          </button>
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => void acceptPairing()}
+            disabled={pairBusy}
+            data-autofocus
+          >
+            {pairBusy ? 'Association…' : 'Autoriser l’extension'}
+          </button>
+        </>
+      }
+    >
+      <div style={{ display: 'grid', gap: '14px', justifyItems: 'center' }}>
+        <p>
+          Vérifiez que le code et l’empreinte affichés dans l’extension sont
+          identiques, puis autorisez l’accès. L’extension pourra demander des
+          identifiants uniquement lorsque ce coffre est déverrouillé.
+        </p>
+        <strong
+          className="mono"
+          style={{
+            fontSize: '34px',
+            letterSpacing: '0.28em',
+            paddingLeft: '0.28em',
+          }}
+          aria-label={`Code d’appairage ${pendingPair.code}`}
+        >
+          {pendingPair.code}
+        </strong>
+        <p className="field__hint">
+          {tt('Empreinte de l’extension')}:{' '}
+          <span className="mono">{pendingPair.fingerprint}</span>
+        </p>
+        <p className="field__hint">
+          {tt(
+            'Changer l’adresse Web dans l’extension exigera un nouvel appairage.',
+          )}
+        </p>
+        {pairError && <p className="form-error">{pairError}</p>}
+      </div>
+    </Modal>
+  )
 }
