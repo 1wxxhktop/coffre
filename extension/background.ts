@@ -495,8 +495,6 @@ void updateActionBadge()
 // navigateurs n’aiment pas les appels à `contextMenus` avant la fin de
 // l’initialisation du service worker.
 
-let sessionPurgedWhileLocked = false
-
 /** Erreur d’un onglet présent mais non appairé ou trop ancien (P20). */
 function tabLockedError(status: AppStatus): string {
   return status.mode === 'tab' &&
@@ -547,16 +545,8 @@ async function readStatus(): Promise<AppStatus> {
     status = { ...(await readTabStatus()), hostAccess, siteAccess }
   }
   // Une proposition d’enregistrement ne survit pas au verrouillage du coffre :
-  // le secret en transit n’a plus de raison d’être conservé. La purge ne se
-  // rejoue pas tant que l’état reste verrouillé : clearSessionState rafraîchit
-  // le badge via updateActionBadge → readStatus, et boucler là-dessus
-  // affamerait le service worker (constat P20 sous le harnais Vitest).
-  if (status.unlocked) {
-    sessionPurgedWhileLocked = false
-  } else if (!sessionPurgedWhileLocked) {
-    sessionPurgedWhileLocked = true
-    await clearSessionState()
-  }
+  // le secret en transit n’a plus de raison d’être conservé.
+  if (!status.unlocked) await clearSessionState()
   return status
 }
 
@@ -1529,11 +1519,16 @@ async function latestPendingForTab(
 }
 
 async function clearSessionState(): Promise<void> {
+  const pending = await pendingSaveStore.list()
   await Promise.all([
     pendingSaveStore.clear(),
     recentSelectionStore.clear(),
   ])
-  await updateActionBadge()
+  // Ne rafraîchir le badge que si une proposition a réellement disparu :
+  // updateActionBadge relit l’état via readStatus, qui rappelle cette purge
+  // quand le coffre est verrouillé — boucler là-dessus affamerait le service
+  // worker (constat P20 sous le harnais Vitest, badge figé au smoke E10).
+  if (pending.length > 0) await updateActionBadge()
 }
 
 function saveKey(tabId: number, frameId: number): string {
