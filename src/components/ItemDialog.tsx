@@ -425,6 +425,7 @@ export function ItemDialog({
       : null
   const [tagsInput, setTagsInput] = useState(item?.tags.join(', ') ?? '')
   const [showPassword, setShowPassword] = useState(false)
+  const [showSuggestion, setShowSuggestion] = useState(false)
   const [revealed, setRevealed] = useState<Set<string>>(new Set())
   // Texte tapé dans le champ TOTP (clé ou lien), tant qu’il correspond au
   // lien actuellement dans le brouillon : évite que le curseur saute.
@@ -475,7 +476,7 @@ export function ItemDialog({
     item?.type === 'login' ? loginMoreOptionsFilled(item) : false,
   )
   const [pendingFocus, setPendingFocus] = useState<
-    'title' | 'password' | 'autotype' | null
+    'title' | 'password' | 'autotype' | 'optionsError' | null
   >(() => (initialEditing ? 'title' : null))
   const typePickerRef = useRef<HTMLDivElement>(null)
   const [typePickerWidth, setTypePickerWidth] = useState(0)
@@ -496,6 +497,15 @@ export function ItemDialog({
 
   useEffect(() => {
     if (!pendingFocus) return
+    if (pendingFocus === 'optionsError') {
+      const root =
+        autotypeInputRef.current?.closest('[role="dialog"]') ?? document
+      const target =
+        root.querySelector('[aria-invalid="true"]') ?? autotypeInputRef.current
+      ;(target as HTMLElement | null)?.focus()
+      setPendingFocus(null)
+      return
+    }
     const element =
       pendingFocus === 'title'
         ? titleInputRef.current
@@ -588,6 +598,9 @@ export function ItemDialog({
   }, [suggestionUrl])
   const showPasswordSuggestion =
     !current && draft.type === 'login' && draft.password === ''
+  useEffect(() => {
+    setShowSuggestion(false)
+  }, [suggestionUrl])
 
   const handleLoginUrls = (urls: string[]) => {
     if (!current && !titleTouchedRef.current) {
@@ -1122,6 +1135,8 @@ export function ItemDialog({
       }
       setEditing(false)
     } catch (caught) {
+      setMoreOptionsOpen(true)
+      setPendingFocus('optionsError')
       setError(caught instanceof Error ? caught.message : 'Enregistrement impossible')
     } finally {
       setBusy(false)
@@ -1881,10 +1896,23 @@ export function ItemDialog({
                       <span className="input-group">
                         <input
                           className="input input--mono"
+                          type={showSuggestion ? 'text' : 'password'}
                           readOnly
                           value={suggestedPassword}
                           aria-label={tt('Mot de passe proposé')}
                         />
+                        <button
+                          type="button"
+                          className="button button--secondary button--sm"
+                          onClick={() => setShowSuggestion((value) => !value)}
+                          aria-label={tt(
+                            showSuggestion
+                              ? 'Masquer le mot de passe'
+                              : 'Afficher le mot de passe',
+                          )}
+                        >
+                          {showSuggestion ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
                         <button
                           type="button"
                           className="button button--secondary button--sm"
