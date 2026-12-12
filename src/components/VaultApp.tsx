@@ -80,7 +80,13 @@ import {
   type VaultItem,
   type VaultSummary,
 } from '../lib/types'
-import { buildSearchIndex, normalizeSearchText } from '../lib/vaultSearch'
+import {
+  buildSearchIndex,
+  closeSearchScore,
+  normalizeSearchText,
+  searchQueryWords,
+  shouldSearchCloseMatches,
+} from '../lib/vaultSearch'
 import { isTauriRuntime } from '../lib/external'
 import { backupAlert } from '../lib/backup'
 import { getTravelMode } from '../lib/travelMode'
@@ -586,39 +592,61 @@ export function VaultApp() {
 
   const filteredItems = useMemo(() => {
     const query = normalizeSearchText(deferredSearch.trim())
-    const entries = scopedItems
-      .filter((item) => {
-        if (securityCategory) {
-          if (item.deletedAt) return false
-          if (query && !(searchIndex.get(item.id) ?? '').includes(query)) return false
-          return true
+    // Candidats selon les autres filtres (vue, type, favoris…), sans la requête.
+    const pool = scopedItems.filter((item) => {
+      if (securityCategory) {
+        if (item.deletedAt) return false
+        return true
+      }
+      if (filter === 'trash') {
+        if (!item.deletedAt) return false
+      } else {
+        if (item.deletedAt) return false
+        if (filter === 'favorites' && !item.favorite) return false
+        if (filter === 'recent' && !listUsage[item.id]) return false
+        if (filter === 'expiring' && !expiryByItem.has(item.id)) return false
+        if (
+          filter !== 'all' &&
+          filter !== 'favorites' &&
+          filter !== 'recent' &&
+          filter !== 'expiring' &&
+          !itemTypeMatchesFilter(item.type, filter)
+        ) {
+          return false
         }
-        if (filter === 'trash') {
-          if (!item.deletedAt) return false
-        } else {
-          if (item.deletedAt) return false
-          if (filter === 'favorites' && !item.favorite) return false
-          if (filter === 'recent' && !listUsage[item.id]) return false
-          if (filter === 'expiring' && !expiryByItem.has(item.id)) return false
-          if (
-            filter !== 'all' &&
-            filter !== 'favorites' &&
-            filter !== 'recent' &&
-            filter !== 'expiring' &&
-            !itemTypeMatchesFilter(item.type, filter)
-          ) {
-            return false
+      }
+      return true
+    })
+
+    // Exacts : comportement historique (phrase incluse dans l’index).
+    // Proches (U22) : seulement s’il y a peu d’exacts, et toujours après eux
+    // (tier 1 ci-dessous), pour ne pas changer l’ordre des exacts.
+    const exactIds = new Set<string>()
+    const closeIds = new Set<string>()
+    if (query) {
+      for (const item of pool) {
+        if ((searchIndex.get(item.id) ?? '').includes(query)) exactIds.add(item.id)
+      }
+      if (shouldSearchCloseMatches(exactIds.size)) {
+        const words = searchQueryWords(query)
+        for (const item of pool) {
+          if (exactIds.has(item.id)) continue
+          if (closeSearchScore(searchIndex.get(item.id) ?? '', words) !== null) {
+            closeIds.add(item.id)
           }
         }
-        if (query && !(searchIndex.get(item.id) ?? '').includes(query)) return false
-        return true
-      })
+      }
+    }
+    const entries = pool
+      .filter((item) => !query || exactIds.has(item.id) || closeIds.has(item.id))
       .map((item) => ({
         item,
         rank: groupingActive ? dateGroupInfo(groupDateOf(item)).rank : 0,
+        tier: closeIds.has(item.id) ? 1 : 0,
       }))
 
     entries.sort((left, right) => {
+      if (left.tier !== right.tier) return left.tier - right.tier
       const a = left.item
       const b = right.item
       if (groupingActive && left.rank !== right.rank) return left.rank - right.rank

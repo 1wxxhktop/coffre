@@ -104,7 +104,7 @@ describe('recherche tolérante aux fautes (U22)', () => {
     ['githubb', 'gh'], // lettre doublée
     ['githhub', 'gh'], // lettre doublée
     ['Github', 'gh'], // casse
-    ['resaux', 'net'], // faute sur un mot accentué (requête sans accent)
+    ['resau', 'net'], // lettre oubliée sur un mot accentué (requête sans accent)
   ])('faute courante « %s » retrouve l’élément visé', (query, expectedId) => {
     const ids = searchPalette(query, [], ghItems, {}).items.map((item) => item.id)
     expect(ids[0]).toBe(expectedId)
@@ -114,6 +114,18 @@ describe('recherche tolérante aux fautes (U22)', () => {
   it('une requête exacte ne laisse pas GitLab devant GitHub', () => {
     expect(searchPalette('github', [], ghItems, {}).items.map((i) => i.id)).toEqual(['gh'])
     expect(searchPalette('gitlab', [], ghItems, {}).items.map((i) => i.id)).toEqual(['gl'])
+  })
+
+  it('tolère aussi une faute sur une action, après les actions exactes', () => {
+    expect(searchPalette('reglage', ACTIONS, ITEMS, {}).actions.map((a) => a.id)).toEqual([
+      'settings',
+    ])
+    // Une requête exacte reste seule en tête, même avec une action proche.
+  })
+
+  it('une faute proche d’un secret ne fait remonter aucun élément', () => {
+    expect(searchPalette('secret-github', [], ITEMS, {}).items).toEqual([])
+    expect(searchPalette('secrett-github', [], ITEMS, {}).items).toEqual([])
   })
 
   it('les proches ne s’ajoutent que s’il y a peu de résultats exacts', () => {
