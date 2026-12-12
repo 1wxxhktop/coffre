@@ -10,6 +10,15 @@
   secret réel). La conception — retirer le mode Web ou exiger un appairage —
   est en attente de l’accord du mainteneur ; aucun changement de comportement.
 
+- Annuler une suppression (U20) : après la mise à la corbeille d’un ou
+  plusieurs éléments, la notification propose « Annuler » pendant au moins
+  8 secondes, compte à rebours suspendu au survol et au focus. L’annulation
+  restaure les éléments depuis la corbeille via l’API existante
+  (restoreItem) : elle ne rejoue aucun instantané, donc une modification
+  synchronisée entre-temps est conservée, jamais écrasée. L’action
+  facultative des notifications est générique (ToastProvider) ; la
+  suppression définitive garde sa confirmation et ne propose pas
+  d’annulation.
 - Quatre défauts visibles corrigés (U14) : le bouton « Verrouiller » de la
   barre latérale passe sur sa propre ligne en pleine largeur et ne déborde
   plus en français ni en anglais ; le monogramme d’un élément prend
