@@ -239,7 +239,12 @@ export interface BridgePairBeginForm {
 
 function declarativeIdentity(value: unknown, maxLength: number): string | undefined {
   if (typeof value !== 'string') return undefined
-  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLength)
+  let cleaned = ''
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    cleaned += code <= 0x1f || code === 0x7f ? ' ' : char
+  }
+  cleaned = cleaned.trim().slice(0, maxLength)
   return cleaned || undefined
 }
 
