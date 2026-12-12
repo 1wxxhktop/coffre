@@ -1399,6 +1399,25 @@ body:has(.app-shell)::before {
   color: var(--text-1);
 }
 
+.toast__action {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-strong);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.toast__action:hover {
+  background: var(--hover-2);
+  color: var(--text-1);
+}
+
+.toast__action + .toast__close {
+  margin-left: 0;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
