@@ -218,6 +218,8 @@ import {
   type VaultSummary,
 } from '../lib/types'
 import { useSettings } from './SettingsProvider'
+import { useOptionalToast } from './ToastProvider'
+import { pluralKey, translate } from '../lib/i18n'
 
 export interface ImportResult {
   imported: number
@@ -465,6 +467,9 @@ function expiredTrashIds(items: VaultItem[], retentionDays: number): string[] {
 
 export function VaultProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings()
+  // Notification optionnelle : absente quand le provider est monté seul
+  // (tests sans ToastProvider), la suppression reste alors silencieuse.
+  const optionalToast = useOptionalToast()
   const settingsRef = useRef(settings)
 
   useEffect(() => {
@@ -1646,6 +1651,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const lockWith = useCallback((forgetQuickUnlock: boolean) => {
     const current = stateRef.current
     epochRef.current += 1
+    optionalToast?.clearToasts()
     revisionFloorRef.current = 0
     const session = current.session
     if (session) {
@@ -1691,7 +1697,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       readOnly: false,
       syncPending: false,
     }))
-  }, [apply])
+  }, [apply, optionalToast])
 
   const lock = useCallback(() => lockWith(true), [lockWith])
 
@@ -2398,6 +2404,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         const existing = current.items.find((item) => item.id === itemId)
         if (!existing) throw new VaultValidationError('Élément introuvable')
+        if (!existing.deletedAt) throw new VaultValidationError('Élément déjà restauré')
         if (existing.vaultId === targetVaultId) return existing
         const epoch = epochRef.current
         const result = await moveItemInFile(
@@ -2467,6 +2474,123 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  const restoreItem = useCallback(
+    (itemId: string) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        const existing = current.items.find((item) => item.id === itemId)
+        if (!existing) throw new VaultValidationError('Élément introuvable')
+        const epoch = epochRef.current
+        const result = await restoreItemFromFile(current.file, current.session, itemId)
+        const file = await persist(current.file, result.file)
+        if (epochRef.current !== epoch) return result.item
+        apply((previous) => ({
+          ...previous,
+          file,
+          items: previous.items.map((item) =>
+            item.id === result.item.id ? result.item : item,
+          ),
+          vaults: previous.vaults.map((vault) =>
+            vault.id === existing.vaultId && existing.deletedAt
+              ? { ...vault, itemCount: vault.itemCount + 1 }
+              : vault,
+          ),
+        }))
+        return result.item
+      }),
+    [apply, enqueue, persist],
+  )
+
+  /**
+   * Notification après mise en corbeille, avec « Annuler ». L'annulation
+   * restaure chaque élément via restoreItem (API corbeille existante,
+   * horloge, versions et compteurs gérés par VaultProvider) : aucun
+   * instantané n'est rejoué, donc une modification synchronisée entre-temps
+   * est conservée au lieu d'être écrasée. Un échec sur un élément
+   * n'empêche pas la restauration des autres.
+   */
+  const notifyTrashed = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0 || !optionalToast) return
+      const locale = settingsRef.current.language
+      const { toast } = optionalToast
+      const epochAtTrash = epochRef.current
+      toast(
+        translate(
+          locale,
+          pluralKey(ids.length, 'vault.trash.moved.one', 'vault.trash.moved.other'),
+          { count: ids.length },
+        ),
+        'info',
+        {
+          action: {
+            label: translate(locale, 'common.cancel'),
+            onClick: async () => {
+              let restored = 0
+              let failures = 0
+              for (const id of ids) {
+                if (epochRef.current !== epochAtTrash) return
+                const current = stateRef.current.items.find((item) => item.id === id)
+                if (!current) {
+                  failures += 1
+                  continue
+                }
+                if (!current.deletedAt) {
+                  restored += 1
+                  continue
+                }
+                try {
+                  await restoreItem(id)
+                  restored += 1
+                } catch {
+                  failures += 1
+                }
+              }
+              if (epochRef.current !== epochAtTrash) return
+              if (failures === 0) {
+                toast(
+                  translate(
+                    locale,
+                    pluralKey(
+                      ids.length,
+                      'vault.trash.restored.one',
+                      'vault.trash.restored.other',
+                    ),
+                    { count: ids.length },
+                  ),
+                  'success',
+                )
+              } else if (restored === 0) {
+                toast(
+                  translate(
+                    locale,
+                    pluralKey(
+                      failures,
+                      'vault.trash.restoreFailed.one',
+                      'vault.trash.restoreFailed.other',
+                    ),
+                    { count: failures },
+                  ),
+                  'error',
+                )
+              } else {
+                toast(
+                  translate(locale, 'vault.trash.restorePartial', {
+                    restored,
+                    failed: failures,
+                  }),
+                  'error',
+                )
+              }
+            },
+          },
+        },
+      )
+    },
+    [optionalToast, restoreItem],
+  )
+
   const trashItem = useCallback(
     (itemId: string) =>
       enqueue(async () => {
@@ -2490,9 +2614,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
               : vault,
           ),
         }))
+        notifyTrashed([result.item.id])
         return result.item
       }),
-    [apply, enqueue, persist],
+    [apply, enqueue, notifyTrashed, persist],
   )
 
   const trashItems = useCallback(
@@ -2532,9 +2657,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             itemCount: Math.max(0, vault.itemCount - (counts.get(vault.id) ?? 0)),
           })),
         }))
+        notifyTrashed(trashed.map((item) => item.id))
         return trashed.length
       }),
-    [apply, enqueue, persist],
+    [apply, enqueue, notifyTrashed, persist],
   )
 
   const favoriteItems = useCallback(
@@ -2569,34 +2695,6 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           ),
         }))
         return changed.length
-      }),
-    [apply, enqueue, persist],
-  )
-
-  const restoreItem = useCallback(
-    (itemId: string) =>
-      enqueue(async () => {
-        const current = stateRef.current
-        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
-        const existing = current.items.find((item) => item.id === itemId)
-        if (!existing) throw new VaultValidationError('Élément introuvable')
-        const epoch = epochRef.current
-        const result = await restoreItemFromFile(current.file, current.session, itemId)
-        const file = await persist(current.file, result.file)
-        if (epochRef.current !== epoch) return result.item
-        apply((previous) => ({
-          ...previous,
-          file,
-          items: previous.items.map((item) =>
-            item.id === result.item.id ? result.item : item,
-          ),
-          vaults: previous.vaults.map((vault) =>
-            vault.id === existing.vaultId && existing.deletedAt
-              ? { ...vault, itemCount: vault.itemCount + 1 }
-              : vault,
-          ),
-        }))
-        return result.item
       }),
     [apply, enqueue, persist],
   )
