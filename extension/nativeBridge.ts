@@ -256,7 +256,7 @@ async function connect(launch = false): Promise<NativeHello> {
           return
         }
         // Tolérance hello bornée (P19, D3/D6, une release) : une réponse
-        // sans version ou < 3 n’est acceptée que si une clé stockée locale
+        // sans version ou à version entière < 3 (2.5 refusé) n’est acceptée que si une clé stockée locale
         // existe ; la possession sera prouvée par le déchiffrement du canal
         // chiffré qui suit (aucun secret ne part avant). Sans clé locale —
         // donc pour tout nouvel appairage — version absente/≠3 = refus
@@ -264,7 +264,9 @@ async function connect(launch = false): Promise<NativeHello> {
         const version = message.protocolVersion
         const legacyHello =
           version === undefined ||
-          (typeof version === 'number' && version < BRIDGE_PROTOCOL_VERSION)
+          (typeof version === 'number' &&
+            Number.isInteger(version) &&
+            version < BRIDGE_PROTOCOL_VERSION)
         if (version !== BRIDGE_PROTOCOL_VERSION) {
           const tolerated = legacyHello && Boolean(await readStoredKey())
           if (!tolerated) {

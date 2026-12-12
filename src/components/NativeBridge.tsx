@@ -1289,7 +1289,7 @@ export function NativeBridge() {
           message.client === 'cli' ? 'cli' : 'extension'
         const key = await loadKeyForKind(kind)
         // Tolérance hello bornée (P19, D3/D6, une release) : une version
-        // absente ou < 3 n’est tolérée que pour établir/rafraîchir le canal
+        // absente ou entière < 3 (2.5 refusé) n’est tolérée que pour établir/rafraîchir le canal
         // chiffré d’une session DÉJÀ appairée (clé stockée présente) ; la
         // possession sera prouvée par le déchiffrement AES-GCM qui suit,
         // aucun secret ne part avant. Version > 3 refusée partout ; sans
@@ -1298,7 +1298,9 @@ export function NativeBridge() {
         const version = message.protocolVersion
         const legacyHello =
           version === undefined ||
-          (typeof version === 'number' && version < BRIDGE_PROTOCOL_VERSION)
+          (typeof version === 'number' &&
+            Number.isInteger(version) &&
+            version < BRIDGE_PROTOCOL_VERSION)
         const versionAccepted =
           version === BRIDGE_PROTOCOL_VERSION ||
           (legacyHello && Boolean(key))

@@ -340,6 +340,20 @@ describe('P19 — version et tolérance hello bornée', () => {
     expect(storedKey(harness.localStore)).toBeNull()
   })
 
+  it('session déjà appairée : hello en version 2.5 refusé (tolérance entière < 3 seulement)', async () => {
+    const harness = await createHarness({
+      paired: true,
+      seedKey: randomKeyBase64(),
+      helloProtocolVersion: 2.5,
+      encEcho: true,
+    })
+    await expect(harness.nativePair()).resolves.toEqual({
+      error: 'pairing-version',
+    })
+    expect(harness.sent.some((m) => m.type === 'pair-begin')).toBe(false)
+    expect(await harness.nativeStatus()).toBeNull()
+  })
+
   it('session déjà appairée (clé v1 stockée) : hello sans version toléré et canal chiffré toujours fonctionnel', async () => {
     const seedKey = randomKeyBase64()
     const harness = await createHarness({

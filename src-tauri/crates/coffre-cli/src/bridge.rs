@@ -471,11 +471,20 @@ pub fn open_with_paths(
         return Err(pont_refusal(&hello));
     }
     // Version du desktop (P19, D3/D6) : 3 exigée pour tout nouvel
-    // appairage ; absente/< 3 tolérée seulement pour réutiliser une clé
-    // déjà stockée (fenêtre de transition d’une release, canal chiffré
-    // prouvé ensuite par le déchiffrement) ; > 3 refusée partout.
+    // appairage ; > 3 refusée partout. Tolérance transitoire CLI : seule
+    // une version PRÉSENTE et entière (u64) < 3 est tolérée pour réutiliser
+    // une clé déjà stockée (fenêtre d’une release, possession prouvée
+    // ensuite par le déchiffrement). Absente ou non entière (chaîne, 2.5,
+    // négatif — as_u64() vaut alors None) : refus explicite, même avec une
+    // clé stockée.
     let hello_version = hello.get("protocolVersion").and_then(|v| v.as_u64());
     if matches!(hello_version, Some(v) if v > BRIDGE_PROTOCOL_VERSION) {
+        return Err(
+            "version du pont desktop incompatible : mettez à jour l'application, puis réappairez"
+                .to_string(),
+        );
+    }
+    if hello_version.is_none() {
         return Err(
             "version du pont desktop incompatible : mettez à jour l'application, puis réappairez"
                 .to_string(),
@@ -1081,6 +1090,51 @@ mod tests {
                 );
             }
             assert!(!paths.key_file.exists());
+            server.join().unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn refuse_si_version_hello_cli_absente_ou_non_entiere_meme_avec_cle_stockee() {
+        // Tolérance CLI bornée : seule une version présente et entière
+        // (u64) < 3 peut réutiliser une clé stockée ; absente, chaîne ou
+        // flottante (2.5) = refus explicite avant tout pair-begin/enveloppe,
+        // et la clé stockée n'est pas effacée.
+        for (tag, version) in [
+            ("chaine", Some(serde_json::json!("3"))),
+            ("flottante", Some(serde_json::json!(2.5))),
+            ("absente", None),
+        ] {
+            let dir = temp_dir(tag);
+            let socket = dir.join("bridge.sock");
+            let key_file = dir.join("cli-session.key");
+            std::fs::write(&key_file, to_base64(&[7u8; 32])).unwrap();
+            let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let hello = read_frame_from(&mut stream);
+                let mut response = serde_json::json!({
+                    "id": hello["id"], "type": "hello", "session": "sess",
+                    "paired": true, "unlocked": true,
+                });
+                if let Some(value) = version {
+                    response["protocolVersion"] = value;
+                }
+                write_frame_to(&mut stream, &response);
+            });
+            let paths = BridgePaths {
+                socket: socket.clone(),
+                key_file: key_file.clone(),
+            };
+            let error = open_with_paths(&paths, &[], &mut |_| {})
+                .err()
+                .expect("l'ouverture doit échouer");
+            assert!(
+                error.contains("incompatible"),
+                "erreur inattendue : {error}"
+            );
+            assert!(paths.key_file.exists());
             server.join().unwrap();
             let _ = std::fs::remove_dir_all(&dir);
         }
