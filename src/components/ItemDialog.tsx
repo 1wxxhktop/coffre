@@ -3259,7 +3259,10 @@ function ItemDetails({
             Compléter
           </button>
         ) : null}
-        {item.type === 'login' && onChangePassword && !readOnly && (
+        {item.type === 'login' &&
+          onChangePassword &&
+          !readOnly &&
+          PASSWORD_ISSUE_CATEGORIES.includes(current.category) && (
           <button
             type="button"
             className="button button--secondary button--sm"

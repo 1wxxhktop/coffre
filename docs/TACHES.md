@@ -304,7 +304,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| U14 | Quatre défauts visibles (Verrouiller coupé, initiales, libellé, conseil inadapté) | P0 | 0.18.x | S | À faire | — |
+| U14 | Quatre défauts visibles (Verrouiller coupé, initiales, libellé, conseil inadapté) | P0 | 0.18.x | S | À faire | #199 (brouillon) : correctifs des 4 défauts terminés, en attente de relecture |
 | U01 | Assistant de migration | P1 | 0.19 | M | À faire | — |
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19 | S | À faire | — |

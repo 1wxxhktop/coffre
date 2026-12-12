@@ -37,12 +37,62 @@ describe('icônes de services', () => {
     ).toMatchObject({ id: 'github' })
   })
 
-  it('utilise un monogramme pour un domaine inconnu', () => {
+  it('utilise l’initiale du titre plutôt que celle du domaine inconnu', () => {
     expect(
       serviceForItem(
         item({ type: 'login', title: 'Intranet', urls: ['https://portail.exemple.fr'] }),
       ),
+    ).toMatchObject({ monogram: 'I' })
+  })
+
+  it('affiche B pour « Banque Postale » et I pour « Impots.gouv »', () => {
+    expect(
+      serviceForItem(
+        item({ type: 'login', title: 'Banque Postale', urls: ['https://www.laposte.fr'] }),
+      )?.monogram,
+    ).toBe('B')
+    expect(
+      serviceForItem(
+        item({
+          type: 'login',
+          title: 'Impots.gouv',
+          urls: ['https://www.impots.gouv.fr'],
+        }),
+      )?.monogram,
+    ).toBe('I')
+  })
+
+  it('affiche l’initiale accentuée du titre quand le domaine est inconnu', () => {
+    expect(
+      serviceForItem(
+        item({ type: 'login', title: 'Üser Test', urls: ['https://banque.exemple.fr'] }),
+      )?.monogram,
+    ).toBe('U')
+  })
+
+  it('retombe sur le domaine quand le titre n’a ni lettre ni chiffre', () => {
+    expect(
+      serviceForItem(
+        item({ type: 'login', title: '★★★', urls: ['https://portail.exemple.fr'] }),
+      ),
     ).toMatchObject({ id: 'domain:portail.exemple.fr', monogram: 'E' })
+    expect(
+      serviceForItem(
+        item({ type: 'login', title: '42 Rue Test', urls: ['https://portail.exemple.fr'] }),
+      )?.monogram,
+    ).toBe('4')
+  })
+
+  it('garde une teinte stable pour un même domaine inconnu', () => {
+    const visual = serviceForItem(
+      item({ type: 'login', title: 'Banque Postale', urls: ['https://www.laposte.fr'] }),
+    )
+    expect(visual?.tint).toBe(tintFor('laposte'))
+    expect(
+      serviceForItem(
+        item({ type: 'login', title: 'Banque Postale', urls: ['https://www.laposte.fr'] }),
+      )?.tint,
+    ).toBe(visual?.tint)
   })
 
   it('reconnaît la marque d’une carte', () => {
