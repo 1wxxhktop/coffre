@@ -144,6 +144,15 @@ export async function enableSelection(page: Page): Promise<void> {
   await page.getByRole('menuitemcheckbox', { name: 'Sélection multiple' }).click()
 }
 
+/** Déplie « Plus d'options » du formulaire de connexion s'il est replié. */
+export async function expandMoreOptions(scope: Locator): Promise<void> {
+  const toggle = scope.getByRole('button', { name: 'Plus d’options' })
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click()
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+}
+
 /** Change le tri depuis le menu de la liste. */
 export async function sortItems(page: Page, label: string): Promise<void> {
   await page.getByRole('button', { name: 'Options de la liste' }).click()

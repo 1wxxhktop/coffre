@@ -105,3 +105,65 @@ export function registrableDomain(host: string): string {
   }
   return labels.slice(-2).join('.')
 }
+
+/** Titres usuels dont la casse ne se déduit pas d'une simple capitale. */
+const TITLE_LABEL_OVERRIDES: Record<string, string> = {
+  bbc: 'BBC',
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  linkedin: 'LinkedIn',
+  openai: 'OpenAI',
+  youtube: 'YouTube',
+}
+
+/**
+ * Extrait l'hôte d'une adresse saisie librement (github.com/login,
+ * https://www.github.com:443/x…). Aucun réseau : seule la règle de
+ * lecture d'URL du navigateur est utilisée.
+ */
+function looseHost(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed || /\s/.test(trimmed)) return null
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+    ? trimmed
+    : 'https://' + trimmed
+  try {
+    return new URL(candidate).hostname || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Déduit un titre lisible depuis l'adresse d'un site : github.com donne
+ * « GitHub », app.my-site.co.uk donne « My Site ». Le calcul est local et
+ * pur. Renvoie null quand aucun titre raisonnable ne s'en déduit :
+ * saisie invalide, adresse IP, bouclage, nom en une seule étiquette,
+ * suffixe public seul ou étiquette punycode (xn--…).
+ */
+export function titleFromSiteUrl(value: string): string | null {
+  const rawHost = looseHost(value)
+  if (!rawHost) return null
+  const host = normalizeHostname(rawHost)
+  if (!host || isIpAddress(host) || isLoopbackHost(host)) return null
+  const labels = host.split('.').filter(Boolean)
+  if (labels.length < 2) return null
+  if (
+    labels.some(
+      (label) => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label),
+    )
+  ) {
+    return null
+  }
+  const registrable = registrableDomain(host)
+  if (!registrable || isPublicSuffix(registrable)) return null
+  const label = registrable.split('.')[0]
+  if (!label || label.startsWith('xn--')) return null
+  const override = TITLE_LABEL_OVERRIDES[label]
+  if (override) return override
+  return label
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}

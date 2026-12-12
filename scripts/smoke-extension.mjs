@@ -147,6 +147,8 @@ try {
   await form.getByLabel('Titre', { exact: true }).fill('Example')
   await form.getByLabel('Identifiant', { exact: true }).fill('ada')
   await form.getByLabel('Mot de passe', { exact: true }).fill('s3cret!')
+  // U16 : la 2FA vit sous « Plus d'options » dans le formulaire.
+  await form.getByRole('button', { name: 'Plus d\u2019options' }).click()
   await form
     .getByLabel(/Clé TOTP/)
     .fill('otpauth://totp/Coffre:ada?secret=JBSWY3DPEHPK3PXP&issuer=Coffre')

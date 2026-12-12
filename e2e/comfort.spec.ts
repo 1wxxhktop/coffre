@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { addLogin, createVault, selectItemType } from './helpers'
+import {
+  addLogin,
+  createVault,
+  expandMoreOptions,
+  selectItemType,
+} from './helpers'
 
 test.describe('confort de la fiche et accès rapides', () => {
   test('la palette ouvre un élément ou lance une action', async ({ page }) => {
@@ -109,6 +114,7 @@ test.describe('confort de la fiche et accès rapides', () => {
     await createVault(page)
     const panel = await addLogin(page, 'Ordre')
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
     for (const name of ['Premier', 'Second']) {
       await panel.getByRole('button', { name: 'Ajouter un champ' }).click()
       await panel.getByLabel('Nom du champ personnalisé').last().fill(name)
@@ -128,6 +134,7 @@ test.describe('confort de la fiche et accès rapides', () => {
     await createVault(page)
     const panel = await addLogin(page, 'GitHub')
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
     await panel.getByLabel('Notes', { exact: true }).fill(
       [
         '# Serveur',
@@ -219,6 +226,7 @@ test.describe('confort de la fiche et accès rapides', () => {
     await createVault(page)
     const panel = await addLogin(page, 'GitHub')
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
     await panel.getByRole('button', { name: 'Ajouter un champ' }).click()
     await panel
       .getByLabel('Nom du champ personnalisé')
@@ -253,6 +261,7 @@ test.describe('confort de la fiche et accès rapides', () => {
     await createVault(page)
     const panel = await addLogin(page, 'GitHub')
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
 
     const sequence = panel.getByLabel('Séquence de saisie automatique')
     await sequence.fill('{USERNAME}{TAB}{PASSWORD}{ENTER}{DELAY 250}')

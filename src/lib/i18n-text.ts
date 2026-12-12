@@ -924,6 +924,9 @@ export const EN_TEXT: Record<string, string> = {
   'Aucune adresse n’est enregistrée pour cet élément.':
     'No address is saved for this item.',
   'Mot de passe proposé': 'Suggested password',
+  'Plus d’options': 'More options',
+  'Suggestion — mot de passe fort à utiliser seulement si le site vous en demande un nouveau (le champ ci-dessus reste vide) :':
+    'Suggestion — strong password to use only if the site asks you for a new one (the field above stays empty):',
   'Généré localement selon vos préférences. Copiez-le avant de changer le mot de passe sur le site.':
     'Generated locally with your preferences. Copy it before changing the password on the site.',
   'Une fois le changement confirmé sur le site, enregistrez le nouveau mot de passe ici. L’ancien reste dans l’historique et un rappel d’échéance est fixé à un an.':
