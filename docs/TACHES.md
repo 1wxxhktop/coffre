@@ -238,7 +238,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
 | P16 | Menu de l’extension protégé du détournement de clic | P0 | 0.19.0 | M | Livré | #200 ; non publié. Limites restantes : `docs/SECURITY.md` § 2.9 |
-| P19 | Appairage de l’extension lié aux clés | P0 | 0.19 | M | À faire | Constats EXT-02, 07, 08. Accord sur le protocole |
+| P19 | Appairage de l’extension lié aux clés | P0 | 0.19 | M | À faire | Conception en attente d’accord ; PR #207 (brouillon) |
 | P20 | Mode Web de l’extension : authentifier l’application ou le retirer | P0 | 0.19.0 | M | Livré | #204 ; non publié. Reste : aligner le transcript avec P19 (pont natif) |
 | P03 | Passkey unlock (PRF) | P1 | 0.19 | M | À faire | Clé matérielle (PRF) livrée ; reste le déverrouillage entre appareils |
 | P04 | Transfert de passkey par QR | P1 | 0.19 | M | À faire | — |
