@@ -318,7 +318,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M | À faire | — |
-| U22 | Recherche qui tolère les fautes | P1 | 0.19 | S | À faire | — |
+| U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
 | U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | — |
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
 | U26 | Démarrage plus léger | P1 | 0.19 | M | À faire | — |

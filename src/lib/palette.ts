@@ -1,5 +1,6 @@
 import type { VaultItem } from './types'
 import { usageCount, usageTimestamp, type UsageMap } from './usage'
+import { closeSearchScore, shouldSearchCloseMatches } from './vaultSearch'
 
 /** Action proposée par la palette de commandes. */
 export interface PaletteAction {
@@ -62,15 +63,31 @@ export function searchPalette<A extends PaletteAction>(
     return { actions, items: recent }
   }
 
-  const matchedActions = actions.filter((action) => {
-    const haystack = normalize(`${action.label} ${action.keywords ?? ''}`)
-    return words.every((word) => haystack.includes(word))
-  })
+  // Résultats exacts d'abord (ordre historique inchangé) ; les proches
+  // ne sont ajoutés qu'en dessous du seuil de FUZZY_FALLBACK_MAX_EXACT_RESULTS.
+  const actionHaystacks = actions.map((action) => ({
+    action,
+    haystack: normalize(`${action.label} ${action.keywords ?? ''}`),
+  }))
+  const exactActions = actionHaystacks
+    .filter(({ haystack }) => words.every((word) => haystack.includes(word)))
+    .map(({ action }) => action)
+  const closeActions = shouldSearchCloseMatches(exactActions.length)
+    ? actionHaystacks
+        .filter(({ action }) => !exactActions.includes(action))
+        .filter(({ haystack }) => {
+          const score = closeSearchScore(haystack, words)
+          return score !== null && score > 0
+        })
+        .map(({ action }) => action)
+    : []
+  const matchedActions = [...exactActions, ...closeActions]
 
-  const matchedItems = active
+  const haystackById = new Map(active.map((item) => [item.id, itemHaystack(item)]))
+  const exactEntries = active
     .map((item) => ({
       item,
-      rank: rank(normalize(item.title), itemHaystack(item), words),
+      rank: rank(normalize(item.title), haystackById.get(item.id) ?? '', words),
     }))
     .filter((entry): entry is { item: VaultItem; rank: number } => entry.rank !== null)
     .sort(
@@ -80,6 +97,27 @@ export function searchPalette<A extends PaletteAction>(
         usageTimestamp(usage, b.item.id) - usageTimestamp(usage, a.item.id) ||
         a.item.title.localeCompare(b.item.title),
     )
+  const exactIds = new Set(exactEntries.map((entry) => entry.item.id))
+  const closeEntries = shouldSearchCloseMatches(exactEntries.length)
+    ? active
+        .filter((item) => !exactIds.has(item.id))
+        .map((item) => ({
+          item,
+          score: closeSearchScore(haystackById.get(item.id) ?? '', words),
+        }))
+        .filter(
+          (entry): entry is { item: VaultItem; score: number } =>
+            entry.score !== null && entry.score > 0,
+        )
+        .sort(
+          (a, b) =>
+            a.score - b.score ||
+            usageCount(usage, b.item.id) - usageCount(usage, a.item.id) ||
+            usageTimestamp(usage, b.item.id) - usageTimestamp(usage, a.item.id) ||
+            a.item.title.localeCompare(b.item.title),
+        )
+    : []
+  const matchedItems = [...exactEntries, ...closeEntries]
     .slice(0, PALETTE_MAX_ITEMS)
     .map((entry) => entry.item)
 
