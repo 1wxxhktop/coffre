@@ -1651,6 +1651,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const lockWith = useCallback((forgetQuickUnlock: boolean) => {
     const current = stateRef.current
     epochRef.current += 1
+    optionalToast?.clearToasts()
     revisionFloorRef.current = 0
     const session = current.session
     if (session) {
@@ -1696,7 +1697,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       readOnly: false,
       syncPending: false,
     }))
-  }, [apply])
+  }, [apply, optionalToast])
 
   const lock = useCallback(() => lockWith(true), [lockWith])
 
@@ -2403,6 +2404,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         const existing = current.items.find((item) => item.id === itemId)
         if (!existing) throw new VaultValidationError('Élément introuvable')
+        if (!existing.deletedAt) throw new VaultValidationError('Élément déjà restauré')
         if (existing.vaultId === targetVaultId) return existing
         const epoch = epochRef.current
         const result = await moveItemInFile(
@@ -2513,6 +2515,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       if (ids.length === 0 || !optionalToast) return
       const locale = settingsRef.current.language
       const { toast } = optionalToast
+      const epochAtTrash = epochRef.current
       toast(
         translate(
           locale,
@@ -2524,14 +2527,27 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           action: {
             label: translate(locale, 'common.cancel'),
             onClick: async () => {
+              let restored = 0
               let failures = 0
               for (const id of ids) {
+                if (epochRef.current !== epochAtTrash) return
+                const current = stateRef.current.items.find((item) => item.id === id)
+                if (!current) {
+                  failures += 1
+                  continue
+                }
+                if (!current.deletedAt) {
+                  restored += 1
+                  continue
+                }
                 try {
                   await restoreItem(id)
+                  restored += 1
                 } catch {
                   failures += 1
                 }
               }
+              if (epochRef.current !== epochAtTrash) return
               if (failures === 0) {
                 toast(
                   translate(
@@ -2545,7 +2561,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
                   ),
                   'success',
                 )
-              } else {
+              } else if (restored === 0) {
                 toast(
                   translate(
                     locale,
@@ -2556,6 +2572,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
                     ),
                     { count: failures },
                   ),
+                  'error',
+                )
+              } else {
+                toast(
+                  translate(locale, 'vault.trash.restorePartial', {
+                    restored,
+                    failed: failures,
+                  }),
                   'error',
                 )
               }

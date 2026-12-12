@@ -219,4 +219,39 @@ describe('VaultProvider — annuler une suppression (U20)', () => {
     await vi.waitFor(() => expect(findItem(item.id)).toBeUndefined())
     expect(document.querySelector('.toast__action')).toBeNull()
   }, 30_000)
+
+  it('le verrouillage purge le toast Annuler', async () => {
+    await mountUnlocked()
+    const item = await addLogin('À purger au verrouillage')
+    await act(async () => {
+      await vault!.trashItem(item.id)
+    })
+    await waitForUndoButton()
+
+    await act(async () => {
+      vault!.lock()
+    })
+    await vi.waitFor(() => expect(vault?.status).toBe('locked'))
+    expect(document.querySelector('.toast__action')).toBeNull()
+  }, 30_000)
+
+  it('annulation partielle : un élément supprimé définitivement entre-temps compte en échec', async () => {
+    await mountUnlocked()
+    const first = await addLogin('Premier restauré')
+    const second = await addLogin('Second supprimé définitivement')
+
+    await act(async () => {
+      await vault!.trashItems([first.id, second.id])
+    })
+    await waitForUndoButton()
+    await act(async () => {
+      await vault!.deleteItemPermanently(second.id)
+    })
+
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('.toast__action')!.click(),
+    )
+    await vi.waitFor(() => expect(findItem(first.id)?.deletedAt).toBeNull())
+    expect(document.body.textContent).toContain('Restauration partielle')
+  }, 30_000)
 })

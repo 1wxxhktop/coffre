@@ -35,6 +35,7 @@ interface ToastItem {
 
 interface ToastContextValue {
   toast: (message: string, tone?: ToastTone, options?: ToastOptions) => void
+  clearToasts: () => void
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null)
@@ -61,6 +62,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const entry = timers.current.get(id)
     if (entry?.timer) clearTimeout(entry.timer)
     timers.current.delete(id)
+  }, [])
+
+  const clearToasts = useCallback(() => {
+    timers.current.forEach((entry) => {
+      if (entry.timer) clearTimeout(entry.timer)
+    })
+    timers.current.clear()
+    setToasts([])
   }, [])
 
   const schedule = useCallback(
@@ -155,7 +164,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={{ toast, clearToasts }}>
       {children}
       {createPortal(
         <div className="toast-stack" aria-live="polite" aria-atomic="false">
