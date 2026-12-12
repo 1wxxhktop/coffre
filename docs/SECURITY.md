@@ -869,9 +869,11 @@ longueur entre stdin/stdout et un socket local.
   accepté des deux côtés : version absente, < 3 ou > 3 = refus explicite
   `pairing-version`, sans modale ni code présenté comme valide. Tolérance
   transitoire bornée (une release, extinction documentée dans
-  `docs/VERSIONING.md` § 3.4) : un `hello` sans version ou < 3 n’est toléré
-  que pour une session déjà appairée — clé stockée présente des deux côtés,
-  possession prouvée par le déchiffrement AES-GCM qui suit, aucun secret
+  `docs/VERSIONING.md` § 3.4) : un `hello` sans version (extension/desktop)
+  ou à version entière < 3 (2.5 refusé) n’est toléré que pour une session
+  déjà appairée — clé stockée présente des deux côtés (côté CLI, seule une
+  version présente et entière < 3 est tolérée : absente ou non entière =
+  refus explicite, même avec une clé stockée), possession prouvée par le déchiffrement AES-GCM qui suit, aucun secret
   avant cette preuve, aucun appairage créé ou renouvelé par cette voie.
   **Résiduel assumé** : un appairage v2 déjà intercepté au moment de son
   premier appairage reste valide pendant cette fenêtre via la tolérance

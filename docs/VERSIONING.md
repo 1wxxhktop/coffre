@@ -138,8 +138,11 @@ Trois protocoles indépendants, versionnés séparément :
   appairage v2 n’est accepté des deux côtés (extension, desktop, CLI) —
   version absente, < 3 ou > 3 = refus explicite `pairing-version`
   (« mettez à jour, puis réappairez »). Tolérance **transitoire bornée,
-  une release** : un `hello` sans version ou < 3 n’est toléré que pour une
-  session déjà appairée (clé stockée présente des deux côtés, possession
+  une release** : un `hello` sans version (extension/desktop) ou à version
+  entière < 3 (2.5 refusé) n’est toléré que pour une session déjà appairée
+  (côté CLI, seule une version présente et entière < 3 est tolérée :
+  absente ou non entière = refus explicite, même avec une clé stockée ;
+  clé stockée présente des deux côtés, possession
   prouvée par le déchiffrement du canal chiffré qui suit, aucun secret avant
   cette preuve, aucun appairage créé ou renouvelé) ; les clés déjà dérivées
   en v1 sont conservées telles quelles pendant cette fenêtre. Extinction à
