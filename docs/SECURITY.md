@@ -395,9 +395,67 @@ converti en brouillons, puis chiffré par le coffre de destination.
 L’extension Manifest V3 (`extension/`) ne stocke ni coffre ni identifiant. Sur
 le Web, elle interroge l’onglet Coffre déverrouillé via
 `window.__coffreExtension`, une passerelle en mémoire supprimée au
-verrouillage. Sur desktop, le pont natif décrit en 2.11 est utilisé en priorité ;
-l’onglet Web reste le repli. Seule la clé de session du pont natif (après
-appairage) est conservée dans `chrome.storage.local`.
+verrouillage — **uniquement après appairage** (P20, constat EXT-03 : avant
+0.19, n’importe quel serveur local à l’adresse configurée était accepté sans
+preuve). L’appairage réutilise les primitives du pont natif
+(`src/lib/bridgeProtocol.ts` : ECDH P-256, HKDF-SHA-256, AES-256-GCM, aucune
+nouvelle dépendance) : l’application affiche un code à six chiffres calculé
+depuis les deux clés publiques (transcript), l’extension affiche le même code
+et l’utilisateur autorise explicitement dans l’application (expiration de
+120 s, tentatives limitées, sur le modèle du pont natif). La clé privée de
+l’application est persistée en IndexedDB de l’origine Coffre Web (option B-a :
+jamais `localStorage`, jamais dans le contenu chiffré du coffre, donc aucun
+changement de format) ; la clé de session de l’extension est stockée
+liée à l’origine `appUrl` configurée — changer d’adresse exige un
+ré-appairage, jamais la réutilisation de la clé pour une autre origine.
+Avant chaque opération sensible du mode onglet (recherche, remplissage et
+détails, enregistrement de connexion/carte/identité, contrôle d’une connexion,
+enregistrement d’un mot de passe généré, passkeys, génération d’alias,
+évaluation anti-hameçonnage et journalisation de son choix), ainsi que pour
+rapporter le statut déverrouillé de l’onglet (méthode `status`, correctif du
+statut prouvé), l’extension exige une preuve fraîche — un défi aléatoire à
+usage unique chiffré sous la clé de session — et l’application n’accepte
+l’opération que si une preuve de moins de 30 secondes vient d’être émise pour
+elle. L’enveloppe de preuve fixe le compteur à 1 : la fraîcheur ne repose pas
+sur un compteur monotone (contrairement aux enveloppes du pont natif), mais
+sur ce défi aléatoire à usage unique, lié à la méthode, jamais réutilisé par
+l’extension. Sans appairage valide, un faux
+serveur local n’obtient aucun identifiant envoyé et ne peut faire accepter
+aucun résultat fabriqué. Le repli silencieux « auto/desktop → onglet non
+appairé » est supprimé : en mode auto sans pont natif, `unlocked:true` de
+l’onglet exige la preuve fraîche de statut ci-dessus — jamais la seule
+présence d’une entrée d’appairage locale ; l’extension affiche sinon un
+statut explicite (appairé mais verrouillé, ou appairage requis, ou application
+à mettre à jour). En mode desktop explicite, l’onglet n’est jamais consulté.
+Le mode Web explicite exige l’appairage. Une application Web
+antérieure (passerelle v2) est refusée explicitement. Sur desktop, le pont
+natif décrit en 2.11 reste prioritaire.
+
+**Limite assumée — même origine.** Tout script exécuté dans l’origine Coffre
+Web (monde `MAIN`) partage le niveau de privilège de la passerelle : un XSS
+dans l’application Web peut appeler chaque méthode comme le ferait
+l’extension. L’appairage authentifie l’application auprès de l’extension,
+pas l’appelant auprès de l’application ; ce sont les garde-fous existants
+(règle de domaines `loginAllowsHost`, confirmation biométrique des champs
+sensibles) qui protègent ce côté. Seules les clés de session des ponts
+appairés (natif et Web) sont conservées côté extension (`storage.local`,
+`storage.session` et IndexedDB en secours).
+
+**Limite — squat d’origine après appairage.** La protection « faux serveur »
+ci-dessus ne tient que sans appairage préexistant, ou sur une autre origine que
+celle configurée. Après un appairage, tout serveur occupant ensuite la même
+origine configurée (par défaut `http://localhost:1420` — un processus local
+liant ce port pendant que l’application véritable est fermée) sert une page de
+cette origine : il peut lire l’IndexedDB de cette origine, y retrouver la clé
+privée applicative persistée, dériver la même clé de session avec la clé
+publique de l’extension appairée et produire des preuves valides. Pour un usage
+réel, configurer une origine HTTPS non par défaut plutôt que le port local
+attribué par défaut à un outil de développement.
+
+**Migration.** Le mode et l’adresse configurés sont conservés tels quels
+(aucun secret dedans) ; au premier usage après la mise à jour, le statut
+« appairage requis » guide le ré-appairage. L’ancien appairage du pont natif
+n’est ni réutilisé ni invalidé.
 
 - L’extension ne peut lire que l’onglet Coffre configuré (permission d’hôte) et
   les pages explicitement autorisées. Le menu dans les champs est **désactivé

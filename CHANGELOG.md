@@ -2,6 +2,23 @@
 
 ## Non publié
 
+- Extension (P20, constat EXT-03) : le mode Web exige désormais un
+  appairage. L’application Web et l’extension dérivent une clé de session
+  (ECDH P-256 / HKDF / AES-GCM, primitives du pont natif) après autorisation
+  explicite dans l’application, avec un code lié aux deux clés publiques ;
+  avant chaque opération sensible, l’extension exige une preuve fraîche à
+  usage unique et l’application refuse sans preuve récente. Sans appairage
+  valide, un faux serveur local n’obtient ni n’impose aucun identifiant
+  (harnais `extension/webModeFakeServer.test.ts` inversé en non-régression).
+  Le repli silencieux « auto/desktop → onglet » est supprimé : sans pont
+  natif, statut explicite d’appairage requis ou de mise à jour.
+  **Changement cassant** : `EXTENSION_BRIDGE_VERSION` passe à 3 ; une
+  application Web v2 est refusée explicitement — mettre à jour Coffre dans
+  l’onglet et réappairer (l’adresse configurée est conservée). Clé applicative
+  en IndexedDB de l’origine (jamais `localStorage` ni le contenu chiffré du
+  coffre : format inchangé) ; clé extension liée à l’origine configurée.
+  Limites (même origine) et migration dans `docs/SECURITY.md` § 2.10.
+
 - Fiche : actions utiles en premier (U15). Sur une connexion, « Copier le mot
   de passe » devient le bouton le plus visible (primaire, en tête de la ligne
   d’actions) et « Ouvrir le site » s’ajoute en secondaire seulement si une

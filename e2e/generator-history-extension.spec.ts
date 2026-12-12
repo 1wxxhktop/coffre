@@ -75,6 +75,13 @@ test.describe('extension — historique du générateur', () => {
         APP_URL,
       )
 
+      // P20 : l’enregistrement du mot de passe généré exige l’appairage Web.
+      const webPairPromise = extensionPage.evaluate(() =>
+        chrome.runtime.sendMessage({ type: 'WEB_PAIR' }),
+      )
+      await app.getByRole('button', { name: 'Autoriser l’extension' }).click()
+      expect(await webPairPromise).toMatchObject({ ok: true })
+
       const popup = await context.newPage()
       await popup.goto(`chrome-extension://${extensionId}/popup.html`)
       await popup.locator('#generate').click()

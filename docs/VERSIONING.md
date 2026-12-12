@@ -40,7 +40,7 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 | Format `.coffre` | `4` | `VAULT_FILE_VERSION`, `format.rs` |
 | Manifeste d’intégrité | `3` (lecture `3`, `2`, `1`) | `VAULT_MANIFEST_VERSION`, `format.rs` |
 | Pont natif | `2` (0.14) | `BRIDGE_PROTOCOL_VERSION` |
-| Extension ↔ application | `2` (0.14) | `EXTENSION_BRIDGE_VERSION` |
+| Extension ↔ application | `3` (0.19) | `EXTENSION_BRIDGE_VERSION` |
 | LAN | `2` (0.14) | `LAN_PROTOCOL_VERSION` |
 | Bundle partagé | `1` | `format: 'coffre-shared-vault'` |
 
@@ -120,11 +120,11 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 
 Trois protocoles indépendants, versionnés séparément :
 
-| Protocole | Constante | Version 0.13 | Version 0.14 |
-| --- | --- | --- | --- |
-| Pont natif | `BRIDGE_PROTOCOL_VERSION` | `1` | `2` |
-| Extension ↔ application | `EXTENSION_BRIDGE_VERSION` | `1` | `2` |
-| LAN | `LAN_PROTOCOL_VERSION` | `1` | `2` |
+| Protocole | Constante | Version 0.13 | Version 0.14 | Version 0.19 |
+| --- | --- | --- | --- | --- |
+| Pont natif | `BRIDGE_PROTOCOL_VERSION` | `1` | `2` | `2` |
+| Extension ↔ application | `EXTENSION_BRIDGE_VERSION` | `1` | `2` | `3` |
+| LAN | `LAN_PROTOCOL_VERSION` | `1` | `2` | `2` |
 
 - Un changement de trame, d’authentification ou de chiffrement impose un bump.
 - Les versions `2` ne sont **pas** rétrocompatibles avec `0.13`. L’application
@@ -132,6 +132,10 @@ Trois protocoles indépendants, versionnés séparément :
   utiliser la même version.
 - Une version inconnue est refusée avec un message actionnable (« mettez à jour
   Coffre sur cet appareil »), jamais ignorée.
+- L’extension `3` (P20, 0.19) exige l’appairage de l’application Web :
+  autorisation explicite, code lié aux deux clés publiques, preuve fraîche
+  avant chaque opération sensible. Une application Web `2` est refusée
+  explicitement (mettre à jour, réappairer) ; aucun repli silencieux.
 - Le bundle partagé reste en version `1` tant qu’aucun champ obligatoire n’est
   ajouté. Un futur bundle `2` suivra la même règle : lecture des anciens,
   écriture du courant, refus explicite des versions futures.
@@ -162,11 +166,12 @@ Trois protocoles indépendants, versionnés séparément :
 
 ### 4.2 Protocoles
 
-| Application | Pont `1` | Pont `2` | Extension `1` | Extension `2` | LAN `1` | LAN `2` |
-| --- | --- | --- | --- | --- | --- | --- |
-| `0.13.x` | Oui | Non | Oui | Non | Oui | Non |
-| `0.14.x` | Non | Oui | Non | Oui | Non | Oui |
-| `0.18.x` | Non | Oui | Non | Oui | Non | Oui |
+| Application | Pont `1` | Pont `2` | Extension `1` | Extension `2` | Extension `3` | LAN `1` | LAN `2` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `0.13.x` | Oui | Non | Oui | Non | Non | Oui | Non |
+| `0.14.x` | Non | Oui | Non | Oui | Non | Non | Oui |
+| `0.18.x` | Non | Oui | Non | Oui | Non | Non | Oui |
+| `0.19.x` | Non | Oui | Non | Non | Oui | Non | Oui |
 
 Le refus est explicite : pas de repli silencieux, pas de trame partiellement
 comprise.
@@ -184,6 +189,7 @@ comprise.
 | `0.16.0` | Remplissage au chargement et fiabilité, sans changement de format | `4` | `3` | `2` |
 | `0.17.0` | Comptes bancaires, éléments associés, notes Markdown, sécurité v2, panneau latéral, CXF 1.0, sans changement de format | `4` | `3` | `2` |
 | `0.18.0` | Android, WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow DOM/SPA, ssh-config durci, packaging Flatpak/Snap, sans changement de format | `4` | `3` | `2` |
+| `0.19.0` | P20 : appairage du mode Web de l’extension (EXT-03), sans changement de format | `4` | `3` | Pont `2`, extension `3`, LAN `2` |
 | `1.0.0` | Après audit externe et stabilisation | `5` | `3` | `2` |
 
 Le P0 n’est pas publié en `0.13.1` : le manifeste `3` est déjà une rupture de

@@ -53,7 +53,7 @@
               <input type="radio" name="app-mode" value="web" />
               <span class="mode-card__body">
                 <strong data-i18n="welcome_web">Application Web</strong>
-                <small data-i18n="welcome_webCopy">Un onglet Coffre déverrouillé suffit</small>
+                <small data-i18n="welcome_webCopy">Un onglet Coffre déverrouillé et appairé</small>
               </span>
             </label>
           </div>
@@ -88,6 +88,15 @@
               </button>
             </div>
             <p id="web-status" class="status" role="status"></p>
+            <p class="muted" data-i18n="welcome_webPairCopy">
+              Enregistrez l’adresse, ouvrez l’application Web, déverrouillez votre coffre, puis associez l’extension.
+            </p>
+            <div class="inline-actions">
+              <button id="web-pair" class="button button--primary" type="button">
+                <span data-i18n="welcome_pairWeb">Associer l’application Web</span>
+              </button>
+            </div>
+            <p id="web-pair-code" class="code" aria-live="polite" hidden></p>
           </div>
         </section>
 

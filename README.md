@@ -999,7 +999,8 @@ Cargo. `bun run version:check` vérifie leur cohérence avant chaque commit.
 
 L’extension Manifest V3 se trouve dans `extension/`. Elle ne duplique pas le
 coffre : sur desktop, elle passe par le **pont natif** appairé (aucun onglet
-Coffre requis) ; sinon elle interroge l’onglet Coffre déverrouillé via une
+Coffre requis) ; sinon elle interroge l’onglet Coffre déverrouillé —
+**appairé** avec preuve fraîche avant chaque opération — via une
 passerelle en mémoire, puis remplit la page active. Le même manifeste contient
 `background.scripts` pour Firefox et `background.service_worker` pour Chromium.
 Le popup inclut une **barre de recherche** permanente, un **générateur de mot

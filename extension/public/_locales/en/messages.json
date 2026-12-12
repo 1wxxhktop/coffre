@@ -45,13 +45,19 @@
     "message": "Web app"
   },
   "welcome_webCopy": {
-    "message": "An unlocked Coffre tab is enough"
+    "message": "An unlocked and paired Coffre tab"
   },
   "welcome_pairCopy": {
     "message": "Open Coffre, unlock your vault, then click the button below."
   },
   "welcome_pair": {
     "message": "Pair the extension"
+  },
+  "welcome_pairWeb": {
+    "message": "Pair the web app"
+  },
+  "welcome_webPairCopy": {
+    "message": "Save the address, open the web app, unlock your vault, then pair the extension."
   },
   "welcome_openApp": {
     "message": "Open Coffre"
@@ -106,6 +112,9 @@
   },
   "welcome_testOk": {
     "message": "Coffre is open and unlocked."
+  },
+  "welcome_testWebPair": {
+    "message": "App open: pair the extension to finish the test."
   },
   "welcome_testLocked": {
     "message": "Coffre is locked."
@@ -269,6 +278,9 @@
   "popup_pair": {
     "message": "Pair the extension"
   },
+  "popup_pairWeb": {
+    "message": "Pair"
+  },
   "popup_openApp": {
     "message": "Open Coffre"
   },
@@ -310,6 +322,9 @@
   },
   "popup_footerPairing": {
     "message": "Coffre desktop · not paired"
+  },
+  "popup_footerWebPairing": {
+    "message": "Web app: pairing required"
   },
   "popup_footerReconnect": {
     "message": "Coffre desktop · needs reconnecting"
@@ -382,6 +397,18 @@
   },
   "state_pairText": {
     "message": "Pair this extension with Coffre: the code appears here and in the app."
+  },
+  "state_webPairTitle": {
+    "message": "Pair the web app"
+  },
+  "state_webPairText": {
+    "message": "The Coffre tab is open, but the extension is not paired with it yet. Pair it, then compare the code shown in the app."
+  },
+  "state_webOutdatedTitle": {
+    "message": "Web app needs an update"
+  },
+  "state_webOutdatedText": {
+    "message": "The open Coffre page predates web-mode pairing. Update Coffre in this tab, then pair the extension again."
   },
   "state_reconnectTitle": {
     "message": "Extension needs reconnecting"
@@ -661,6 +688,12 @@
   },
   "error_pairProtocol": {
     "message": "Pairing was interrupted. Try again from Coffre."
+  },
+  "error_pairExpired": {
+    "message": "Pairing expired. Try again."
+  },
+  "error_webOutdated": {
+    "message": "Web app too old: update Coffre in the tab, then pair the extension again."
   },
   "error_domainMismatch": {
     "message": "This login is not saved for this site."
@@ -988,6 +1021,12 @@
   },
   "settings_status_pair": {
     "message": "Open the popup to pair the extension."
+  },
+  "settings_status_webPair": {
+    "message": "Web app open: pair the extension"
+  },
+  "settings_status_webOutdated": {
+    "message": "Web app needs an update, then pairing again"
   },
   "settings_status_closed": {
     "message": "Coffre is not open."
