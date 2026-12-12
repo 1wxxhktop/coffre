@@ -631,7 +631,8 @@ export function VaultApp() {
         const words = searchQueryWords(query)
         for (const item of pool) {
           if (exactIds.has(item.id)) continue
-          if (closeSearchScore(searchIndex.get(item.id) ?? '', words) !== null) {
+          const closeScore = closeSearchScore(searchIndex.get(item.id) ?? '', words)
+          if (closeScore !== null && closeScore > 0) {
             closeIds.add(item.id)
           }
         }
