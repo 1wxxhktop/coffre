@@ -839,11 +839,63 @@ longueur entre stdin/stdout et un socket local.
   Chromium, Edge, Brave, Vivaldi, Orion (macOS/Linux) et Firefox. Chromium et
   Orion n’autorisent que l’identifiant d’extension épinglé par la clé du
   manifeste ; Firefox n’autorise que `coffre@1wxxhktop.github.io`.
-- **Appairage** : l’extension génère une paire ECDH P-256 et demande
-  l’association. L’application affiche un code à six chiffres, l’extension
-  affiche le même code, et l’utilisateur confirme explicitement dans
-  l’application. La clé de session est dérivée par ECDH puis HKDF-SHA-256 et
-  liée aux deux clés publiques.
+- **Appairage (v3, P19)** : l’extension ou le CLI génère une paire ECDH
+  P-256 et demande l’association avec `protocolVersion: 3`. L’application
+  calcule un code à six chiffres (SAS) depuis un transcript ordonné liant
+  la version, les deux clés publiques, le kind (`extension`/`cli`) et le
+  drapeau `recover` ; l’extension et le CLI recalculent ce code depuis leurs
+  clés locales et abandonnent sans rien stocker en cas d’écart. La clé d’un
+  nouvel appairage est dérivée en HKDF v3 (domaine distinct liant les mêmes
+  éléments) ; les clés déjà stockées (dérivation v1 historique) sont
+  conservées telles quelles pendant la fenêtre de transition ci-dessous.
+  L’utilisateur confirme explicitement dans l’application.
+- **Limite exacte du code court.** Le recalcul automatique du SAS est un
+  contrôle de cohérence seulement : un intermédiaire actif calcule le SAS
+  de chacune de ses deux jambes, et un code à six chiffres se meule hors
+  ligne (~1000 paires éphémères par jambe pour une collision). La barrière
+  réelle est la **comparaison visuelle, des deux côtés, du code ET des deux
+  empreintes croisées** (16 caractères hexadécimaux du SHA-256 de chaque clé
+  publique, libellées « Application » et « Extension »/« CLI ») : forcer une
+  empreinte égale à une clé honnête imposée exige une seconde préimage
+  (~2^64), pas une collision. L’extension affiche l’empreinte de la clé de
+  l’application reçue (correction EXT-08 : elle affichait la sienne) ; le
+  desktop affiche celle du demandeur et la sienne ; le CLI affiche celle du
+  desktop reçue et la sienne. Si l’utilisateur ne compare que le code, un
+  substitut ayant meulé ses clés passe les deux écrans. La modale desktop
+  affiche aussi, à titre **indicatif seulement** (information déclarative
+  non authentifiante), l’identifiant et le nom déclarés par l’extension
+  dans `pair-begin` (EXT-08).
+- **Version et anti-rétrogradation.** Aucun nouvel appairage v2 n’est
+  accepté des deux côtés : version absente, < 3 ou > 3 = refus explicite
+  `pairing-version`, sans modale ni code présenté comme valide. Tolérance
+  transitoire bornée (une release, extinction documentée dans
+  `docs/VERSIONING.md` § 3.4) : un `hello` sans version ou < 3 n’est toléré
+  que pour une session déjà appairée — clé stockée présente des deux côtés,
+  possession prouvée par le déchiffrement AES-GCM qui suit, aucun secret
+  avant cette preuve, aucun appairage créé ou renouvelé par cette voie.
+  **Résiduel assumé** : un appairage v2 déjà intercepté au moment de son
+  premier appairage reste valide pendant cette fenêtre via la tolérance
+  (sa session est indiscernable d’une session légitime) ; la seule issue
+  est la **révocation globale** (oublier les clés des deux côtés — Réglages
+  → Révoquer les extensions associées, stockage de l’extension et fichier
+  du CLI — puis réappairer en v3).
+- **Récupération visible.** Le drapeau `recover` (extension ayant perdu sa
+  copie de la clé) entre dans le transcript SAS et dans la dérivation v3 de
+  l’enveloppe : le modifier sur le fil fait échouer la comparaison ou le
+  déchiffrement. Les deux écrans affichent « Restaurer l’appairage
+  existant » (jamais de restauration silencieuse ni de repli silencieux sur
+  un nouvel appairage) ; sans clé existante côté application, refus
+  explicite `pairing-recover-unavailable`.
+- **Tentatives.** Côté application : 5 `pair-begin` bien formés (forme et
+  version validées d’abord) par fenêtre fixe de 5 minutes et par kind,
+  comptés à la création de la demande en attente (autorisée, refusée ou
+  expirée à 120 s — expiration inchangée) ; au-delà, refus explicite
+  `pairing-rate-limited` ni compté ni prolongeant la fenêtre. Aucune remise
+  à zéro au verrouillage ni au succès ; un redémarrage de l’application
+  réinitialise le compteur en mémoire (limite assumée : action locale
+  visible, chaque tentative reste soumise à l’autorisation et aux
+  empreintes). Aucun secret (code, clé, enveloppe) ne part avant
+  l’autorisation.
 - La clé de session est conservée côté application et, côté extension, dans
   `chrome.storage.local`, `chrome.storage.session` et IndexedDB. La lecture
   accepte un objet ou une chaîne JSON, car Orion peut sérialiser différemment
@@ -931,21 +983,27 @@ longueur entre stdin/stdout et un socket local.
 `coffre-cli` peut servir `list`, `get` et `totp` sans lire le mot de
 passe dans le terminal, en parlant à l'application desktop déverrouillée par
 le même socket Unix que l'extension (§ 2.11 : dossier 0700, socket 0600, même
-utilisateur). Le canal est le protocole v2 inchangé (ECDH P-256, HKDF-SHA-256,
-AES-256-GCM, AAD session/direction/compteur) ; seuls des types de messages
+utilisateur). Le canal reprend le protocole du pont natif (ECDH P-256,
+HKDF-SHA-256, AES-256-GCM, AAD session/direction/compteur inchangés) : les
+nouveaux appairages CLI sont en v3 (P19, même transcript SAS, même refus
+`pairing-version`/`pairing-rate-limited`, domaine HKDF v3) ; une clé CLI
+déjà stockée (dérivation v1) reste utilisable pendant la fenêtre de
+transition bornée d’une release (§ 2.11). Seuls des types de messages
 additifs `cli-list`, `cli-get`, `cli-totp` sont ajoutés, de sorte qu'un desktop
 antérieur répond simplement `unknown-type` et que le CLI retombe sur la
-lecture du fichier avec le mot de passe saisi dans le terminal. Aucun bump de
-version de protocole n'est requis. Windows/named pipe est hors périmètre
+lecture du fichier avec le mot de passe saisi dans le terminal. Le bump du
+pont natif à `3` est documenté dans `docs/VERSIONING.md` § 3.4. Windows/named pipe est hors périmètre
 (lot séparé) : sur cette plateforme, le CLI utilise toujours le terminal. La
 commande `run` n'est pas servie par le pont : elle passe intégralement par le
 chemin fichier local existant (mot de passe terminal, parsing `--env`/`--env-file`
 et lancement du sous-processus côté CLI), sans aucun spawn via le pont.
 
 - **Appairage distinct.** Le CLI génère sa paire ECDH et demande l'association
-  (`pair-begin` avec `client: "cli"`) ; l'application affiche le code et
-  l'empreinte du CLI, le CLI affiche les mêmes valeurs sur stderr, et
-  l'utilisateur confirme dans l'application. La clé de session du CLI est
+  (`pair-begin` avec `client: "cli"`, `protocolVersion: 3`, jamais de
+  `recover`) ; il recalcule le SAS au terminal et refuse sans rien stocker
+  en cas d’écart, puis affiche le code et les deux empreintes (application
+  reçue et CLI) que l’application affiche aussi dans sa modale ; l'utilisateur
+  confirme dans l'application. La clé de session du CLI est
   stockée séparément de celle de l'extension (`bridge/cli-session.key`, mode
   0600, dossier 0700, sous Unix — y compris Linux, car le CLI doit pouvoir la
   relire sans trousseau système) : appairer le CLI n'invalide jamais

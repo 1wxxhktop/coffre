@@ -2,6 +2,28 @@
 
 ## Non publié
 
+- Extension (P19, constats EXT-02/07/08) : l’appairage natif est lié aux clés.
+  Le code à six chiffres devient un SAS calculé depuis un transcript ordonné
+  (version, rôles, kind, recover, deux clés publiques) que l’extension, le
+  desktop et le CLI recalculent — écart = abandon sans stockage. C’est un
+  contrôle de cohérence seulement (un substitut actif recalcule le SAS de
+  chacune de ses jambes, et 6 chiffres se meulent hors ligne) : la barrière
+  réelle est la comparaison visuelle du code **et des deux empreintes
+  croisées** hex16 affichées des deux côtés (l’extension affiche désormais
+  l’empreinte de l’application reçue, le CLI celle du desktop). La modale
+  desktop affiche aussi l’identifiant et le nom déclarés par l’extension
+  (indicatif seulement). **Changement cassant pour les nouveaux appairages** :
+  `BRIDGE_PROTOCOL_VERSION` passe à 3, lié au transcript et à un domaine HKDF
+  distinct ; aucun nouvel appairage v2 n’est accepté (extension, desktop,
+  CLI) — mettre à jour puis réappairer. Les sessions déjà appairées sont
+  conservées transitoirement (tolérance `hello` bornée une release, clés v1
+  inchangées ; résiduel et révocation globale dans `docs/SECURITY.md` § 2.11).
+  La restauration d’appairage (`recover`) est liée au transcript et visible
+  des deux côtés (« Restaurer l’appairage existant »), jamais silencieuse.
+  Tentatives : 5 `pair-begin` bien formés / 5 min par kind côté application
+  (`pairing-rate-limited`), expiration de 120 s inchangée. Format `.coffre`
+  inchangé ; trames chiffrées et AAD inchangés.
+
 - Extension (P20, constat EXT-03) : le mode Web exige désormais un
   appairage. L’application Web et l’extension dérivent une clé de session
   (ECDH P-256 / HKDF / AES-GCM, primitives du pont natif) après autorisation
