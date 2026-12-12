@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { addLogin, closeDialog, createVault } from './helpers'
+import {
+  addLogin,
+  closeDialog,
+  createVault,
+  expandMoreOptions,
+} from './helpers'
 
 function localIsoDate(offsetDays: number): string {
   const date = new Date()
@@ -15,6 +20,7 @@ test('signale une échéance proche et la retrouve dans la vue dédiée', async 
   const dialog = await addLogin(page)
 
   await dialog.getByRole('button', { name: 'Modifier' }).click()
+  await expandMoreOptions(dialog)
   await dialog.getByRole('checkbox', { name: 'Rappel d’échéance' }).check()
   await dialog.getByLabel('Date du rappel d’échéance').fill(localIsoDate(15))
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()

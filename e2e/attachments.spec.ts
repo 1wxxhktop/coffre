@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addLogin, createVault } from './helpers'
+import { addLogin, createVault, expandMoreOptions } from './helpers'
 
 const PNG_PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=',
@@ -11,6 +11,7 @@ test('prévisualise une pièce jointe image sans la télécharger', async ({ pag
   const panel = await addLogin(page, 'Aperçu')
 
   await panel.getByRole('button', { name: 'Modifier' }).click()
+  await expandMoreOptions(panel)
   await panel.locator('input[type="file"]').setInputFiles({
     name: 'pixel.png',
     mimeType: 'image/png',

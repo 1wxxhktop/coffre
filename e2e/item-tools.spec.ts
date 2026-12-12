@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addLogin, createVault } from './helpers'
+import { addLogin, createVault, expandMoreOptions } from './helpers'
 
 test.describe('outils des éléments', () => {
   test('saisit une clé TOTP simple et affiche le code', async ({ page }) => {
@@ -7,6 +7,7 @@ test.describe('outils des éléments', () => {
     const panel = await addLogin(page)
 
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
     await panel.getByLabel('Clé TOTP (2FA)').fill('jbsw y3dp ehpk 3pxp')
     await expect(panel.getByText(/Clé invalide/)).toHaveCount(0)
     await panel.getByRole('button', { name: 'Enregistrer' }).click()
@@ -36,6 +37,7 @@ test.describe('outils des éléments', () => {
     await createVault(page)
     const panel = await addLogin(page, 'Carte bancaire')
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
 
     const addField = async (label: string, type: string) => {
       await panel.getByRole('button', { name: 'Ajouter un champ' }).click()

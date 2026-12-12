@@ -4,6 +4,7 @@ import {
   clickItemMenu,
   closeDialog,
   createVault,
+  expandMoreOptions,
   newItemButton,
   openSettings,
   selectItemType,
@@ -577,6 +578,8 @@ test('les actions et les champs restent dans la largeur sur mobile', async ({
   await trigger.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Titre', { exact: true }).fill('Site mobile')
+  // U16 : les champs personnalisés sont sous « Plus d'options ».
+  await expandMoreOptions(dialog)
   await dialog.getByLabel('Ajouter un champ prédéfini').selectOption('IBAN')
   const field = dialog.locator('.custom-field').first()
   await expect(
@@ -616,3 +619,210 @@ test('U15 : sur un compte et carte, l action principale copie le numéro de cart
   await expect(copier).toBeVisible()
   await expect(copier).toHaveClass(/button--primary/)
 })
+
+test('U16 : création minimale sans défiler à 1366 × 860, titre déduit puis protégé', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await createVault(page)
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Nouvel élément' })).toBeVisible()
+
+  await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
+  await expect(dialog.getByLabel('Titre', { exact: true })).toHaveValue('GitHub')
+  await dialog.getByLabel('Identifiant', { exact: true }).fill('ada@example.com')
+
+  // Une fois tapé par l'utilisateur, le titre n'est plus écrasé par le site.
+  await dialog.getByLabel('Titre', { exact: true }).fill('Mon GitHub perso')
+  await dialog.getByPlaceholder('https://exemple.com').fill('https://example.com')
+  await expect(dialog.getByLabel('Titre', { exact: true })).toHaveValue(
+    'Mon GitHub perso',
+  )
+
+  const password = dialog.getByLabel('Mot de passe', { exact: true })
+  await expect(password).toHaveValue('')
+  const suggestion = dialog.getByLabel('Mot de passe proposé')
+  await expect(suggestion).not.toHaveValue('')
+
+  const bodyBox = await page.locator('.modal__body').boundingBox()
+  const passwordBox = await password.boundingBox()
+  expect(bodyBox).not.toBeNull()
+  expect(passwordBox).not.toBeNull()
+  expect(passwordBox!.y).toBeGreaterThanOrEqual(bodyBox!.y)
+  expect(passwordBox!.y + passwordBox!.height).toBeLessThanOrEqual(
+    bodyBox!.y + bodyBox!.height,
+  )
+  await expect
+    .poll(() => page.locator('.modal__body').evaluate((el) => el.scrollTop))
+    .toBe(0)
+
+  const siteBox = await dialog.getByPlaceholder('https://exemple.com').boundingBox()
+  const titleBox = await dialog.getByLabel('Titre', { exact: true }).boundingBox()
+  const idBox = await dialog.getByLabel('Identifiant', { exact: true }).boundingBox()
+  expect(siteBox!.y).toBeLessThan(titleBox!.y)
+  expect(titleBox!.y).toBeLessThan(idBox!.y)
+  expect(idBox!.y).toBeLessThan(passwordBox!.y)
+
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(
+    page.locator('.item-panel').getByRole('heading', { name: 'Mon GitHub perso' }),
+  ).toBeVisible()
+})
+
+test('U16 : suggestion utilisée remplit le champ et alimente l’historique du générateur', async ({
+  page,
+}) => {
+  await createVault(page)
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
+  await dialog.getByLabel('Identifiant', { exact: true }).fill('ada@example.com')
+
+  const value = await dialog.getByLabel('Mot de passe proposé').inputValue()
+  expect(value.length).toBeGreaterThan(8)
+  await dialog
+    .locator('.password-suggestion')
+    .getByRole('button', { name: 'Utiliser' })
+    .click()
+  await expect(dialog.getByLabel('Mot de passe', { exact: true })).toHaveValue(value)
+
+  // L'historique du générateur est alimenté avant l'enregistrement (le
+  // générateur s'ouvre par-dessus la modale, sans perdre le brouillon).
+  await dialog.getByRole('button', { name: 'Générer un mot de passe' }).click()
+  const generator = page.locator('.generator')
+  await generator.getByRole('button', { name: 'Historique', exact: true }).click()
+  const historyDialog = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('heading', { name: 'Historique du générateur' }) })
+  await historyDialog.getByRole('button', { name: 'Afficher' }).first().click()
+  await expect(historyDialog.getByText(value)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByLabel('Mot de passe', { exact: true })).toHaveValue(value)
+
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.locator('.item-panel').getByRole('heading', { name: 'GitHub' })).toBeVisible()
+  await closeDialog(page)
+
+  // Comme aujourd'hui, l'entrée est consommée par la création de la connexion.
+  await page
+    .locator('.sidebar')
+    .getByRole('button', { name: 'Générateur', exact: true })
+    .click()
+  const generatorAfter = page.locator('.generator')
+  await generatorAfter.getByRole('button', { name: 'Historique', exact: true }).click()
+  await expect(page.getByText('Aucun mot de passe généré récemment.')).toBeVisible()
+})
+
+test('U16 : suggestion ignorée, l’enregistrement garde le mot de passe saisi', async ({
+  page,
+}) => {
+  await createVault(page)
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Titre', { exact: true }).fill('Mon site')
+  await dialog.getByLabel('Identifiant', { exact: true }).fill('ada@example.com')
+  await dialog
+    .getByLabel('Mot de passe', { exact: true })
+    .fill('mot-de-passe-existant-123!')
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+
+  const panel = page.locator('.item-panel')
+  await expect(panel.getByRole('heading', { name: 'Mon site' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Afficher Mot de passe' }).click()
+  await expect(panel.getByText('mot-de-passe-existant-123!')).toBeVisible()
+})
+
+test('U16 : modification d’un élément complet rouvre « Plus d’options » sans suggestion', async ({
+  page,
+}) => {
+  await createVault(page)
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
+  await dialog.getByLabel('Identifiant', { exact: true }).fill('ada@example.com')
+  await dialog
+    .getByLabel('Mot de passe', { exact: true })
+    .fill('TresLongMotDePasseUnique!42xyz-2026')
+  await expandMoreOptions(dialog)
+  await dialog.getByPlaceholder('travail, perso').fill('travail, perso')
+  await dialog
+    .locator('.expiry-reminder')
+    .getByRole('checkbox', { name: 'Rappel d’échéance' })
+    .check()
+  await dialog.getByPlaceholder('JBSW Y3DP EHPK 3PXP').fill('JBSW Y3DP EHPK 3PXP')
+  await dialog.getByPlaceholder('Informations complémentaires…').fill('Compte principal.')
+  await dialog.getByRole('button', { name: 'Ajouter un champ' }).click()
+  await dialog.getByLabel('Nom du champ personnalisé').fill('Code de secours')
+  await dialog.getByLabel('Valeur de Code de secours').fill('alpha bravo delta')
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+
+  const panel = page.locator('.item-panel')
+  await expect(panel.getByRole('heading', { name: 'GitHub' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Modifier' }).click()
+
+  const toggle = panel.getByRole('button', { name: 'Plus d’options' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel.getByLabel('Mot de passe proposé')).toHaveCount(0)
+  await expect(panel.getByPlaceholder('travail, perso')).toHaveValue('travail, perso')
+  await expect(panel.getByLabel('Clé TOTP (2FA)')).toHaveValue('JBSW Y3DP EHPK 3PXP')
+  await expect(panel.getByPlaceholder('Informations complémentaires…')).toHaveValue(
+    'Compte principal.',
+  )
+  await expect(panel.getByLabel('Nom du champ personnalisé')).toHaveValue('Code de secours')
+  await expect(panel.getByLabel('Valeur de Code de secours')).toHaveValue('alpha bravo delta')
+})
+
+test('U16 : avec deux coffres, le coffre de destination reste visible sans déplier', async ({
+  page,
+}) => {
+  await createVault(page)
+  await page.locator('.sidebar__vault-trigger').click()
+  const menu = page.getByRole('menu', { name: 'Choisir un coffre' })
+  await menu.getByRole('menuitem', { name: 'Créer un coffre' }).click()
+  const vaultDialog = page.getByRole('dialog')
+  await vaultDialog.getByLabel('Nom du coffre').fill('Travail')
+  await vaultDialog.getByRole('button', { name: 'Créer', exact: true }).click()
+  await expect(vaultDialog).toBeHidden()
+
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Nouvel élément' })).toBeVisible()
+  const coffre = dialog.getByLabel('Coffre')
+  await expect(coffre).toBeVisible()
+  await expect(coffre.locator('option')).toHaveCount(2)
+  await expect(
+    dialog.getByRole('button', { name: 'Plus d’options' }),
+  ).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('U16 : une erreur dans un champ replié déplie la section et y place le focus', async ({
+  page,
+}) => {
+  await createVault(page)
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Titre', { exact: true }).fill('GitHub')
+  await dialog.getByLabel('Identifiant', { exact: true }).fill('ada@example.com')
+  await dialog.getByLabel('Mot de passe', { exact: true }).fill('abc123!')
+  await expandMoreOptions(dialog)
+  await dialog.getByLabel('Séquence de saisie automatique').fill('{SECRET}')
+  const toggle = dialog.getByRole('button', { name: 'Plus d’options' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(
+    dialog.getByRole('alert').filter({ hasText: 'Jeton de saisie inconnu : SECRET' }),
+  ).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(dialog.getByLabel('Séquence de saisie automatique')).toBeFocused()
+})
+

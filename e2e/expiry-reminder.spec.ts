@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createVault } from './helpers'
+import { createVault, expandMoreOptions } from './helpers'
 
 test('active et conserve les rappels d’échéance du mot de passe et d’un champ', async ({
   page,
@@ -10,6 +10,8 @@ test('active et conserve les rappels d’échéance du mot de passe et d’un ch
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'Nouvel élément' })).toBeVisible()
   await dialog.getByLabel('Titre', { exact: true }).fill('Site avec rappels')
+  // U16 : rappel et champs personnalisés vivent sous « Plus d'options ».
+  await expandMoreOptions(dialog)
 
   const passwordReminder = dialog
     .locator('.expiry-reminder')

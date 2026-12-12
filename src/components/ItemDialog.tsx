@@ -12,6 +12,7 @@ import {
   AtSign,
   CalendarClock,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   Copy,
@@ -108,7 +109,17 @@ import { nextTabIndex } from '../lib/rovingTabs'
 import { safeExternalUrl as safeUrl } from '../lib/url'
 import { handleExternalClick, isTauriRuntime, openExternal } from '../lib/external'
 import { hostFromUrl } from '../lib/extensionProtocol'
-import { normalizeHostname, registrableDomain } from '../lib/domains'
+import {
+  normalizeHostname,
+  registrableDomain,
+  titleFromSiteUrl,
+} from '../lib/domains'
+import { generatePassword } from '../lib/generator'
+import { loadGeneratorPreferences } from '../lib/generatorOptions'
+import {
+  generatePasswordForRules,
+  passwordRulesForUrl,
+} from '../lib/passwordRules'
 import { siteSecurityForHost } from '../lib/siteSecurity'
 import { isTotpUri, normalizeTotpUri, totpInputValue } from '../lib/totp'
 import {
@@ -354,6 +365,23 @@ function CardExpiryRow({ value }: { value: string }) {
   )
 }
 
+/** Vrai quand un champ de « Plus d'options » (connexion) a une valeur. */
+function loginMoreOptionsFilled(
+  item: Extract<VaultItem, { type: 'login' }>,
+): boolean {
+  return Boolean(
+    item.tags.length ||
+      item.expiresAt ||
+      item.totp?.trim() ||
+      (item.customFields?.length ?? 0) > 0 ||
+      item.notes?.trim() ||
+      item.attachments.length ||
+      item.autotypeSequence?.trim() ||
+      (item.relatedIds?.length ?? 0) > 0 ||
+      item.favorite,
+  )
+}
+
 export function ItemDialog({
   item,
   initialType = 'login',
@@ -397,6 +425,7 @@ export function ItemDialog({
       : null
   const [tagsInput, setTagsInput] = useState(item?.tags.join(', ') ?? '')
   const [showPassword, setShowPassword] = useState(false)
+  const [showSuggestion, setShowSuggestion] = useState(false)
   const [revealed, setRevealed] = useState<Set<string>>(new Set())
   // Texte tapé dans le champ TOTP (clé ou lien), tant qu’il correspond au
   // lien actuellement dans le brouillon : évite que le curseur saute.
@@ -437,6 +466,18 @@ export function ItemDialog({
   const [attachmentToDelete, setAttachmentToDelete] = useState<AttachmentMeta | null>(null)
   const [recoveryImport, setRecoveryImport] = useState('')
   const [pendingRecoveryCode, setPendingRecoveryCode] = useState<RecoveryCode | null>(null)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const passwordInputRef = useRef<HTMLInputElement>(null)
+  const autotypeInputRef = useRef<HTMLInputElement>(null)
+  // U16 : le titre déduit du site ne s'impose plus dès que l'utilisateur
+  // a tapé lui-même dans le champ titre.
+  const titleTouchedRef = useRef(Boolean(item))
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(() =>
+    item?.type === 'login' ? loginMoreOptionsFilled(item) : false,
+  )
+  const [pendingFocus, setPendingFocus] = useState<
+    'title' | 'password' | 'autotype' | 'optionsError' | null
+  >(() => (initialEditing ? 'title' : null))
   const typePickerRef = useRef<HTMLDivElement>(null)
   const [typePickerWidth, setTypePickerWidth] = useState(0)
 
@@ -453,6 +494,29 @@ export function ItemDialog({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    if (!pendingFocus) return
+    if (pendingFocus === 'optionsError') {
+      const root =
+        autotypeInputRef.current?.closest('[role="dialog"]') ?? document
+      const target =
+        root.querySelector('[aria-invalid="true"]') ?? autotypeInputRef.current
+      ;(target as HTMLElement | null)?.focus()
+      setPendingFocus(null)
+      return
+    }
+    const element =
+      pendingFocus === 'title'
+        ? titleInputRef.current
+        : pendingFocus === 'password'
+          ? passwordInputRef.current
+          : autotypeInputRef.current
+    if (element) {
+      element.focus()
+      setPendingFocus(null)
+    }
+  }, [pendingFocus, moreOptionsOpen, draft.type])
 
   const visibleTypeCount = Math.max(
     2,
@@ -519,6 +583,44 @@ export function ItemDialog({
   const patch = (partial: Record<string, unknown>) => {
     setDraft((previous) => ({ ...previous, ...partial }) as ItemDraft)
     setError(null)
+  }
+
+  const suggestionUrl =
+    (draft.type === 'login'
+      ? draft.urls?.find((url) => url.trim())
+      : undefined) ?? ''
+  const suggestedPassword = useMemo(() => {
+    const rules = passwordRulesForUrl(suggestionUrl)
+    const preferences = loadGeneratorPreferences()
+    return rules
+      ? generatePasswordForRules(rules.rules, preferences.password.length)
+      : generatePassword(preferences.password)
+  }, [suggestionUrl])
+  const showPasswordSuggestion =
+    !current && draft.type === 'login' && draft.password === ''
+  useEffect(() => {
+    setShowSuggestion(false)
+  }, [suggestionUrl])
+
+  const handleLoginUrls = (urls: string[]) => {
+    if (!current && !titleTouchedRef.current) {
+      const first = urls.find((url) => url.trim())
+      const deduced = first ? titleFromSiteUrl(first) : null
+      patch(deduced ? { urls, title: deduced } : { urls })
+      return
+    }
+    patch({ urls })
+  }
+
+  const applyPasswordSuggestion = async () => {
+    // Attendre l'historique : sinon l'enregistrement de l'élément, juste
+    // après, peut repartir du fichier d'avant l'ajout à l'historique.
+    await recordGeneratedPassword({
+      password: suggestedPassword,
+      host: hostFromUrl(suggestionUrl) || undefined,
+    }).catch(() => undefined)
+    patch({ password: suggestedPassword })
+    setPendingFocus('password')
   }
 
   const openRelatedPicker = (mode: 'draft' | 'detail') => {
@@ -960,6 +1062,7 @@ export function ItemDialog({
   const save = async () => {
     if (!draft.title.trim()) {
       setError('Le titre est obligatoire.')
+      setPendingFocus('title')
       return
     }
 
@@ -991,6 +1094,8 @@ export function ItemDialog({
     if (nextDraft.type === 'login') {
       const issue = validateAutotypeSequence(nextDraft.autotypeSequence ?? '')
       if (issue) {
+        setMoreOptionsOpen(true)
+        setPendingFocus('autotype')
         setError(autotypeIssueText(issue, tt))
         return
       }
@@ -1030,6 +1135,8 @@ export function ItemDialog({
       }
       setEditing(false)
     } catch (caught) {
+      setMoreOptionsOpen(true)
+      setPendingFocus('optionsError')
       setError(caught instanceof Error ? caught.message : 'Enregistrement impossible')
     } finally {
       setBusy(false)
@@ -1088,6 +1195,11 @@ export function ItemDialog({
     // Repartir de la valeur enregistrée : la clé TOTP s’affiche normalisée.
     setTotpTyped(null)
     setTagsInput(current.tags.join(', '))
+    titleTouchedRef.current = true
+    setMoreOptionsOpen(
+      current.type === 'login' && loginMoreOptionsFilled(current),
+    )
+    setPendingFocus('title')
     setEditing(true)
   }
 
@@ -1167,6 +1279,11 @@ export function ItemDialog({
     }
     setDraft({ ...current })
     setTagsInput(current.tags.join(', '))
+    titleTouchedRef.current = true
+    setMoreOptionsOpen(
+      current.type === 'login' && loginMoreOptionsFilled(current),
+    )
+    setPendingFocus(null)
     setEditing(false)
     setError(null)
   }
@@ -1366,6 +1483,62 @@ export function ItemDialog({
     >
       {overflowItems}
     </Menu>
+  )
+
+  const titleField = (
+    <label className="field field--full">
+      <span className="field__label">{tt("Titre")}</span>
+      <input
+        ref={titleInputRef}
+        className="input"
+        value={draft.title}
+        onChange={(event) => {
+          titleTouchedRef.current = true
+          patch({ title: event.target.value })
+        }}
+        placeholder={
+          draft.type === 'login'
+            ? 'Ex. GitHub'
+            : draft.type === 'card'
+              ? 'Ex. Carte perso'
+              : 'Titre de l’élément'
+        }
+        maxLength={200}
+        data-autofocus
+      />
+    </label>
+  )
+
+  const vaultField = (
+    <label className="field">
+      <span className="field__label">{tt("Coffre")}</span>
+      <select
+        className="input"
+        value={draft.vaultId}
+        onChange={(event) => patch({ vaultId: event.target.value })}
+        disabled={Boolean(current)}
+      >
+        {vaults.map((candidate) => (
+          <option key={candidate.id} value={candidate.id}>
+            {candidate.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  const tagsField = (
+    <label className="field">
+      <span className="field__label">{tt("Étiquettes")}</span>
+      <input
+        className="input"
+        value={tagsInput}
+        onChange={(event) => setTagsInput(event.target.value)}
+        placeholder={tt('travail, perso')}
+        maxLength={200}
+      />
+      <span className="field__hint">{tt("Séparées par des virgules.")}</span>
+    </label>
   )
 
   // Libellé masquable : le bouton devient une icône quand la place manque
@@ -1623,55 +1796,15 @@ export function ItemDialog({
                 </div>
               )}
 
+              {draft.type !== 'login' && (
               <div className="form-grid">
-                <label className="field field--full">
-                  <span className="field__label">{tt("Titre")}</span>
-                  <input
-                    className="input"
-                    value={draft.title}
-                    onChange={(event) => patch({ title: event.target.value })}
-                    placeholder={
-                      draft.type === 'login'
-                        ? 'Ex. GitHub'
-                        : draft.type === 'card'
-                          ? 'Ex. Carte perso'
-                          : 'Titre de l’élément'
-                    }
-                    maxLength={200}
-                    autoFocus
-                    data-autofocus
-                  />
-                </label>
+                {titleField}
 
-                <label className="field">
-                  <span className="field__label">{tt("Coffre")}</span>
-                  <select
-                    className="input"
-                    value={draft.vaultId}
-                    onChange={(event) => patch({ vaultId: event.target.value })}
-                    disabled={Boolean(current)}
-                  >
-                    {vaults.map((candidate) => (
-                      <option key={candidate.id} value={candidate.id}>
-                        {candidate.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {vaultField}
 
-                <label className="field">
-                  <span className="field__label">{tt("Étiquettes")}</span>
-                  <input
-                    className="input"
-                    value={tagsInput}
-                    onChange={(event) => setTagsInput(event.target.value)}
-                    placeholder={tt('travail, perso')}
-                    maxLength={200}
-                  />
-                  <span className="field__hint">{tt("Séparées par des virgules.")}</span>
-                </label>
+                {tagsField}
 
-                {draft.type !== 'login' && draft.type !== 'card' && (
+                {draft.type !== 'card' && (
                   <div className="field field--full">
                     <label className="checkbox">
                       <input
@@ -1698,9 +1831,15 @@ export function ItemDialog({
                   </div>
                 )}
               </div>
+              )}
 
               {draft.type === 'login' && (
                 <div className="form-grid">
+                  <SiteUrlsField
+                    urls={draft.urls ?? ['']}
+                    onChange={handleLoginUrls}
+                  />
+                  {titleField}
                   <label className="field field--full">
                     <span className="field__label">{tt("Identifiant")}</span>
                     <input
@@ -1713,39 +1852,11 @@ export function ItemDialog({
                     />
                   </label>
 
-                  <div className="field field--full">
-                    <div className="expiry-reminder">
-                      <label className="checkbox">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(draft.expiresAt)}
-                          onChange={(event) =>
-                            toggleExpiryReminder(event.target.checked)
-                          }
-                        />
-                        <span>{tt("Rappel d’échéance")}</span>
-                      </label>
-                      {draft.expiresAt && (
-                        <input
-                          className="input expiry-reminder__date"
-                          type="date"
-                          value={draft.expiresAt}
-                          onChange={(event) => patch({ expiresAt: event.target.value })}
-                          aria-label={tt("Date du rappel d’échéance")}
-                        />
-                      )}
-                    </div>
-                    <span className="field__hint">
-                      {tt(
-                        'Cochez pour être rappelé de changer ce mot de passe. Le rappel apparaît soixante jours avant la date choisie.',
-                      )}
-                    </span>
-                  </div>
-
                   <label className="field field--full">
                     <span className="field__label">{tt("Mot de passe")}</span>
                     <span className="input-group">
                       <input
+                        ref={passwordInputRef}
                         className="input input--mono"
                         type={showPassword ? 'text' : 'password'}
                         value={draft.password}
@@ -1775,10 +1886,88 @@ export function ItemDialog({
                     </span>
                   </label>
 
-                  <SiteUrlsField
-                    urls={draft.urls ?? ['']}
-                    onChange={(urls) => patch({ urls })}
-                  />
+                  {showPasswordSuggestion && (
+                    <div className="field field--full password-suggestion">
+                      <span className="field__hint">
+                        {tt(
+                          'Suggestion — mot de passe fort à utiliser seulement si le site vous en demande un nouveau (le champ ci-dessus reste vide) :',
+                        )}
+                      </span>
+                      <span className="input-group">
+                        <input
+                          className="input input--mono"
+                          type={showSuggestion ? 'text' : 'password'}
+                          readOnly
+                          value={suggestedPassword}
+                          aria-label={tt('Mot de passe proposé')}
+                        />
+                        <button
+                          type="button"
+                          className="button button--secondary button--sm"
+                          onClick={() => setShowSuggestion((value) => !value)}
+                          aria-label={tt(
+                            showSuggestion
+                              ? 'Masquer le mot de passe'
+                              : 'Afficher le mot de passe',
+                          )}
+                        >
+                          {showSuggestion ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button--secondary button--sm"
+                          onClick={() => void applyPasswordSuggestion()}
+                        >
+                          {tt('Utiliser')}
+                        </button>
+                      </span>
+                    </div>
+                  )}
+
+                  {vaults.length > 1 ? vaultField : null}
+
+                  <button
+                    type="button"
+                    className="link-button item-dialog__more-toggle field--full"
+                    aria-expanded={moreOptionsOpen}
+                    onClick={() => setMoreOptionsOpen((value) => !value)}
+                  >
+                    <ChevronDown size={16} aria-hidden="true" />
+                    <span>{tt('Plus d’options')}</span>
+                  </button>
+
+                  {moreOptionsOpen && vaults.length <= 1 ? vaultField : null}
+                  {moreOptionsOpen ? tagsField : null}
+                  {moreOptionsOpen && (
+                    <>
+                  <div className="field field--full">
+                    <div className="expiry-reminder">
+                      <label className="checkbox">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(draft.expiresAt)}
+                          onChange={(event) =>
+                            toggleExpiryReminder(event.target.checked)
+                          }
+                        />
+                        <span>{tt("Rappel d’échéance")}</span>
+                      </label>
+                      {draft.expiresAt && (
+                        <input
+                          className="input expiry-reminder__date"
+                          type="date"
+                          value={draft.expiresAt}
+                          onChange={(event) => patch({ expiresAt: event.target.value })}
+                          aria-label={tt("Date du rappel d’échéance")}
+                        />
+                      )}
+                    </div>
+                    <span className="field__hint">
+                      {tt(
+                        'Cochez pour être rappelé de changer ce mot de passe. Le rappel apparaît soixante jours avant la date choisie.',
+                      )}
+                    </span>
+                  </div>
 
                   <label className="field field--full">
                     <span className="field__label">{tt('Clé TOTP (2FA)')}</span>
@@ -1820,6 +2009,7 @@ export function ItemDialog({
                       {tt('Séquence de saisie automatique')}
                     </span>
                     <input
+                      ref={autotypeInputRef}
                       className="input input--mono"
                       value={draft.autotypeSequence ?? ''}
                       onChange={(event) =>
@@ -1842,6 +2032,8 @@ export function ItemDialog({
                       </span>
                     )}
                   </label>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -2685,6 +2877,8 @@ export function ItemDialog({
                 </div>
               )}
 
+              {(draft.type !== 'login' || moreOptionsOpen) && (
+                <div className="more-options" id="item-more-options">
               <label className="field">
                 <span className="field__label">{tt("Notes")}</span>
                 <textarea
@@ -2960,6 +3154,8 @@ export function ItemDialog({
                 />
                 <span>{tt("Marquer comme favori")}</span>
               </label>
+                </div>
+              )}
 
               {error && (
                 <p className="form-error" role="alert">
