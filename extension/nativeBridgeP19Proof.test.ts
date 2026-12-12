@@ -30,7 +30,9 @@ let harnessCounter = 0
 function randomKeyBase64(): string {
   const bytes = new Uint8Array(32)
   crypto.getRandomValues(bytes)
-  return Buffer.from(bytes).toString('base64')
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
 }
 
 type PendingMode = 'relay' | 'leg-sas' | 'downgrade' | 'tamper-recover-sas'

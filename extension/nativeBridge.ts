@@ -173,12 +173,14 @@ async function handleMessage(message: Record<string, unknown>): Promise<void> {
       entry.resolve({ type: 'protocol-error', error: 'pair-protocol' })
       return
     }
-    pairingAttempt.appPublicKey = appPublicKey
-    pairingAttempt.code = receivedCode
+    pairingAttempt.appPublicKey = appPublicKey as string
+    pairingAttempt.code = receivedCode as string
     // Empreinte du PAIR (l’application) — correction EXT-08 : l’écran
     // affiche l’empreinte reçue, pas celle de sa propre clé. Les deux
     // empreintes libellées permettent la comparaison croisée des deux côtés.
-    const appFingerprint = await bridgePublicKeyFingerprint(appPublicKey)
+    const appFingerprint = await bridgePublicKeyFingerprint(
+      appPublicKey as string,
+    )
     const clientFingerprint = await bridgePublicKeyFingerprint(
       pairingAttempt.publicKey,
     )
