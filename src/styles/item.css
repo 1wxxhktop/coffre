@@ -61,6 +61,24 @@
   gap: var(--space-4);
 }
 
+.more-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.item-dialog__more-toggle {
+  justify-self: start;
+}
+
+.item-dialog__more-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.item-dialog__more-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
 .type-picker {
   display: flex;
   flex-wrap: nowrap;
