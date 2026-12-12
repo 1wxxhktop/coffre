@@ -20,10 +20,13 @@
  */
 
 import {
-  decodeBase64,
+  computeBridgePairingCode,
   decryptBridgePayload,
   encryptBridgePayload,
+  isP256PublicKey as isBridgeP256PublicKey,
 } from './bridgeProtocol'
+
+export { isBridgeP256PublicKey as isP256PublicKey }
 
 export const WEB_BRIDGE_VERSION = 3
 /** Contexte AAD de la preuve fraîche (session fixe, compteur 1 : la fraîcheur
@@ -80,44 +83,18 @@ export interface WebProofPayload {
 
 export type WebProofVerdict = 'ok' | 'invalid' | 'undecryptable'
 
-const encoder = new TextEncoder()
-
 /**
  * Code d’appairage à six chiffres calculé depuis les deux clés publiques
  * (transcript) : une clé publique substituée donne un code différent des
- * deux côtés. Même réduction que `bridgePairingCode` (quatre octets modulo
- * 1 000 000), mais déterministe plutôt qu’aléatoire.
+ * deux côtés. Délègue la réduction partagée à `computeBridgePairingCode`
+ * (P19) : transcript et vecteurs P20 inchangés.
  */
 export async function computeWebPairingCode(
   appPublicKey: string,
   extensionPublicKey: string,
 ): Promise<string> {
   const pair = [appPublicKey, extensionPublicKey].sort().join(':')
-  const digest = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', encoder.encode(pair)),
-  )
-  try {
-    const value =
-      (digest[0] * 0x1000000 +
-        ((digest[1] << 16) | (digest[2] << 8) | digest[3])) >>>
-      0
-    return String(value % 1_000_000).padStart(6, '0')
-  } finally {
-    digest.fill(0)
-  }
-}
-
-/** Vrai si la clé publique ressemble à une clé P-256 brute (65 octets). */
-export function isP256PublicKey(value: unknown): value is string {
-  if (typeof value !== 'string' || !value) return false
-  try {
-    const bytes = decodeBase64(value)
-    const valid = bytes.length === 65 && bytes[0] === 0x04
-    bytes.fill(0)
-    return valid
-  } catch {
-    return false
-  }
+  return computeBridgePairingCode(pair)
 }
 
 /** Chiffre un défi sous la clé de session (côté application). */

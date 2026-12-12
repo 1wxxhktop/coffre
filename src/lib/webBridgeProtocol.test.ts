@@ -29,6 +29,17 @@ async function pairedKeys() {
 }
 
 describe('P20 — code d’appairage lié aux deux clés publiques', () => {
+  it('vecteur P20 inchangé après extraction de la réduction partagée (P19)', async () => {
+    // Transcript trié des scalaires 1 et 2 : la délégation à
+    // computeBridgePairingCode ne change ni le hash ni le code.
+    await expect(
+      computeWebPairingCode(
+        'BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=',
+        'BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E=',
+      ),
+    ).resolves.toBe('979053')
+  })
+
   it('identique des deux côtés, quel que soit l’ordre des arguments', async () => {
     const { app, ext } = await pairedKeys()
     const fromApp = await computeWebPairingCode(app.publicKey, ext.publicKey)
