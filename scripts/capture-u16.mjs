@@ -4,23 +4,19 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Captures U16 : formulaire de création d’une connexion, avant/après.
-// Avant : état réel actuel, via le harnais Playwright du dépôt (aucune
-// manipulation du DOM, hors remise du défilement de la modale à zéro pour
-// mesurer la position du mot de passe depuis le haut du formulaire).
-// Après : maquettes par réordonnancement temporaire du DOM (evaluate),
-// en réutilisant les nœuds et les classes existants du formulaire réel ;
-// aucun fichier src/ n’est modifié et rien n’est enregistré depuis les
-// maquettes. Le titre « GitHub » de la maquette de création simule la
-// déduction depuis le site (github.com → GitHub) prévue par la fiche U16.
-// Usage : node scripts/capture-u16.mjs avant|apres|tout
+// Captures U16 apres implementation : formulaire reel de creation et de
+// modification d'une connexion, via le harnais Playwright du depot.
+// Aucune manipulation du DOM dans le chemin apres : les champs sont
+// remplis comme un utilisateur (site d'abord, titre deduit, suggestion
+// affichee sans etre utilisee, reste replie sous Plus d'options).
+// Les captures avant historiques restent dans le depot (code d'avant U16).
+// Usage : node scripts/capture-u16.mjs
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const PORT = 4316
 const BASE = 'http://127.0.0.1:' + PORT
 const OUT = path.join(ROOT, 'docs/screenshots/u16')
 const PASSWORD = 'phrase de passe de test solide'
-const MODE = process.argv[2] ?? 'tout'
 const FORMATS = [
   { label: '1366x860', width: 1366, height: 860 },
   { label: '390x844', width: 390, height: 844 },
@@ -29,7 +25,6 @@ const THEMES = [
   { label: 'clair', value: 'light' },
   { label: 'sombre', value: 'dark' },
 ]
-const SUGGESTION = 'vR8!kQ2#mZ9pL4xT'
 
 await mkdir(OUT, { recursive: true })
 
@@ -155,9 +150,9 @@ async function proof(page, tag) {
             valeur: mdpInput ? mdpInput.value : null,
           }
         : null,
-      suggestionPresente: Boolean(root.querySelector('[data-u16-suggestion]')),
+      suggestionPresente: Boolean(root.querySelector('.password-suggestion')),
       plusOptions: (() => {
-        const toggle = root.querySelector('[data-u16-toggle]')
+        const toggle = [...root.querySelectorAll('button')].find((b) => b.textContent.includes('Plus d\u2019options'))
         if (!toggle) return null
         return {
           libelle: toggle.textContent.trim().replace(/\s+/g, ' '),
@@ -168,7 +163,7 @@ async function proof(page, tag) {
         }
       })(),
       suggestionVisibleSansDefiler: (() => {
-        const block = root.querySelector('[data-u16-suggestion]')
+        const block = root.querySelector('.password-suggestion')
         if (!block || !bodyRect) return null
         const r = block.getBoundingClientRect()
         return r.top >= bodyRect.top && r.bottom <= bodyRect.bottom
@@ -179,125 +174,28 @@ async function proof(page, tag) {
   return info
 }
 
-// Maquette « après » : réordonne les nœuds réels du formulaire.
-// Essentiel : Adresses du site, Titre, Identifiant, Mot de passe (+ suggestion
-// en création). Le reste passe dans « Plus d’options » (replié en création,
-// déplié en modification). Aucun enregistrement n’est fait depuis la maquette.
-async function transformApres(page, { suggestion, ouvert, titreRempli }) {
-  const info = await page.evaluate(
-    ({ suggestionValue, ouvert, titreRempli }) => {
-      const dialog = document.querySelector('.item-dialog')
-      if (!dialog) return { erreur: 'formulaire introuvable' }
-      const findField = (text) =>
-        [...dialog.querySelectorAll('.field')].find(
-          (f) => f.querySelector(':scope > .field__label')?.textContent.trim() === text,
-        )
-      const setValue = (input, value) => {
-        const setter = Object.getOwnPropertyDescriptor(
-          window.HTMLInputElement.prototype,
-          'value',
-        )?.set
-        if (setter) setter.call(input, value)
-        else input.value = value
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-      }
-      const site = findField('Adresses du site')
-      const titre = findField('Titre')
-      const identifiant = findField('Identifiant')
-      const motDePasse = findField('Mot de passe')
-      const coffre = findField('Coffre')
-      const etiquettes = findField('Étiquettes')
-      const rappel = [...dialog.querySelectorAll('.field')].find((f) =>
-        f.querySelector('.expiry-reminder'),
-      )
-      const totp = findField('Clé TOTP (2FA)')
-      const saisie = findField('Séquence de saisie automatique')
-      const notes = findField('Notes')
-      const personnalises = dialog.querySelector('.custom-fields')
-      const associes = dialog.querySelector('.related-items')
-      const piecesJointes = dialog.querySelector('.attachments')
-      const favoriSpan = [...dialog.querySelectorAll('span')].find(
-        (el) => el.textContent.trim() === 'Marquer comme favori',
-      )
-      const favori = favoriSpan?.closest('label') ?? null
-      const manquants = [
-        ['site', site], ['titre', titre], ['identifiant', identifiant],
-        ['motDePasse', motDePasse], ['coffre', coffre], ['etiquettes', etiquettes],
-        ['rappel', rappel], ['totp', totp], ['notes', notes],
-        ['personnalises', personnalises], ['piecesJointes', piecesJointes],
-      ].filter(([, el]) => !el).map(([name]) => name)
-      if (manquants.length > 0) return { erreur: 'champs introuvables: ' + manquants.join(',') }
-      if (titreRempli) {
-        const input = titre.querySelector('input')
-        if (input && !input.value) setValue(input, titreRempli)
-      }
-      const essentiel = document.createElement('div')
-      essentiel.className = 'form-grid'
-      essentiel.setAttribute('data-u16-essentiel', '')
-      for (const el of [site, titre, identifiant, motDePasse]) essentiel.append(el)
-      if (suggestionValue) {
-        const block = document.createElement('div')
-        block.className = 'field field--full'
-        block.setAttribute('data-u16-suggestion', '')
-        block.innerHTML =
-          '<span class="field__hint">Suggestion \u2014 mot de passe fort'+
-          ' \u00e0 utiliser seulement si le site vous en demande un nouveau'+
-          ' (le champ ci-dessus reste vide) :</span>'+
-          '<span class="input-group">'+
-          '<input class="input input--mono" readonly value="' + suggestionValue + '"'+
-          ' aria-label="Mot de passe propos\u00e9">'+
-          '<button type="button" class="button button--secondary button--sm">Utiliser</button>'+
-          '</span>'
-        essentiel.append(block)
-      }
-      const plus = document.createElement('div')
-      plus.className = 'item-dialog'
-      plus.setAttribute('data-u16-plus', '')
-      for (const el of [coffre, etiquettes, rappel, totp, saisie, notes, personnalises, associes, piecesJointes, favori]) {
-        if (el) plus.append(el)
-      }
-      if (!ouvert) plus.style.display = 'none'
-      const toggle = document.createElement('button')
-      toggle.type = 'button'
-      toggle.className = 'link-button'
-      toggle.setAttribute('data-u16-toggle', '')
-      toggle.setAttribute('aria-expanded', ouvert ? 'true' : 'false')
-      toggle.innerHTML =
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"'+
-        ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+
-        (ouvert ? ' style="transform: rotate(180deg)"' : '') +
-        '><path d="m6 9 6 6 6-6"/></svg><span>Plus d\u2019options</span>'
-      const picker = dialog.querySelector('.type-picker')
-      if (picker) picker.after(essentiel)
-      else dialog.prepend(essentiel)
-      essentiel.after(toggle, plus)
-      for (const grid of [...dialog.querySelectorAll('.form-grid')]) {
-        if (grid !== essentiel && grid.children.length === 0) grid.remove()
-      }
-      const scroller =
-        dialog.closest('.modal__body') || document.querySelector('.item-panel__body')
-      if (scroller) scroller.scrollTop = 0
-      return {
-        essentiel: [...essentiel.children].map(
-          (el) => el.querySelector(':scope > .field__label')?.textContent.trim() ?? el.getAttribute('data-u16-suggestion') ?? '?',
-        ),
-        plusAffiche: getComputedStyle(plus).display,
-      }
-    },
-    { suggestionValue: suggestion ? SUGGESTION : null, ouvert, titreRempli },
-  )
-  console.log('MAQUETTE apres', JSON.stringify(info))
-  return info
+async function waitTitle(dialog, expected, page) {
+  for (let i = 0; i < 50; i++) {
+    const value = await dialog
+      .getByLabel('Titre', { exact: true })
+      .inputValue()
+      .catch(() => '')
+    if (value === expected) return
+    await page.waitForTimeout(100)
+  }
+  throw new Error('Titre déduit introuvable : ' + expected)
 }
 
-// Crée une connexion complète (étiquettes, rappel, 2FA, notes, champ
-// personnalisé) puis l’ouvre en modification dans le panneau de détail.
+// Crée une connexion complète dans l'UI réelle (options dépliées à la
+// main), puis l'ouvre en modification — « Plus d'options » doit alors
+// être ouvert d'office puisque des champs secondaires sont remplis.
 async function createCompleteLogin(page) {
   const dialog = await openCreateDialog(page)
-  await dialog.getByLabel('Titre', { exact: true }).fill('GitHub')
+  await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
+  await waitTitle(dialog, 'GitHub', page)
   await dialog.getByLabel('Identifiant', { exact: true }).fill('studio26')
   await dialog.getByLabel('Mot de passe', { exact: true }).fill('TresLongMotDePasseUnique!42xyz-2026')
-  await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
+  await dialog.getByRole('button', { name: 'Plus d’options' }).click()
   await dialog.getByPlaceholder('travail, perso').fill('travail, perso')
   const rappel = dialog.locator('.expiry-reminder .checkbox input')
   await rappel.check()
@@ -322,54 +220,39 @@ try {
   for (const format of FORMATS) {
     for (const theme of THEMES) {
       const tag = format.label + ' ' + theme.label
-      if (MODE === 'avant' || MODE === 'tout') {
-        const context = await browser.newContext({ viewport: { width: format.width, height: format.height } })
-        await context.addInitScript((value) => {
-          localStorage.setItem('coffre:settings:v1', JSON.stringify({ theme: value }))
-        }, theme.value)
-        const page = await context.newPage()
-        try {
-          await createVault(page)
-          const dialog = await openCreateDialog(page)
-          await dialog.getByLabel('Titre', { exact: true }).fill('GitHub')
-          await dialog.getByLabel('Identifiant', { exact: true }).fill('studio26')
-          await page.evaluate(() => {
-            const body = document.querySelector('.modal__body')
-            if (body) body.scrollTop = 0
-          })
-          await page.waitForTimeout(250)
-          await proof(page, 'avant création ' + tag)
-          await shot(page, 'avant-' + format.label + '-' + theme.label + '.png')
-          await closeDialog(page)
-        } finally {
-          await context.close()
-        }
-      }
-      if (MODE === 'apres' || MODE === 'tout') {
-        const context = await browser.newContext({ viewport: { width: format.width, height: format.height } })
-        await context.addInitScript((value) => {
-          localStorage.setItem('coffre:settings:v1', JSON.stringify({ theme: value }))
-        }, theme.value)
-        const page = await context.newPage()
-        try {
-          await createVault(page)
-          const dialog = await openCreateDialog(page)
-          await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
-          await dialog.getByLabel('Identifiant', { exact: true }).fill('studio26')
-          await transformApres(page, { suggestion: true, ouvert: false, titreRempli: 'GitHub' })
-          await page.waitForTimeout(250)
-          await proof(page, 'après création ' + tag)
-          await shot(page, 'apres-' + format.label + '-' + theme.label + '.png')
-          await closeDialog(page)
+      const context = await browser.newContext({ viewport: { width: format.width, height: format.height } })
+      await context.addInitScript((value) => {
+        localStorage.setItem('coffre:settings:v1', JSON.stringify({ theme: value }))
+      }, theme.value)
+      const page = await context.newPage()
+      try {
+        await createVault(page)
 
-          await createCompleteLogin(page)
-          await transformApres(page, { suggestion: false, ouvert: true, titreRempli: null })
-          await page.waitForTimeout(250)
-          await proof(page, 'après modification ' + tag)
-          await shot(page, 'apres-modification-' + format.label + '-' + theme.label + '.png')
-        } finally {
-          await context.close()
-        }
+        // Creation minimale : site, titre deduit, identifiant, mot de
+        // passe vide avec suggestion reelle affichee dessous.
+        const dialog = await openCreateDialog(page)
+        await dialog.getByPlaceholder('https://exemple.com').fill('https://github.com/login')
+        await waitTitle(dialog, 'GitHub', page)
+        await dialog.getByLabel('Identifiant', { exact: true }).fill('studio26')
+        await page.waitForTimeout(300)
+        await proof(page, 'après création ' + tag)
+        await shot(page, 'apres-' + format.label + '-' + theme.label + '.png')
+        await closeDialog(page)
+
+        // Sans adresse : aucun titre deduit, suggestion toujours là.
+        const dialog2 = await openCreateDialog(page)
+        await dialog2.getByLabel('Identifiant', { exact: true }).fill('studio26')
+        await page.waitForTimeout(300)
+        await proof(page, 'après sans adresse ' + tag)
+        await shot(page, 'apres-sans-adresse-' + format.label + '-' + theme.label + '.png')
+        await closeDialog(page)
+
+        await createCompleteLogin(page)
+        await page.waitForTimeout(300)
+        await proof(page, 'après modification ' + tag)
+        await shot(page, 'apres-modification-' + format.label + '-' + theme.label + '.png')
+      } finally {
+        await context.close()
       }
     }
   }
@@ -378,4 +261,4 @@ try {
   server.kill('SIGTERM')
   setTimeout(() => { try { server.kill('SIGKILL') } catch {} }, 1500)
 }
-console.log('termine', MODE)
+console.log('termine apres')
