@@ -6,6 +6,7 @@ import {
   createVault,
   newItemButton,
   openSettings,
+  selectItemType,
 } from './helpers'
 
 test.describe('système de design', () => {
@@ -585,4 +586,33 @@ test('les actions et les champs restent dans la largeur sur mobile', async ({
     .locator('.modal__body')
     .evaluate((element) => element.scrollWidth - element.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
+
+})
+test('U15 : sur un compte et carte, l action principale copie le numéro de carte', async ({
+  page,
+}) => {
+  await createVault(page)
+  const trigger = await newItemButton(page)
+  await trigger.click()
+  await selectItemType(page, 'Compte et carte')
+
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Titre', { exact: true }).fill('Compte courant')
+  await dialog.getByLabel('Titulaire du compte').fill('Ada Lovelace')
+  await dialog
+    .getByLabel('IBAN', { exact: true })
+    .fill('FR76 3000 6000 0112 3456 7890 189')
+  await dialog.getByLabel('Titulaire de la carte').fill('Ada Lovelace')
+  await dialog.getByLabel('Numéro de carte').fill('4242 4242 4242 4242')
+  await dialog.getByLabel('Expiration').fill('1229')
+  await dialog.getByLabel('CVC').fill('123')
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+
+  const panel = page.locator('.item-panel')
+  await expect(panel.getByRole('heading', { name: 'Compte courant' })).toBeVisible()
+  const copier = panel
+    .locator('.item-panel__actions')
+    .getByRole('button', { name: 'Copier le numéro de carte' })
+  await expect(copier).toBeVisible()
+  await expect(copier).toHaveClass(/button--primary/)
 })
