@@ -374,15 +374,33 @@ async function readTabStatus(): Promise<AppStatus> {
     }
   }
   const entry = await loadWebBridgeEntry(appUrl)
-  const paired = Boolean(entry)
+  if (!entry) {
+    return {
+      appOpen: true,
+      unlocked: false,
+      tabId: tab.id,
+      appUrl,
+      mode: 'tab',
+      paired: false,
+      webPairingRequired: true,
+    }
+  }
+  // Statut prouvé (P20) : la seule présence d'une entrée appairée ne suffit
+  // pas à annoncer « déverrouillé » — l'onglet doit répondre à un défi frais
+  // (méthode `status`, à usage unique comme les autres, consommée par
+  // proveTabAccess). Sans entrée, aucune preuve n'est tentée : la lecture
+  // fréquente du statut par la popup reste légère et ne déclenche aucun
+  // appairage. Entrée présente mais preuve impossible : appairé mais
+  // verrouillé ; si la clé est indéchiffrable, proveTabAccess oublie
+  // l'entrée et le statut suivant exigera un ré-appairage.
+  const proof = await proveTabAccess(tab.id, 'status')
   return {
     appOpen: true,
-    unlocked: paired,
+    unlocked: !proof.error,
     tabId: tab.id,
     appUrl,
     mode: 'tab',
-    paired,
-    ...(paired ? {} : { webPairingRequired: true }),
+    paired: true,
   }
 }
 

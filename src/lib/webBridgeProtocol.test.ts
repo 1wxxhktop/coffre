@@ -11,6 +11,7 @@ import {
   deriveBridgeSessionKey,
 } from './bridgeProtocol'
 import {
+  WEB_PROOF_METHODS,
   computeWebPairingCode,
   createWebProof,
   isP256PublicKey,
@@ -76,6 +77,17 @@ describe('P20 — preuve fraîche par défi', () => {
     const challenge = bridgeRandomId() + bridgeRandomId()
     const proof = await createWebProof(appKey, challenge, 'search')
     expect(await verifyWebProof(extKey, proof, challenge, 'fill')).toBe('invalid')
+  })
+
+  it('la méthode status (statut prouvé) est acceptée pour elle seulement', async () => {
+    const { appKey, extKey } = await pairedKeys()
+    expect(WEB_PROOF_METHODS).toContain('status')
+    const challenge = bridgeRandomId() + bridgeRandomId()
+    const proof = await createWebProof(appKey, challenge, 'status')
+    expect(await verifyWebProof(extKey, proof, challenge, 'status')).toBe('ok')
+    expect(await verifyWebProof(extKey, proof, challenge, 'search')).toBe(
+      'invalid',
+    )
   })
 
   it('une clé substituée ne peut pas prouver (indéchiffrable)', async () => {

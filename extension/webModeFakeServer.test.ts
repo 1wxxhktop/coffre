@@ -31,6 +31,17 @@ const APP_TAB_ID = 42
 const GENERATED_PASSWORD = 'mot-de-passe-genere-fictif-P20'
 const FAKE_PASSWORD = 'identifiants-fournis-par-le-faux-serveur'
 const APP_ORIGIN = 'http://localhost:1420'
+const CONTENT_SENDER = {
+  id: 'coffre-test-p20',
+  url: 'https://example.com/connexion',
+  frameId: 0,
+  tab: {
+    id: 99,
+    url: 'https://example.com/connexion',
+    windowId: 1,
+    active: true,
+  },
+}
 
 const localStore: Record<string, unknown> = {
   appUrl: APP_ORIGIN,
@@ -127,6 +138,45 @@ function makeFakeBridge(version: number, options: FakeBridgeOptions = {}) {
       fakeCalls.push({ method: 'checkLogin', args: [input] })
       return 'missing'
     },
+    async saveLogin(input: unknown) {
+      if (!consume('saveLogin')) return null
+      fakeCalls.push({ method: 'saveLogin', args: [input] })
+      return { id: 'fake-1', updated: false }
+    },
+    async saveCard(input: unknown) {
+      if (!consume('saveCard')) return null
+      fakeCalls.push({ method: 'saveCard', args: [input] })
+      return { id: 'fake-1', updated: false }
+    },
+    async saveIdentity(input: unknown) {
+      if (!consume('saveIdentity')) return null
+      fakeCalls.push({ method: 'saveIdentity', args: [input] })
+      return { id: 'fake-1', updated: false }
+    },
+    async passkeyCreate(input: unknown) {
+      if (!consume('passkeyCreate')) return null
+      fakeCalls.push({ method: 'passkeyCreate', args: [input] })
+      return {}
+    },
+    async passkeyGet(input: unknown) {
+      if (!consume('passkeyGet')) return null
+      fakeCalls.push({ method: 'passkeyGet', args: [input] })
+      return {}
+    },
+    async generateAlias(site: string) {
+      if (!consume('generateAlias')) return null
+      fakeCalls.push({ method: 'generateAlias', args: [site] })
+      return 'alias@exemple.fr'
+    },
+    async assessHost(input: unknown) {
+      if (!consume('assessHost')) return null
+      fakeCalls.push({ method: 'assessHost', args: [input] })
+      return { signals: [] }
+    },
+    async recordPhishingChoice(input: unknown) {
+      if (!consume('recordPhishingChoice')) return
+      fakeCalls.push({ method: 'recordPhishingChoice', args: [input] })
+    },
   }
   return bridge
 }
@@ -174,6 +224,7 @@ beforeAll(async () => {
       get: async () => ({ id: 99, url: 'https://example.com/connexion', windowId: 1, active: true }),
       create: async () => ({ id: 100 }),
       update: async () => undefined,
+      sendMessage: async () => undefined,
       onActivated: noopListener,
       onUpdated: noopListener,
       onRemoved: noopListener,
@@ -222,14 +273,36 @@ beforeAll(async () => {
   await import('./background')
 })
 
-async function send(message: Record<string, unknown>): Promise<unknown> {
+async function send(
+  message: Record<string, unknown>,
+  sender: Record<string, unknown> = {
+    id: 'coffre-test-p20',
+    url: 'chrome-extension://coffre-test-p20/popup.html',
+  },
+): Promise<unknown> {
   if (!listener) throw new Error('service worker non chargé')
   return new Promise<unknown>((resolve) => {
-    listener!(message, {
-      id: 'coffre-test-p20',
-      url: 'chrome-extension://coffre-test-p20/popup.html',
-    }, resolve)
+    listener!(message, sender, resolve)
   })
+}
+
+/** Page factice appairée : même clé de session des deux côtés. */
+async function pairFakePage(): Promise<string> {
+  const sessionKey = await pairedSessionKey()
+  await webBridge.storeWebBridgeEntry(APP_ORIGIN, sessionKey, 'app-public-key')
+  fakeWindow.__coffreExtension = makeFakeBridge(3, {
+    prove: (challenge, method) => createWebProof(sessionKey, challenge, method),
+  })
+  return sessionKey
+}
+
+/** Page factice sans appairage côté extension : aucune preuve possible. */
+async function unpairFakePage(): Promise<void> {
+  await webBridge.forgetWebBridge()
+  fakeWindow.__coffreExtension = makeFakeBridge(3, {
+    prove: async () => null,
+  })
+  fakeCalls.length = 0
 }
 
 describe('P20 — faux serveur local en mode Web (non-régression EXT-03)', () => {
@@ -348,7 +421,13 @@ describe('P20 — faux serveur local en mode Web (non-régression EXT-03)', () =
     await webBridge.storeWebBridgeEntry(APP_ORIGIN, sessionKey, 'app-public-key')
     let captured: { iv: string; data: string } | null = null
     fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      // Rejeu simulé sur la méthode sensible seulement : la preuve de statut
+      // (méthode `status`, émise à chaque lecture) reste fraîche, sinon le
+      // statut serait verrouillé avant même la preuve de `search`.
       prove: async (challenge, method) => {
+        if (method !== 'search') {
+          return createWebProof(sessionKey, challenge, method)
+        }
         if (captured) return captured
         captured = await createWebProof(sessionKey, challenge, method)
         return captured
@@ -385,5 +464,197 @@ describe('P20 — faux serveur local en mode Web (non-régression EXT-03)', () =
     } finally {
       localStore.appUrl = APP_ORIGIN
     }
+  })
+
+  it('statut : entrée présente mais page sans la clé → verrouillé, toujours appairé', async () => {
+    const sessionKey = await pairedSessionKey()
+    // Appairage antérieur simulé côté extension uniquement.
+    await webBridge.storeWebBridgeEntry(APP_ORIGIN, sessionKey, 'app-public-key')
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: async () => null,
+    })
+    fakeCalls.length = 0
+    const status = await send({ type: 'GET_STATUS' })
+    expect(status).toMatchObject({
+      appOpen: true,
+      unlocked: false,
+      paired: true,
+      mode: 'tab',
+    })
+    // La preuve de statut a bien été exigée, une seule fois, méthode status.
+    expect(fakeCalls).toEqual([
+      { method: 'proveChallenge', args: ['status'] },
+    ])
+  })
+
+  it('sans appairage, saveLogin : l’enregistrement en attente est refusé sans atteindre la page', async () => {
+    await pairFakePage()
+    const prompt = await send(
+      {
+        type: 'FORM_SUBMITTED',
+        host: 'example.com',
+        url: 'https://example.com/connexion',
+        formKind: 'login',
+        username: 'ada@exemple.fr',
+        password: GENERATED_PASSWORD,
+      },
+      CONTENT_SENDER,
+    )
+    expect(prompt).toMatchObject({ prompt: true })
+    await unpairFakePage()
+    const result = await send({ type: 'SAVE_PENDING_NOW', tabId: 99 })
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
+    expect(connectNativeCalls).toBe(0)
+  })
+
+  it('sans appairage, saveCard : l’enregistrement en attente est refusé sans atteindre la page', async () => {
+    await pairFakePage()
+    const prompt = await send(
+      {
+        type: 'FORM_SUBMITTED',
+        host: 'example.com',
+        url: 'https://example.com/connexion',
+        formKind: 'card',
+        card: {
+          number: '4111 1111 1111 1111',
+          cardholder: 'Ada Exemple',
+          expiry: '12/30',
+          cvc: '123',
+        },
+      },
+      CONTENT_SENDER,
+    )
+    expect(prompt).toMatchObject({ prompt: true })
+    await unpairFakePage()
+    const result = await send({ type: 'SAVE_PENDING_NOW', tabId: 99 })
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, saveIdentity : l’enregistrement en attente est refusé sans atteindre la page', async () => {
+    await pairFakePage()
+    const prompt = await send(
+      {
+        type: 'FORM_SUBMITTED',
+        host: 'example.com',
+        url: 'https://example.com/connexion',
+        formKind: 'identity',
+        identity: {
+          firstName: 'Ada',
+          lastName: 'Exemple',
+          email: 'ada@exemple.fr',
+        },
+      },
+      CONTENT_SENDER,
+    )
+    expect(prompt).toMatchObject({ prompt: true })
+    await unpairFakePage()
+    const result = await send({ type: 'SAVE_PENDING_NOW', tabId: 99 })
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, checkLogin : aucune proposition, la passerelle n’est pas appelée', async () => {
+    await unpairFakePage()
+    // La porte « coffre déverrouillé » du formulaire précède loginSaveState :
+    // checkLogin ne doit être atteint ni directement ni via la passerelle.
+    const result = await send(
+      {
+        type: 'FORM_SUBMITTED',
+        host: 'example.com',
+        url: 'https://example.com/connexion',
+        formKind: 'login',
+        username: 'ada@exemple.fr',
+        password: GENERATED_PASSWORD,
+      },
+      CONTENT_SENDER,
+    )
+    expect(result).toMatchObject({ prompt: false })
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, assessHost : aucune évaluation, la passerelle n’est pas appelée', async () => {
+    await unpairFakePage()
+    const result = await send(
+      {
+        type: 'FORM_SUBMITTED',
+        host: 'example.com',
+        url: 'https://example.com/connexion',
+        formKind: 'login',
+        username: 'ada@exemple.fr',
+        password: GENERATED_PASSWORD,
+      },
+      CONTENT_SENDER,
+    )
+    expect(result).toMatchObject({ prompt: false })
+    expect(fakeCalls.filter((c) => c.method === 'assessHost')).toEqual([])
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, passkeyCreate : refus explicite sans atteindre la page', async () => {
+    await unpairFakePage()
+    const result = await send(
+      {
+        type: 'PASSKEY_REQUEST',
+        kind: 'create',
+        requestId: 'requete-p20-create',
+        payload: {
+          rpId: 'example.com',
+          challenge: 'YWJjZA',
+          userName: 'ada@exemple.fr',
+        },
+      },
+      CONTENT_SENDER,
+    )
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, passkeyGet : refus explicite sans atteindre la page', async () => {
+    await unpairFakePage()
+    const result = await send(
+      {
+        type: 'PASSKEY_REQUEST',
+        kind: 'get',
+        requestId: 'requete-p20-get',
+        payload: {
+          rpId: 'example.com',
+          challenge: 'YWJjZA',
+          allowCredentials: [],
+        },
+      },
+      CONTENT_SENDER,
+    )
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, generateAlias : refus explicite sans atteindre la page', async () => {
+    await unpairFakePage()
+    const result = await send({ type: 'ALIAS_GENERATE', host: 'example.com' })
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
+  })
+
+  it('sans appairage, recordPhishingChoice : aucun appel à la passerelle', async () => {
+    await unpairFakePage()
+    const status = await send({ type: 'GET_STATUS' })
+    expect(status).toMatchObject({
+      unlocked: false,
+      paired: false,
+      webPairingRequired: true,
+    })
+    fakeCalls.length = 0
+    // Journal accessoire : la réponse reste « ok » par conception (elle
+    // n’échoue jamais l’action en cours), mais rien n’atteint la page.
+    const result = await send({
+      type: 'PHISHING_CHOICE',
+      host: 'example.com',
+      signals: ['lookalike-domain'],
+      choice: 'cancel',
+    })
+    expect(result).toMatchObject({ ok: true })
+    expect(fakeCalls).toEqual([])
   })
 })

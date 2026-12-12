@@ -50,6 +50,7 @@ export const WEB_PROOF_METHODS = [
   'passkeyGet',
   'generateAlias',
   'recordGeneratedPassword',
+  'status',
 ] as const
 
 export type WebProofMethod = (typeof WEB_PROOF_METHODS)[number]
