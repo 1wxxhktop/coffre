@@ -247,6 +247,105 @@ test.describe('système de design', () => {
     await expect(page.getByRole('menuitem', { name: 'Historique' })).toHaveCount(0)
   })
 
+  test('U15 : copier en action principale, ouvrir le site, alias dans le menu', async ({
+    page,
+  }) => {
+    await createVault(page)
+    const panel = await addLogin(
+      page,
+      'GitHub',
+      'studio26',
+      's3cret!',
+      'https://github.com/login',
+    )
+
+    // « Modifier » reste sur la ligne du titre, en style secondaire.
+    const primary = panel.locator('.item-panel__primary')
+    const modifier = primary.getByRole('button', { name: 'Modifier' })
+    await expect(modifier).toBeVisible()
+    await expect(modifier).toHaveClass(/button--secondary/)
+    expect(await modifier.evaluate((el) => el.className)).not.toContain('button--primary')
+
+    // « Copier le mot de passe » est le bouton le plus visible des actions.
+    const actions = panel.locator('.item-panel__actions')
+    const copier = actions.getByRole('button', { name: 'Copier le mot de passe' })
+    await expect(copier).toBeVisible()
+    await expect(copier).toHaveClass(/button--primary/)
+    await expect(actions.getByRole('button', { name: 'Ouvrir le site' })).toBeVisible()
+    await expect(actions.getByRole('button', { name: 'Alias e-mail' })).toHaveCount(0)
+
+    await panel.getByRole('button', { name: 'Plus d’actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Alias e-mail' })).toBeVisible()
+    await page.keyboard.press('Escape')
+  })
+
+  test('U15 : sans adresse, copier seul sur la ligne, sans bouton mort', async ({
+    page,
+  }) => {
+    await createVault(page)
+    const panel = await addLogin(page, 'Compte local', 'marie', 's3cret!')
+
+    const actions = panel.locator('.item-panel__actions')
+    const copier = actions.getByRole('button', { name: 'Copier le mot de passe' })
+    await expect(copier).toBeVisible()
+    await expect(copier).toHaveClass(/button--primary/)
+    await expect(actions.getByRole('button', { name: 'Ouvrir le site' })).toHaveCount(0)
+    await expect(actions.getByRole('button', { name: 'Alias e-mail' })).toHaveCount(0)
+    await expect(actions.locator(':scope > .button')).toHaveCount(1)
+    const centers = await actions
+      .locator(':scope > *')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect()
+          return rect.top + rect.height / 2
+        }),
+      )
+    // Une seule ligne : les centres sont alignés (±1 px, sous-pixel).
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(2)
+  })
+
+  test('U15 : alias e-mail atteignable au clavier par le menu « … »', async ({ page }) => {
+    await createVault(page)
+    const panel = await addLogin(
+      page,
+      'GitHub',
+      'studio26',
+      's3cret!',
+      'https://github.com/login',
+    )
+    const trigger = panel.getByRole('button', { name: 'Plus d’actions' })
+    const aliasItem = page.getByRole('menuitem', { name: 'Alias e-mail' })
+
+    // Ouverture au clavier : le premier item reçoit le focus, les flèches
+    // naviguent, Échap referme et rend le focus au déclencheur.
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: 'Historique' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(
+      page.getByRole('menuitem', { name: 'Changer le mot de passe…' }),
+    ).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(aliasItem).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+
+    // « Alias e-mail » est avant « Supprimer… » : deux flèches haut depuis le
+    // premier item (bouclage en fin de liste) y mènent, Entrée ouvre le dialogue.
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: 'Historique' })).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(page.getByRole('menuitem', { name: 'Supprimer…' })).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(aliasItem).toBeFocused()
+    await page.keyboard.press('Enter')
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Alias e-mail' })).toBeVisible()
+    await expect(aliasItem).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Annuler' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
   test('le thème clair ne change pas le sens des états', async ({ page }) => {
     await createVault(page)
     await addLogin(page, 'Compte faible', 'ada', 'abc123')
