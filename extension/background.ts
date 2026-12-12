@@ -12,10 +12,28 @@ import type {
   ExtensionPasskeyGetResult,
 } from '../src/lib/extensionProtocol'
 import {
+  EXTENSION_BRIDGE_VERSION,
   hostFromUrl,
   hostMatches,
   pageServiceFromUrl,
 } from '../src/lib/extensionProtocol'
+import {
+  bridgePublicKeyFingerprint,
+  bridgeRandomId,
+  createBridgeKeyPair,
+  deriveBridgeSessionKey,
+} from '../src/lib/bridgeProtocol'
+import {
+  WEB_PAIRING_TTL_MS,
+  computeWebPairingCode,
+  verifyWebProof,
+  type WebProofEnvelope,
+} from '../src/lib/webBridgeProtocol'
+import {
+  forgetWebBridge,
+  loadWebBridgeEntry,
+  storeWebBridgeEntry,
+} from './webBridge'
 import {
   autofillOnLoadBlocked,
   selectAutofillLogin,
@@ -210,6 +228,10 @@ interface AppStatus {
   mode?: 'native' | 'tab'
   tabId?: number
   appUrl: string
+  /** Mode onglet : passerelle v<3 détectée, refus explicite (P20). */
+  webOutdated?: boolean
+  /** Mode onglet : application présente mais aucun appairage Web (P20). */
+  webPairingRequired?: boolean
 }
 
 async function getAppUrl(): Promise<string> {
@@ -226,37 +248,148 @@ async function findAppTab(appUrl: string): Promise<chrome.tabs.Tab | undefined> 
   return tabs[0]
 }
 
-async function readTabStatus(): Promise<AppStatus> {
-  const appUrl = await getAppUrl()
-  const tab = await findAppTab(appUrl)
-  if (!tab?.id) return { appOpen: false, unlocked: false, appUrl, mode: 'tab' }
+interface TabBridgeProbe {
+  version: number
+  webPair: boolean
+}
 
+async function probeTabBridge(tabId: number): Promise<TabBridgeProbe | null> {
   try {
     const [result] = await api.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId },
       world: 'MAIN',
       func: () => {
         const bridge = (
-          window as unknown as { __coffreExtension?: { version?: number } }
+          window as unknown as {
+            __coffreExtension?: {
+              version?: number
+              webPairBegin?: unknown
+              proveChallenge?: unknown
+            }
+          }
         ).__coffreExtension
-        return bridge?.version ?? 0
+        if (!bridge) return null
+        return {
+          version: typeof bridge.version === 'number' ? bridge.version : 0,
+          webPair:
+            typeof bridge.webPairBegin === 'function' &&
+            typeof bridge.proveChallenge === 'function',
+        }
       },
     })
+    const probe = result?.result as TabBridgeProbe | null | undefined
+    return probe && typeof probe.version === 'number' ? probe : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Preuve fraîche exigée avant chaque opération sensible du mode onglet
+ * (P20) : défi aléatoire à usage unique, réponse de l’application chiffrée
+ * sous la clé de session appairée à l’origine configurée. Sans appairage
+ * valide, l’appelant refuse et le service worker n’envoie ni ne reçoit
+ * aucun secret via l’onglet. Une clé indéchiffrable (appairage remplacé
+ * côté application) est oubliée : un ré-appairage sera redemandé.
+ */
+async function proveTabAccess(
+  tabId: number,
+  method: string,
+): Promise<{ error?: string }> {
+  const origin = await getAppUrl()
+  const entry = await loadWebBridgeEntry(origin)
+  if (!entry) return { error: 'needs-pairing' }
+  const challenge = bridgeRandomId() + bridgeRandomId()
+  let envelope: WebProofEnvelope | null | undefined
+  try {
+    const [result] = await api.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      func: (value: { challenge: string; method: string }) => {
+        const bridge = (
+          window as unknown as {
+            __coffreExtension?: {
+              proveChallenge?: (
+                challenge: string,
+                method: string,
+              ) => Promise<WebProofEnvelope | null>
+            }
+          }
+        ).__coffreExtension
+        return bridge?.proveChallenge
+          ? bridge.proveChallenge(value.challenge, value.method)
+          : null
+      },
+      args: [{ challenge, method }],
+    })
+    envelope = result?.result as WebProofEnvelope | null | undefined
+  } catch {
+    return { error: 'needs-pairing' }
+  }
+  if (
+    !envelope ||
+    typeof envelope.iv !== 'string' ||
+    typeof envelope.data !== 'string'
+  ) {
+    return { error: 'needs-pairing' }
+  }
+  const verdict = await verifyWebProof(entry.key, envelope, challenge, method)
+  if (verdict === 'ok') return {}
+  if (verdict === 'undecryptable') {
+    await forgetWebBridge().catch(() => undefined)
+  }
+  return { error: 'needs-pairing' }
+}
+
+async function readTabStatus(): Promise<AppStatus> {
+  const appUrl = await getAppUrl()
+  const tab = await findAppTab(appUrl)
+  if (!tab?.id) return { appOpen: false, unlocked: false, appUrl, mode: 'tab', paired: false }
+
+  const probe = await probeTabBridge(tab.id)
+  if (!probe) {
+    // Pas de passerelle : application fermée ou coffre verrouillé (elle
+    // disparaît au verrouillage, comme avant).
+    const entry = await loadWebBridgeEntry(appUrl)
     return {
       appOpen: true,
-      unlocked: Number(result?.result) > 0,
+      unlocked: false,
       tabId: tab.id,
       appUrl,
       mode: 'tab',
+      paired: Boolean(entry),
     }
-  } catch {
-    return { appOpen: true, unlocked: false, tabId: tab.id, appUrl, mode: 'tab' }
+  }
+  if (probe.version !== EXTENSION_BRIDGE_VERSION || !probe.webPair) {
+    // Application Web antérieure à l’appairage (v2) : refus explicite, aucun
+    // repli « version > 0 » (P20).
+    return {
+      appOpen: true,
+      unlocked: false,
+      tabId: tab.id,
+      appUrl,
+      mode: 'tab',
+      paired: false,
+      webOutdated: true,
+    }
+  }
+  const entry = await loadWebBridgeEntry(appUrl)
+  const paired = Boolean(entry)
+  return {
+    appOpen: true,
+    unlocked: paired,
+    tabId: tab.id,
+    appUrl,
+    mode: 'tab',
+    paired,
+    ...(paired ? {} : { webPairingRequired: true }),
   }
 }
 
 /**
  * Le pont natif est prioritaire : il ne dépend pas d’un onglet Coffre ouvert.
- * L’onglet Web reste le repli lorsque l’application desktop ne répond pas.
+ * En mode « auto », l’onglet Web appairé reste utilisable lorsque le pont
+ * natif ne répond pas ; sans appairage valide, aucun repli silencieux (P20).
  */
 async function grantedHostOrigins(): Promise<string[]> {
   try {
@@ -362,6 +495,16 @@ void updateActionBadge()
 // navigateurs n’aiment pas les appels à `contextMenus` avant la fin de
 // l’initialisation du service worker.
 
+let sessionPurgedWhileLocked = false
+
+/** Erreur d’un onglet présent mais non appairé ou trop ancien (P20). */
+function tabLockedError(status: AppStatus): string {
+  return status.mode === 'tab' &&
+    (status.webPairingRequired || status.webOutdated)
+    ? 'needs-pairing'
+    : 'locked'
+}
+
 async function readStatus(): Promise<AppStatus> {
   const settings = await loadSettings()
   const hostAccess = await hasHostAccess()
@@ -383,12 +526,37 @@ async function readStatus(): Promise<AppStatus> {
       mode: 'native',
       appUrl: '',
     }
+  } else if (settings.appMode === 'desktop') {
+    // Mode desktop explicite : jamais l’onglet Web, même appairé (P20).
+    // Le statut reste explicite (« action requise » côté popup) plutôt que
+    // de faire confiance à un onglet non appairé.
+    status = {
+      appOpen: false,
+      unlocked: false,
+      paired: false,
+      hostAccess,
+      siteAccess,
+      mode: 'native',
+      appUrl: '',
+    }
   } else {
+    // Mode Web explicite, ou « auto » sans pont natif : l’onglet n’est
+    // rapporté déverrouillé que s’il est appairé à l’origine configurée
+    // (voir readTabStatus) ; sinon le statut exige l’appairage ou la mise à
+    // jour de l’application, sans jamais faire confiance à l’onglet.
     status = { ...(await readTabStatus()), hostAccess, siteAccess }
   }
   // Une proposition d’enregistrement ne survit pas au verrouillage du coffre :
-  // le secret en transit n’a plus de raison d’être conservé.
-  if (!status.unlocked) await clearSessionState()
+  // le secret en transit n’a plus de raison d’être conservé. La purge ne se
+  // rejoue pas tant que l’état reste verrouillé : clearSessionState rafraîchit
+  // le badge via updateActionBadge → readStatus, et boucler là-dessus
+  // affamerait le service worker (constat P20 sous le harnais Vitest).
+  if (status.unlocked) {
+    sessionPurgedWhileLocked = false
+  } else if (!sessionPurgedWhileLocked) {
+    sessionPurgedWhileLocked = true
+    await clearSessionState()
+  }
   return status
 }
 
@@ -400,11 +568,13 @@ async function recordGeneratedPassword(
   const status = await readStatus()
   if (status.mode === 'native') {
     if (!status.paired) return { error: 'needs-pairing' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
     return nativeRecordGeneratedPassword({ password, host })
   }
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'recordGeneratedPassword')
+  if (proof.error) return { error: proof.error }
   try {
     await api.scripting.executeScript({
       target: { tabId: status.tabId },
@@ -453,7 +623,7 @@ async function requireNativeCredentials(
   allowMismatch = false,
 ): Promise<{ credentials?: ExtensionFillValues | null; error?: string }> {
   if (!status.paired) return { error: 'needs-pairing' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
   if (kind === 'login' && !host) return { error: 'domain-mismatch' }
   const result = await nativeFill(
     itemId,
@@ -483,6 +653,8 @@ async function assessHost(
   }
   if (!status.appOpen || !status.tabId || !status.unlocked) return null
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const proof = await proveTabAccess(status.tabId, 'assessHost')
+    if (proof.error) return null
     try {
       const [result] = await api.scripting.executeScript({
         target: { tabId: status.tabId },
@@ -523,6 +695,8 @@ async function recordPhishingChoice(input: {
     return
   }
   if (!status.appOpen || !status.tabId || !status.unlocked) return
+  const proof = await proveTabAccess(status.tabId, 'recordPhishingChoice')
+  if (proof.error) return
   try {
     await api.scripting.executeScript({
       target: { tabId: status.tabId },
@@ -554,7 +728,7 @@ async function search(
   const status = await readStatus()
   if (status.mode === 'native') {
     if (!status.paired) return { error: 'needs-pairing' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
     const result = await nativeSearch(query, kind, touch)
     return {
       items: (result.items as ExtensionAutofillSummary[] | undefined) ?? [],
@@ -562,7 +736,9 @@ async function search(
     }
   }
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'search')
+  if (proof.error) return { error: proof.error }
 
   try {
     const [result] = await api.scripting.executeScript({
@@ -614,7 +790,9 @@ async function credentialsFromTab(
   allowMismatch = false,
 ): Promise<{ credentials?: ExtensionFillValues | null; error?: string }> {
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'fill')
+  if (proof.error) return { error: proof.error }
 
   try {
     const [result] = await api.scripting.executeScript({
@@ -1696,6 +1874,8 @@ async function loginSaveState(
     return compareExistingLogin(status, host, username, password)
   }
   if (!status.appOpen || !status.tabId || !status.unlocked) return null
+  const proof = await proveTabAccess(status.tabId, 'checkLogin')
+  if (proof.error) return null
 
   try {
     const [result] = await api.scripting.executeScript({
@@ -1906,11 +2086,13 @@ async function saveCredentials(
   const status = await readStatus()
   if (status.mode === 'native') {
     if (!status.paired) return { error: 'needs-pairing' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
     return nativeSaveLogin(input)
   }
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'saveLogin')
+  if (proof.error) return { error: proof.error }
 
   try {
     const [result] = await api.scripting.executeScript({
@@ -1959,11 +2141,13 @@ async function saveCard(
   const status = await readStatus()
   if (status.mode === 'native') {
     if (!status.paired) return { error: 'needs-pairing' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
     return nativeSaveCard(input)
   }
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'saveCard')
+  if (proof.error) return { error: proof.error }
 
   try {
     const [result] = await api.scripting.executeScript({
@@ -2015,11 +2199,13 @@ async function saveIdentity(
   const status = await readStatus()
   if (status.mode === 'native') {
     if (!status.paired) return { error: 'needs-pairing' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
     return nativeSaveIdentity(input)
   }
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'saveIdentity')
+  if (proof.error) return { error: proof.error }
 
   try {
     const [result] = await api.scripting.executeScript({
@@ -2289,7 +2475,9 @@ async function passkeyCreateFromTab(
   input: ExtensionPasskeyCreateInput,
 ): Promise<{ result?: ExtensionPasskeyCreateResult; error?: string }> {
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'passkeyCreate')
+  if (proof.error) return { error: proof.error }
   try {
     const [injected] = await api.scripting.executeScript({
       target: { tabId: status.tabId },
@@ -2324,7 +2512,9 @@ async function passkeyGetFromTab(
   input: ExtensionPasskeyGetInput,
 ): Promise<{ result?: ExtensionPasskeyGetResult | null; error?: string }> {
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'passkeyGet')
+  if (proof.error) return { error: proof.error }
   try {
     const [injected] = await api.scripting.executeScript({
       target: { tabId: status.tabId },
@@ -2402,10 +2592,10 @@ async function passkeyRequest(
   const status = await readStatus()
   if (status.mode === 'native') {
     if (!status.paired) return { error: 'needs-pairing' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
   } else {
     if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-    if (!status.unlocked) return { error: 'locked' }
+    if (!status.unlocked) return { error: tabLockedError(status) }
   }
 
   const userName =
@@ -2502,6 +2692,138 @@ async function contentContext(
 }
 
 /**
+ * Appairage du mode Web (P20) : l’extension génère sa paire, l’onglet Coffre
+ * déverrouillé affiche un code lié aux deux clés publiques et attend
+ * l’autorisation explicite dans l’application. La clé de session dérivée est
+ * stockée liée à l’origine configurée ; changer d’adresse exigera un nouvel
+ * appairage. Une application v2 est refusée explicitement (`web-outdated`).
+ */
+async function webPair(): Promise<{
+  ok?: true
+  error?: string
+  code?: string
+  volatile?: boolean
+}> {
+  const appUrl = await getAppUrl()
+  const tab = await findAppTab(appUrl)
+  if (!tab?.id) return { error: 'app-closed' }
+  const probe = await probeTabBridge(tab.id)
+  if (!probe) return { error: 'locked' }
+  if (probe.version !== EXTENSION_BRIDGE_VERSION || !probe.webPair) {
+    return { error: 'web-outdated' }
+  }
+
+  // Déjà appairé à cette origine et preuve valide : ne pas remplacer une
+  // clé qui fonctionne parce que l’utilisateur a recliqué sur « Associer ».
+  if (await loadWebBridgeEntry(appUrl)) {
+    const proof = await proveTabAccess(tab.id, 'search')
+    if (!proof.error) return { ok: true }
+  }
+
+  const pair = await createBridgeKeyPair()
+  interface WebPairBeginPageResult {
+    pairId?: unknown
+    publicKey?: unknown
+    code?: unknown
+  }
+  let begin: WebPairBeginPageResult | null = null
+  try {
+    const [result] = await api.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: 'MAIN',
+      func: async (publicKey: string) => {
+        const bridge = (
+          window as unknown as {
+            __coffreExtension?: {
+              webPairBegin?: (input: {
+                publicKey: string
+              }) => Promise<{
+                pairId: string
+                publicKey: string
+                code: string
+              } | null>
+            }
+          }
+        ).__coffreExtension
+        return bridge?.webPairBegin
+          ? bridge.webPairBegin({ publicKey })
+          : null
+      },
+      args: [pair.publicKey],
+    })
+    begin =
+      (result?.result as WebPairBeginPageResult | null | undefined) ?? null
+  } catch {
+    return { error: 'pair-rejected' }
+  }
+  if (
+    !begin ||
+    typeof begin.pairId !== 'string' ||
+    typeof begin.publicKey !== 'string' ||
+    typeof begin.code !== 'string'
+  ) {
+    return { error: 'pair-rejected' }
+  }
+  const appPublicKey = begin.publicKey
+  const pairId = begin.pairId
+  // Le code affiché doit être celui du transcript des deux clés reçues : une
+  // clé substituée en route donne un code différent et l’appairage s’arrête.
+  const expectedCode = await computeWebPairingCode(appPublicKey, pair.publicKey)
+  if (begin.code !== expectedCode) return { error: 'pair-protocol' }
+
+  const fingerprint = await bridgePublicKeyFingerprint(pair.publicKey)
+  void api.runtime
+    .sendMessage({
+      type: 'PAIRING_CODE',
+      code: begin.code,
+      fingerprint,
+      channel: 'web',
+    })
+    .catch(() => undefined)
+
+  const deadline = Date.now() + WEB_PAIRING_TTL_MS + 5_000
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    let status: unknown
+    try {
+      const [result] = await api.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: 'MAIN',
+        func: async (id: string) => {
+          const bridge = (
+            window as unknown as {
+              __coffreExtension?: {
+                webPairStatus?: (pairId: string) => Promise<string>
+              }
+            }
+          ).__coffreExtension
+          return bridge?.webPairStatus ? bridge.webPairStatus(id) : 'expired'
+        },
+        args: [pairId],
+      })
+      status = result?.result
+    } catch {
+      return { error: 'pair-rejected' }
+    }
+    if (status === 'accepted') {
+      const key = await deriveBridgeSessionKey(
+        pair.privateKey,
+        pair.publicKey,
+        appPublicKey,
+      )
+      const persisted = await storeWebBridgeEntry(appUrl, key, appPublicKey)
+      return {
+        ok: true,
+        code: begin.code,
+        ...(persisted ? {} : { volatile: true }),
+      }
+    }
+    if (status === 'rejected') return { error: 'pair-rejected' }
+    if (status === 'expired') return { error: 'pair-expired' }
+  }
+  return { error: 'pair-expired' }
+}
+/**
  * Déverrouillage demandé depuis l’extension.
  *
  * Le mot de passe maître n’est jamais demandé ni transmis ici : l’application
@@ -2597,7 +2919,9 @@ async function aliasForHost(
   const status = await readStatus()
   if (status.mode === 'native') return { error: 'unsupported' }
   if (!status.appOpen || !status.tabId) return { error: 'app-closed' }
-  if (!status.unlocked) return { error: 'locked' }
+  if (!status.unlocked) return { error: tabLockedError(status) }
+  const proof = await proveTabAccess(status.tabId, 'generateAlias')
+  if (proof.error) return { error: proof.error }
   try {
     const [result] = await api.scripting.executeScript({
       target: { tabId: status.tabId },
@@ -3215,6 +3539,8 @@ async function handle(
     }
     case 'PAIR':
       return nativePair()
+    case 'WEB_PAIR':
+      return webPair()
     case 'ENABLE_INLINE':
       await syncContentScriptRegistration()
       void updateActionBadge()
@@ -3612,7 +3938,13 @@ async function handle(
       if (!/^https?:\/\/[^/\s]+$/i.test(value)) {
         return { error: 'invalid-url' }
       }
+      const previousUrl = await getAppUrl()
       await api.storage.local.set({ [APP_URL_KEY]: value })
+      if (previousUrl !== value) {
+        // L’appairage Web est lié à l’origine configurée : changer
+        // d’adresse efface la clé et exige un ré-appairage (P20).
+        await forgetWebBridge().catch(() => undefined)
+      }
       return { ok: true, appUrl: value }
     }
     default:

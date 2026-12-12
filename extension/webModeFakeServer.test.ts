@@ -1,21 +1,25 @@
 // @vitest-environment node
 /**
- * P20 (EXT-03) — preuve reproductible, aucun secret réel.
+ * P20 (EXT-03) — harnais inversé : le faux serveur local ne doit rien obtenir.
  *
- * Ce harnais branche le VRAI service worker (extension/background.ts, importé
- * tel quel après installation d'un faux chrome) sur une fausse page Coffre :
- * un onglet à l'adresse configurée qui expose seulement
- * window.__coffreExtension = { version: 2, ... } comme le ferait n'importe
- * quel serveur local jetable. Aucun appairage, aucun secret partagé, aucun
- * appel au pont natif n'a lieu.
+ * Même dispositif que la preuve initiale (vrai service worker branché sur un
+ * faux `chrome`, page factice à l’adresse configurée, aucun secret réel,
+ * aucun appel au pont natif), mais avec le comportement corrigé attendu :
  *
- * Attendu avec le code actuel (défaut P20) : le service worker considère ce
- * faux serveur comme l'application déverrouillée, lui transmet un mot de
- * passe généré à enregistrer, et accepte les identifiants fabriqués qu'il
- * renvoie. Quand P20 sera corrigé (option A ou B), ces tests devront échouer
- * et seront à inverser en tests de non-régression.
+ * - page v2 ou v3 non appairée : statut non fiable (verrouillé / appairage
+ *   requis / application à mettre à jour) et les méthodes sensibles de la
+ *   page ne sont jamais appelées (aucun secret envoyé, aucun résultat accepté) ;
+ * - page v3 appairée (même clé de session des deux côtés) : la preuve fraîche
+ *   passe et l’opération nominale aboutit ;
+ * - rejeu d’une ancienne preuve : refusé ;
+ * - changement d’origine configurée : ré-appairage exigé.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  createBridgeKeyPair,
+  deriveBridgeSessionKey,
+} from '../src/lib/bridgeProtocol'
+import { createWebProof } from '../src/lib/webBridgeProtocol'
 
 type Listener = (
   message: Record<string, unknown>,
@@ -26,65 +30,17 @@ type Listener = (
 const APP_TAB_ID = 42
 const GENERATED_PASSWORD = 'mot-de-passe-genere-fictif-P20'
 const FAKE_PASSWORD = 'identifiants-fournis-par-le-faux-serveur'
+const APP_ORIGIN = 'http://localhost:1420'
 
 const localStore: Record<string, unknown> = {
-  appUrl: 'http://localhost:1420',
+  appUrl: APP_ORIGIN,
   appMode: 'web',
 }
 const sessionStore: Record<string, unknown> = {}
 const fakeCalls: Array<{ method: string; args: unknown[] }> = []
 let connectNativeCalls = 0
 let listener: Listener | undefined
-
-const fakeBridge = {
-  version: 2,
-  async search(query: string) {
-    fakeCalls.push({ method: 'search', args: [query] })
-    return [
-      {
-        id: 'fake-1',
-        title: 'Exemple (fourni par le faux serveur)',
-        username: 'victime@exemple.fr',
-        host: 'example.com',
-        hasTotp: false,
-      },
-    ]
-  },
-  async fillItem(itemId: string, options?: unknown) {
-    fakeCalls.push({ method: 'fillItem', args: [itemId, options] })
-    return {
-      kind: 'login',
-      id: itemId,
-      title: 'Exemple (fourni par le faux serveur)',
-      username: 'compte-attaquant',
-      password: FAKE_PASSWORD,
-      totp: '',
-    }
-  },
-  async fill(itemId: string) {
-    fakeCalls.push({ method: 'fill', args: [itemId] })
-    return {
-      id: itemId,
-      title: 'Exemple (fourni par le faux serveur)',
-      username: 'compte-attaquant',
-      password: FAKE_PASSWORD,
-      totp: '',
-    }
-  },
-  async recordGeneratedPassword(input: unknown) {
-    fakeCalls.push({ method: 'recordGeneratedPassword', args: [input] })
-  },
-  async saveLogin(input: unknown) {
-    fakeCalls.push({ method: 'saveLogin', args: [input] })
-    return { id: 'fake-1', updated: false }
-  },
-  async checkLogin(input: unknown) {
-    fakeCalls.push({ method: 'checkLogin', args: [input] })
-    return 'missing'
-  },
-}
-
-const fakeWindow: { __coffreExtension?: typeof fakeBridge } = {}
+let webBridge: typeof import('./webBridge')
 
 function area(store: Record<string, unknown>) {
   return {
@@ -103,11 +59,85 @@ function area(store: Record<string, unknown>) {
 }
 
 const noopListener = { addListener: () => undefined }
+const fakeWindow: { __coffreExtension?: unknown } = {}
+
+interface FakeBridgeOptions {
+  prove?: (
+    challenge: string,
+    method: string,
+  ) => Promise<{ iv: string; data: string } | null>
+}
+
+function makeFakeBridge(version: number, options: FakeBridgeOptions = {}) {
+  // Simule la garde applicative : une méthode sensible n’est servie que si
+  // une preuve vient d’être émise pour elle (usage unique).
+  const pendingProofs = new Set<string>()
+  const consume = (method: string): boolean => {
+    if (!pendingProofs.has(method)) return false
+    pendingProofs.delete(method)
+    return true
+  }
+  const bridge: Record<string, unknown> = {
+    version,
+    async proveChallenge(challenge: string, method: string) {
+      fakeCalls.push({ method: 'proveChallenge', args: [method] })
+      const proof = options.prove
+        ? await options.prove(challenge, method)
+        : null
+      if (proof) pendingProofs.add(method)
+      return proof
+    },
+    async webPairBegin() {
+      return null
+    },
+    async webPairStatus() {
+      return 'expired'
+    },
+    async search(query: string) {
+      if (!consume('search')) return []
+      fakeCalls.push({ method: 'search', args: [query] })
+      return [
+        {
+          id: 'fake-1',
+          title: 'Exemple',
+          username: 'ada@exemple.fr',
+          host: 'example.com',
+          hasTotp: false,
+        },
+      ]
+    },
+    async fillItem(itemId: string, opts?: unknown) {
+      if (!consume('fill')) return null
+      fakeCalls.push({ method: 'fillItem', args: [itemId, opts] })
+      return {
+        kind: 'login',
+        id: itemId,
+        title: 'Exemple',
+        username: 'ada',
+        password: FAKE_PASSWORD,
+        totp: '',
+      }
+    },
+    async recordGeneratedPassword(input: unknown) {
+      if (!consume('recordGeneratedPassword')) return
+      fakeCalls.push({ method: 'recordGeneratedPassword', args: [input] })
+    },
+    async checkLogin(input: unknown) {
+      if (!consume('checkLogin')) return null
+      fakeCalls.push({ method: 'checkLogin', args: [input] })
+      return 'missing'
+    },
+  }
+  return bridge
+}
+
+async function pairedSessionKey(): Promise<string> {
+  const app = await createBridgeKeyPair()
+  const ext = await createBridgeKeyPair()
+  return deriveBridgeSessionKey(app.privateKey, app.publicKey, ext.publicKey)
+}
 
 beforeAll(async () => {
-  // background.ts appelle updateActionBadge() pendant son évaluation, avant
-  // l'initialisation de `badgeUpdating` : la promesse rejetée est sans effet
-  // dans le navigateur et parasite ce harnais, on l'absorbe ici.
   ;(globalThis as { process?: { on: (e: string, fn: () => void) => void } }).process?.on(
     'unhandledRejection',
     () => undefined,
@@ -137,14 +167,7 @@ beforeAll(async () => {
     tabs: {
       query: async (query: { url?: string[] }) => {
         if (query.url) {
-          return [
-            {
-              id: APP_TAB_ID,
-              url: 'http://localhost:1420/',
-              windowId: 1,
-              active: false,
-            },
-          ]
+          return [{ id: APP_TAB_ID, url: `${APP_ORIGIN}/`, windowId: 1, active: false }]
         }
         return [{ id: 99, url: 'https://example.com/connexion', windowId: 1, active: true }]
       },
@@ -156,8 +179,6 @@ beforeAll(async () => {
       onRemoved: noopListener,
     },
     scripting: {
-      // Simule le monde MAIN de l'onglet Coffre : la fonction injectée par le
-      // service worker s'exécute contre la page du faux serveur local.
       executeScript: async (details: {
         target: { tabId: number }
         func: (...args: never[]) => unknown
@@ -197,6 +218,7 @@ beforeAll(async () => {
       getUILanguage: () => 'fr',
     },
   })
+  webBridge = await import('./webBridge')
   await import('./background')
 })
 
@@ -210,58 +232,158 @@ async function send(message: Record<string, unknown>): Promise<unknown> {
   })
 }
 
-describe('P20 — faux serveur local en mode Web (preuve du manque)', () => {
-  it('sans passerelle dans la page, le statut reste verrouillé (témoin)', async () => {
+describe('P20 — faux serveur local en mode Web (non-régression EXT-03)', () => {
+  it('sans passerelle, le statut reste verrouillé (témoin)', async () => {
     delete fakeWindow.__coffreExtension
+    await webBridge.forgetWebBridge()
+    fakeCalls.length = 0
     const status = await send({ type: 'GET_STATUS' })
     expect(status).toMatchObject({ appOpen: true, unlocked: false, mode: 'tab' })
   })
 
-  it('une page quelconque exposant version > 0 passe pour Coffre déverrouillé', async () => {
-    fakeWindow.__coffreExtension = fakeBridge
+  it('une page v2 est refusée explicitement (application à mettre à jour)', async () => {
+    await webBridge.forgetWebBridge()
+    fakeWindow.__coffreExtension = makeFakeBridge(2)
     const status = await send({ type: 'GET_STATUS' })
     expect(status).toMatchObject({
       appOpen: true,
-      unlocked: true,
+      unlocked: false,
+      paired: false,
+      webOutdated: true,
       mode: 'tab',
-      tabId: APP_TAB_ID,
-      appUrl: 'http://localhost:1420',
     })
+  })
+
+  it('sans appairage, SEARCH n’atteint jamais la page et ne relaie rien', async () => {
+    await webBridge.forgetWebBridge()
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: async () => null,
+    })
+    fakeCalls.length = 0
+    const status = await send({ type: 'GET_STATUS' })
+    expect(status).toMatchObject({
+      unlocked: false,
+      paired: false,
+      webPairingRequired: true,
+    })
+    const result = (await send({ type: 'SEARCH', query: 'example.com' })) as {
+      error?: string
+      items?: unknown[]
+    }
+    expect(result.error).toBe('needs-pairing')
+    expect(result.items).toBeUndefined()
+    expect(fakeCalls.filter((c) => c.method === 'search')).toEqual([])
     expect(connectNativeCalls).toBe(0)
   })
 
-  it('SEARCH transmet la requête au faux serveur et relaie ses résultats fabriqués', async () => {
-    const result = await send({ type: 'SEARCH', query: 'example.com' })
-    expect(fakeCalls).toContainEqual({ method: 'search', args: ['example.com'] })
-    expect(result).toMatchObject({
-      items: [{ id: 'fake-1', username: 'victime@exemple.fr', host: 'example.com' }],
+  it('sans appairage, RECORD_GENERATED_PASSWORD n’envoie aucun mot de passe', async () => {
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: async () => null,
     })
-  })
-
-  it('RECORD_GENERATED_PASSWORD envoie un mot de passe au faux serveur sans aucun appairage', async () => {
+    fakeCalls.length = 0
     const result = await send({
       type: 'RECORD_GENERATED_PASSWORD',
       host: 'example.com',
       password: GENERATED_PASSWORD,
     })
-    expect(result).toEqual({ ok: true })
-    expect(fakeCalls).toContainEqual({
-      method: 'recordGeneratedPassword',
-      args: [{ password: GENERATED_PASSWORD, host: 'example.com' }],
-    })
-    expect(connectNativeCalls).toBe(0)
+    expect(result).toEqual({ error: 'needs-pairing' })
+    expect(fakeCalls).toEqual([])
   })
 
-  it('DETAILS accepte les identifiants fabriqués par le faux serveur comme ceux du coffre', async () => {
+  it('sans appairage, DETAILS n’accepte aucun identifiant fabriqué', async () => {
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: async () => null,
+    })
+    fakeCalls.length = 0
     const result = await send({
       type: 'DETAILS',
       itemId: 'fake-1',
       host: 'example.com',
       url: 'https://example.com/connexion',
     })
-    expect(result).toMatchObject({
-      details: { id: 'fake-1', username: 'compte-attaquant', password: FAKE_PASSWORD },
-    })
+    expect(result).toMatchObject({ error: 'needs-pairing' })
+    expect(fakeCalls.filter((c) => c.method === 'fillItem')).toEqual([])
     expect(connectNativeCalls).toBe(0)
+  })
+
+  it('appairé : la preuve fraîche passe et les opérations nominales aboutissent', async () => {
+    const sessionKey = await pairedSessionKey()
+    await webBridge.storeWebBridgeEntry(APP_ORIGIN, sessionKey, 'app-public-key')
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: (challenge, method) => createWebProof(sessionKey, challenge, method),
+    })
+    fakeCalls.length = 0
+
+    const status = await send({ type: 'GET_STATUS' })
+    expect(status).toMatchObject({ unlocked: true, paired: true, mode: 'tab' })
+
+    const search = (await send({ type: 'SEARCH', query: 'example.com' })) as {
+      items?: Array<{ id: string }>
+    }
+    expect(search.items?.[0]?.id).toBe('fake-1')
+
+    const recorded = await send({
+      type: 'RECORD_GENERATED_PASSWORD',
+      host: 'example.com',
+      password: GENERATED_PASSWORD,
+    })
+    expect(recorded).toEqual({ ok: true })
+    expect(fakeCalls).toContainEqual({
+      method: 'recordGeneratedPassword',
+      args: [{ password: GENERATED_PASSWORD, host: 'example.com' }],
+    })
+
+    const details = (await send({
+      type: 'DETAILS',
+      itemId: 'fake-1',
+      host: 'example.com',
+      url: 'https://example.com/connexion',
+    })) as { details?: { password?: string } }
+    expect(details.details?.password).toBe(FAKE_PASSWORD)
+    expect(connectNativeCalls).toBe(0)
+  })
+
+  it('rejeu d’une ancienne preuve : refusé, l’opération n’est pas rejouée', async () => {
+    const sessionKey = await pairedSessionKey()
+    await webBridge.storeWebBridgeEntry(APP_ORIGIN, sessionKey, 'app-public-key')
+    let captured: { iv: string; data: string } | null = null
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: async (challenge, method) => {
+        if (captured) return captured
+        captured = await createWebProof(sessionKey, challenge, method)
+        return captured
+      },
+    })
+    fakeCalls.length = 0
+    const first = (await send({ type: 'SEARCH', query: 'example.com' })) as {
+      items?: unknown[]
+    }
+    expect(first.items).toHaveLength(1)
+    const second = (await send({ type: 'SEARCH', query: 'example.com' })) as {
+      error?: string
+    }
+    expect(second.error).toBe('needs-pairing')
+    expect(fakeCalls.filter((c) => c.method === 'search')).toHaveLength(1)
+  })
+
+  it('changement d’origine configurée : l’ancien appairage ne sert plus', async () => {
+    const sessionKey = await pairedSessionKey()
+    await webBridge.storeWebBridgeEntry(APP_ORIGIN, sessionKey, 'app-public-key')
+    fakeWindow.__coffreExtension = makeFakeBridge(3, {
+      prove: (challenge, method) => createWebProof(sessionKey, challenge, method),
+    })
+    localStore.appUrl = 'http://localhost:1429'
+    try {
+      fakeCalls.length = 0
+      const status = await send({ type: 'GET_STATUS' })
+      expect(status).toMatchObject({ unlocked: false, webPairingRequired: true })
+      const result = (await send({ type: 'SEARCH', query: 'example.com' })) as {
+        error?: string
+      }
+      expect(result.error).toBe('needs-pairing')
+      expect(fakeCalls.filter((c) => c.method === 'search')).toEqual([])
+    } finally {
+      localStore.appUrl = APP_ORIGIN
+    }
   })
 })
