@@ -128,7 +128,7 @@ export async function loadOrCreateWebBridgeKeyPair(): Promise<BridgeKeyPair | nu
         'pkcs8',
         decodeBase64(stored.privateKey) as BufferSource,
         { name: 'ECDH', namedCurve: 'P-256' },
-        true,
+        false,
         ['deriveBits'],
       )
       return { privateKey, publicKey: stored.publicKey }

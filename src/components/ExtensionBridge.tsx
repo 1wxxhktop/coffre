@@ -694,25 +694,24 @@ export function ExtensionBridge() {
             onClick={() => rejectPairing()}
             disabled={pairBusy}
           >
-            Refuser
+            {tt('Refuser')}
           </button>
           <button
             type="button"
             className="button button--primary"
             onClick={() => void acceptPairing()}
             disabled={pairBusy}
-            data-autofocus
           >
-            {pairBusy ? 'Association…' : 'Autoriser l’extension'}
+            {pairBusy ? tt('Association…') : tt('Autoriser l’extension')}
           </button>
         </>
       }
     >
       <div style={{ display: 'grid', gap: '14px', justifyItems: 'center' }}>
         <p>
-          Vérifiez que le code et l’empreinte affichés dans l’extension sont
-          identiques, puis autorisez l’accès. L’extension pourra demander des
-          identifiants uniquement lorsque ce coffre est déverrouillé.
+          {tt(
+            'Vérifiez que le code et l’empreinte affichés dans l’extension sont identiques, puis autorisez l’accès. L’extension pourra demander des identifiants uniquement lorsque ce coffre est déverrouillé.',
+          )}
         </p>
         <strong
           className="mono"
@@ -721,7 +720,7 @@ export function ExtensionBridge() {
             letterSpacing: '0.28em',
             paddingLeft: '0.28em',
           }}
-          aria-label={`Code d’appairage ${pendingPair.code}`}
+          aria-label={`${tt('Code d’appairage')} ${pendingPair.code}`}
         >
           {pendingPair.code}
         </strong>

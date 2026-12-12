@@ -458,6 +458,11 @@ export const EN_TEXT: Record<string, string> = {
   'Recevoir une synchronisation': 'Receive a sync',
   'Recevoir ou partager une synchronisation': 'Receive or share a sync',
   'Coffre envoyé à un nouvel appareil.': 'Vault sent to a new device.',
+  Refuser: 'Decline',
+  'Autoriser l’extension': 'Authorize the extension',
+  'Association…': 'Pairing…',
+  'Vérifiez que le code et l’empreinte affichés dans l’extension sont identiques, puis autorisez l’accès. L’extension pourra demander des identifiants uniquement lorsque ce coffre est déverrouillé.':
+    'Check that the code and fingerprint shown in the extension match, then authorize access. The extension will only be able to request credentials while this vault is unlocked.',
   'Code d’appairage': 'Pairing code',
   'Scannez ce code ou copiez-le sur l’autre appareil.':
     'Scan this code or copy it to the other device.',
