@@ -60,6 +60,17 @@
   facultative des notifications est générique (ToastProvider) ; la
   suppression définitive garde sa confirmation et ne propose pas
   d’annulation.
+- Recherche tolérante aux fautes (U22) : « gihub » trouve GitHub, dans la
+  liste comme dans la palette. Les résultats exacts gardent la tête et
+  leur ordre ; les éléments proches (distance d’édition bornée,
+  transposition comprise, mots de moins de 4 lettres exclus) ne sont
+  ajoutés qu’en dessous de 5 résultats exacts. Aucun secret nouvellement
+  indexé : la proximité se calcule sur les mêmes textes que la recherche
+  exacte. Bench à 100 000 éléments (machine de développement, médianes
+  de 3) : index 167 → 165 ms, 120 recherches exactes 226 → 228 ms
+  (écart dans le bruit, chemin exact inchangé) ; le scénario de fautes
+  ajouté à `bench:vault` mesure à part le seul repli tolérant
+  (2 344 ms pour 20 requêtes fautives sur 100 000 éléments).
 - Quatre défauts visibles corrigés (U14) : le bouton « Verrouiller » de la
   barre latérale passe sur sa propre ligne en pleine largeur et ne déborde
   plus en français ni en anglais ; le monogramme d’un élément prend
