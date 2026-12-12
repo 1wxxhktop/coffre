@@ -135,6 +135,13 @@ test.describe('extension — protection anti-hameçonnage', () => {
         APP_URL,
       )
 
+      // P20 : le mode Web exige un appairage autorisé dans l’application.
+      const webPairPromise = extensionPage.evaluate(() =>
+        chrome.runtime.sendMessage({ type: 'WEB_PAIR' }),
+      )
+      await app.getByRole('button', { name: 'Autoriser l’extension' }).click()
+      expect(await webPairPromise).toMatchObject({ ok: true })
+
       const tabId = await extensionPage.evaluate(async () => {
         const tabs = await chrome.tabs.query({ url: 'http://paypa1.test/*' })
         return tabs[0]?.id ?? null

@@ -2,13 +2,22 @@
 
 ## Non publié
 
-- Extension (P20, constat EXT-03) : preuve reproductible qu’un faux serveur
-  local à l’adresse configurée est accepté comme l’application déverrouillée
-  par le mode Web, sans aucune authentification de l’application (nouveau
-  test `extension/webModeFakeServer.test.ts` branchant le vrai service worker
-  sur une page factice exposant seulement `window.__coffreExtension`, sans
-  secret réel). La conception — retirer le mode Web ou exiger un appairage —
-  est en attente de l’accord du mainteneur ; aucun changement de comportement.
+- Extension (P20, constat EXT-03) : le mode Web exige désormais un
+  appairage. L’application Web et l’extension dérivent une clé de session
+  (ECDH P-256 / HKDF / AES-GCM, primitives du pont natif) après autorisation
+  explicite dans l’application, avec un code lié aux deux clés publiques ;
+  avant chaque opération sensible, l’extension exige une preuve fraîche à
+  usage unique et l’application refuse sans preuve récente. Sans appairage
+  valide, un faux serveur local n’obtient ni n’impose aucun identifiant
+  (harnais `extension/webModeFakeServer.test.ts` inversé en non-régression).
+  Le repli silencieux « auto/desktop → onglet » est supprimé : sans pont
+  natif, statut explicite d’appairage requis ou de mise à jour.
+  **Changement cassant** : `EXTENSION_BRIDGE_VERSION` passe à 3 ; une
+  application Web v2 est refusée explicitement — mettre à jour Coffre dans
+  l’onglet et réappairer (l’adresse configurée est conservée). Clé applicative
+  en IndexedDB de l’origine (jamais `localStorage` ni le contenu chiffré du
+  coffre : format inchangé) ; clé extension liée à l’origine configurée.
+  Limites (même origine) et migration dans `docs/SECURITY.md` § 2.10.
 
 - Annuler une suppression (U20) : après la mise à la corbeille d’un ou
   plusieurs éléments, la notification propose « Annuler » pendant au moins

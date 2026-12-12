@@ -239,7 +239,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | P16 | Menu de l’extension protégé du détournement de clic | P0 | 0.19.0 | M | Livré | #200 ; non publié. Limites restantes : `docs/SECURITY.md` § 2.9 |
 | P19 | Appairage de l’extension lié aux clés | P0 | 0.19 | M | À faire | Constats EXT-02, 07, 08. Accord sur le protocole |
-| P20 | Mode Web de l’extension : authentifier l’application ou le retirer | P0 | 0.19 | M | À faire | Constat EXT-03. Accord. PR brouillon #204 (preuve + conception, code en attente de l’accord) |
+| P20 | Mode Web de l’extension : authentifier l’application ou le retirer | P0 | 0.19.0 | M | Livré | #204 ; non publié. Reste : aligner le transcript avec P19 (pont natif) |
 | P03 | Passkey unlock (PRF) | P1 | 0.19 | M | À faire | Clé matérielle (PRF) livrée ; reste le déverrouillage entre appareils |
 | P04 | Transfert de passkey par QR | P1 | 0.19 | M | À faire | — |
 | P09 | Secure Enclave / Windows Hello / Keystore | P1 | 0.18.0 | L | Livré | Windows Hello et Keystore Android ; Secure Enclave exclu (compte Apple) |
@@ -941,16 +941,6 @@ extensions déjà associées.
 
 **Terminé quand** une clé substituée donne un code différent ou un refus, et
 qu’un échange modifié est rejeté.
-
-#### P20 — Mode Web de l’extension
-
-**Pourquoi.** Constat EXT-03 : l’extension fait confiance à l’adresse configurée
-sans vérifier que l’application est bien Coffre.
-
-**À faire** : proposer au mainteneur soit de retirer ce mode, soit d’exiger un
-appairage. **Accord** avant de coder.
-
-**Terminé quand** un faux serveur local n’obtient aucun identifiant.
 
 #### P21 — Code 2FA et mot de passe au même endroit
 

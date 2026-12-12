@@ -180,6 +180,15 @@ try {
   )
   await target.bringToFront()
 
+  // P20 : le mode Web appairé exige une autorisation explicite dans l’onglet
+  // Coffre. La demande part, le code s’affiche des deux côtés, l’application
+  // autorise ; le service worker ne sert alors que des opérations prouvées.
+  const webPairPromise = extensionPage.evaluate(() =>
+    chrome.runtime.sendMessage({ type: 'WEB_PAIR' }),
+  )
+  await app.getByRole('button', { name: 'Autoriser l’extension' }).click()
+  assert.equal((await webPairPromise).ok, true)
+
   const status = await extensionPage.evaluate(() =>
     chrome.runtime.sendMessage({ type: 'GET_STATUS' }),
   )
@@ -220,9 +229,13 @@ try {
         const [result] = await chrome.scripting.executeScript({
           target: { tabId },
           world: 'MAIN',
-          func: (values) => {
+          func: async (values) => {
             const bridge = window.__coffreExtension
-            return bridge?.checkLogin ? bridge.checkLogin(values) : null
+            if (!bridge?.checkLogin) return null
+            // P20 : même en appel direct, la passerelle appairée exige la
+            // preuve fraîche que le service worker obtiendrait pour l’opération.
+            await bridge.proveChallenge?.('defi-frais-smoke-p20-0123456789ab', 'checkLogin')
+            return bridge.checkLogin(values)
           },
           args: [{ host, username, password }],
         })
