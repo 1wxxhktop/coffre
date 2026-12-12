@@ -15,11 +15,15 @@ import {
   trashItem,
   unlockVaultFile,
   updateItem,
-  type VaultFile,
-  type VaultItem,
   type VaultSession,
 } from '../lib/vault'
-import { emptyDraft, type ItemDraft, type LoginItem } from '../lib/types'
+import {
+  emptyDraft,
+  type ItemDraft,
+  type LoginItem,
+  type VaultFile,
+  type VaultItem,
+} from '../lib/types'
 
 function Harness() {
   const { toast } = useToast()
@@ -67,23 +71,31 @@ let sharedStore: VaultStore | null = null
  * l'élément dans un fichier en mémoire, puis la notification propose
  * « Annuler », qui restaure depuis la corbeille via restoreItem.
  */
+async function applyTrash(ids: string[], showToast: boolean) {
+  const store = sharedStore!
+  if (!showToast) return
+  for (const id of ids) {
+    const trashed = await trashItem(store.file, store.session, id)
+    store.file = trashed.file
+    store.trashed = trashed.item
+  }
+}
+
+async function applyUndo(ids: string[]) {
+  const store = sharedStore!
+  for (const id of ids) {
+    const restored = await restoreItem(store.file, store.session, id)
+    store.file = restored.file
+  }
+}
+
 function VaultUndoHarness() {
   const { toast } = useToast()
   const store = sharedStore!
-  const undo = (ids: string[]) => async () => {
-    for (const id of ids) {
-      const restored = await restoreItem(store.file, store.session, id)
-      store.file = restored.file
-    }
-  }
   const trashWithUndo = async (ids: string[]) => {
-    for (const id of ids) {
-      const trashed = await trashItem(store.file, store.session, id)
-      store.file = trashed.file
-      store.trashed = trashed.item
-    }
+    await applyTrash(ids, true)
     toast('Élément déplacé dans la corbeille', 'info', {
-      action: { label: 'Annuler', onClick: undo(ids) },
+      action: { label: 'Annuler', onClick: () => applyUndo(ids) },
     })
   }
   return createElement(
@@ -289,6 +301,10 @@ describe('ToastProvider', () => {
       ),
     )
     await act(async () => document.getElementById('trash-one')!.click())
+    await vi.waitFor(
+      () => expect(document.querySelector('.toast__action')).not.toBeNull(),
+      { timeout: 15_000, interval: 50 },
+    )
 
     let items = await unlockedItems(store)
     expect(items.find((item) => item.id === store.firstId)?.deletedAt).not.toBeNull()
@@ -315,6 +331,10 @@ describe('ToastProvider', () => {
       ),
     )
     await act(async () => document.getElementById('trash-many')!.click())
+    await vi.waitFor(
+      () => expect(document.querySelector('.toast__action')).not.toBeNull(),
+      { timeout: 15_000, interval: 50 },
+    )
 
     let items = await unlockedItems(store)
     expect(items.find((item) => item.id === store.firstId)?.deletedAt).not.toBeNull()

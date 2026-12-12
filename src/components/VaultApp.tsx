@@ -777,15 +777,8 @@ export function VaultApp() {
       setShowBulkTrash(false)
       setSelectedIds(new Set())
       setSelectionMode(false)
-      toast(
-        count > 0
-          ? t(
-              pluralKey(count, 'vault.trash.moved.one', 'vault.trash.moved.other'),
-              { count },
-            )
-          : t('vault.trash.none'),
-        'info',
-      )
+      // Quand count > 0, VaultProvider émet la notification avec « Annuler ».
+      if (count === 0) toast(t('vault.trash.none'), 'info')
     } finally {
       setBulkBusy(false)
     }

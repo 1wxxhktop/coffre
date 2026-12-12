@@ -1053,8 +1053,9 @@ export function ItemDialog({
 
   const deleteCurrent = async () => {
     if (!current) return
+    // La notification « déplacé dans la corbeille » avec son bouton
+    // « Annuler » est émise par VaultProvider.trashItem.
     await trashItem(current.id)
-    toast(tt('Élément déplacé dans la corbeille'), 'info')
     onClose()
   }
 
