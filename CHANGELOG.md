@@ -2,6 +2,20 @@
 
 ## Non publié
 
+- Formulaire : l’essentiel d’abord (U16). Pour une connexion, l’ordre devient
+  site, titre, identifiant, mot de passe ; le titre se déduit du site
+  (github.com → « GitHub », calcul local sans réseau) tant que l’utilisateur
+  ne l’a pas tapé lui-même. À la création, un mot de passe fort est proposé
+  sous le champ vide avec « Utiliser » (jamais pré-rempli, rien en
+  modification ; une suggestion utilisée suit l’historique du générateur et
+  est consommée à l’enregistrement, comme aujourd’hui). Le reste — coffre
+  (sauf quand plusieurs coffres existent, toujours visible), étiquettes,
+  rappel d’échéance, 2FA, champs personnalisés, notes, pièces jointes,
+  séquence de saisie automatique, éléments associés et favori — passe sous
+  « Plus d’options », ouvert d’office en modification quand un de ces champs
+  est rempli. Une erreur dans un champ replié déplie la section et y place
+  le focus. Les autres types gardent leur structure. Format inchangé.
+
 - Extension (P20, constat EXT-03) : le mode Web exige désormais un
   appairage. L’application Web et l’extension dérivent une clé de session
   (ECDH P-256 / HKDF / AES-GCM, primitives du pont natif) après autorisation

@@ -312,7 +312,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U01 | Assistant de migration | P1 | 0.19 | M | À faire | — |
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
-| U16 | Formulaire : l’essentiel d’abord | P1 | 0.19 | M | À faire | #208 brouillon ; maquettes à valider par le mainteneur, implémentation ensuite |
+| U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
 | U17 | Alertes plus calmes | P1 | 0.19 | S | À faire | — |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | — |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
@@ -403,43 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U16 — Formulaire : l’essentiel d’abord
-
-**Pourquoi**
-
-Créer une connexion fait traverser « Coffre », « Étiquettes », puis « Rappel
-d’échéance », placé **entre** l’identifiant et le mot de passe.
-
-**Conception**
-
-- Ordre pour une connexion : **site, titre, identifiant, mot de passe**.
-- Le titre se remplit depuis le site (`github.com` → « GitHub ») tant que
-  l’utilisateur ne l’a pas modifié. Calcul local, sans requête réseau.
-- **À la création**, champ mot de passe vide : proposer dessous un mot de passe
-  fort avec « Utiliser ». Ne **jamais** préremplir le champ : l’utilisateur
-  enregistre souvent un mot de passe qui existe déjà. Rien n’est proposé en
-  modification.
-- Une suggestion utilisée suit l’historique du générateur, comme aujourd’hui.
-- Le reste passe sous « Plus d’options » : coffre, étiquettes, rappel
-  d’échéance, 2FA, champs personnalisés, notes, pièces jointes.
-- En modification, « Plus d’options » est ouvert si l’un de ces champs est
-  rempli : aucune donnée existante ne doit sembler avoir disparu.
-- Avec plusieurs coffres, le coffre de destination reste visible sans déplier.
-
-**Critères d’acceptation**
-
-- Enregistrer une connexion demande au plus quatre champs, sans défiler en
-  1366 × 860.
-- Une erreur dans un champ replié déplie la section et y place le focus.
-
-**Tests**
-
-- Vitest : déduction du titre (sous-domaines, `co.uk`, adresse IP, saisie
-  invalide).
-- e2e : création minimale, suggestion utilisée, suggestion ignorée, modification
-  d’un élément complet. Adapter `expiry-reminder.spec.ts`, `formatting.spec.ts`
-  et `e2e/helpers.ts`.
 
 #### U17 — Alertes plus calmes
 
