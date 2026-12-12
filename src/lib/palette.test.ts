@@ -90,6 +90,51 @@ describe('palette de commandes', () => {
   })
 })
 
+describe('recherche tolérante aux fautes (U22)', () => {
+  const ghItems: VaultItem[] = [
+    login('gh', 'GitHub', { username: 'ada', urls: ['https://github.com'] }),
+    login('gl', 'GitLab', { username: 'ada', urls: ['https://gitlab.com'] }),
+    login('net', 'Réseau', { username: 'ada' }),
+  ]
+
+  it.each([
+    ['gihub', 'gh'], // lettre oubliée
+    ['githb', 'gh'], // lettre oubliée
+    ['gihtub', 'gh'], // transposition
+    ['githubb', 'gh'], // lettre doublée
+    ['githhub', 'gh'], // lettre doublée
+    ['Github', 'gh'], // casse
+    ['resaux', 'net'], // faute sur un mot accentué (requête sans accent)
+  ])('faute courante « %s » retrouve l’élément visé', (query, expectedId) => {
+    const ids = searchPalette(query, [], ghItems, {}).items.map((item) => item.id)
+    expect(ids[0]).toBe(expectedId)
+    expect(ids).toContain(expectedId)
+  })
+
+  it('une requête exacte ne laisse pas GitLab devant GitHub', () => {
+    expect(searchPalette('github', [], ghItems, {}).items.map((i) => i.id)).toEqual(['gh'])
+    expect(searchPalette('gitlab', [], ghItems, {}).items.map((i) => i.id)).toEqual(['gl'])
+  })
+
+  it('les proches ne s’ajoutent que s’il y a peu de résultats exacts', () => {
+    const exacts = (n: number): VaultItem[] =>
+      Array.from({ length: n }, (_, index) => login(`b${index}`, `Banque ${index}`))
+    const close = login('close', 'Bunque')
+    // 4 résultats exacts (< seuil documenté de 5) : le proche est ajouté en dernier.
+    const withFour = searchPalette('banque', [], [...exacts(4), close], {}).items.map(
+      (item) => item.id,
+    )
+    expect(withFour).toContain('close')
+    expect(withFour[withFour.length - 1]).toBe('close')
+    // 5 résultats exacts : déjà assez de résultats, le proche est écarté.
+    const withFive = searchPalette('banque', [], [...exacts(5), close], {}).items.map(
+      (item) => item.id,
+    )
+    expect(withFive).not.toContain('close')
+    expect(withFive).toHaveLength(5)
+  })
+})
+
 describe('accès rapide', () => {
   it('garde les éléments les plus utilisés, puis les plus récents', () => {
     expect(
