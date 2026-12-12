@@ -1,7 +1,8 @@
 /**
  * Protocole local entre l’application Coffre et son extension navigateur.
  *
- * L’extension ne stocke aucun secret : elle demande à l’onglet Coffre
+ * L’extension ne stocke aucun secret du coffre : après appairage du mode Web
+ * (P20, voir `webBridgeProtocol.ts`), elle demande à l’onglet Coffre
  * déverrouillé les identifiants du site courant, puis les injecte dans la page
  * active. Aucun message ne quitte la machine.
  */
@@ -9,8 +10,14 @@
 import type { PhishingAssessment, PhishingQuery } from './phishing'
 import type { CardItem, IdentityItem, LoginItem, VaultItem } from './types'
 import { isIpAddress, isPublicSuffix } from './publicSuffix'
+import type {
+  WebPairBeginInput,
+  WebPairBeginResult,
+  WebPairStatus,
+  WebProofEnvelope,
+} from './webBridgeProtocol'
 
-export const EXTENSION_BRIDGE_VERSION = 2
+export const EXTENSION_BRIDGE_VERSION = 3
 export const EXTENSION_MAX_RESULTS = 50
 
 export type ExtensionAutofillKind = 'login' | 'card' | 'identity' | 'custom'
@@ -189,6 +196,24 @@ export interface ExtensionPhishingChoice {
 
 export interface CoffreExtensionBridge {
   version: number
+  /**
+   * Appairage du mode Web (P20) : l’extension propose sa clé publique,
+   * l’application affiche un code lié aux deux clés publiques et attend une
+   * autorisation explicite avant de servir les opérations sensibles.
+   */
+  webPairBegin?: (
+    input: WebPairBeginInput,
+  ) => Promise<WebPairBeginResult | null>
+  webPairStatus?: (pairId: string) => Promise<WebPairStatus>
+  /**
+   * Preuve fraîche pour une opération sensible : défi à usage unique émis
+   * par l’extension, réponse chiffrée sous la clé de session appairée.
+   * Sans appairage, renvoie `null` et aucune opération n’est servie.
+   */
+  proveChallenge?: (
+    challenge: string,
+    method: string,
+  ) => Promise<WebProofEnvelope | null>
   search: (query: string) => Promise<ExtensionLoginSummary[]>
   fill: (
     itemId: string,
