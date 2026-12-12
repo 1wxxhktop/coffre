@@ -476,7 +476,7 @@ export function ItemDialog({
   )
   const [pendingFocus, setPendingFocus] = useState<
     'title' | 'password' | 'autotype' | null
-  >(null)
+  >(() => (initialEditing ? 'title' : null))
   const typePickerRef = useRef<HTMLDivElement>(null)
   const [typePickerWidth, setTypePickerWidth] = useState(0)
 
@@ -1184,6 +1184,7 @@ export function ItemDialog({
     setMoreOptionsOpen(
       current.type === 'login' && loginMoreOptionsFilled(current),
     )
+    setPendingFocus('title')
     setEditing(true)
   }
 
@@ -1488,7 +1489,6 @@ export function ItemDialog({
               : 'Titre de l’élément'
         }
         maxLength={200}
-        autoFocus
         data-autofocus
       />
     </label>
