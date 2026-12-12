@@ -27,7 +27,8 @@
 - [ ] Aucun secret journalisé, stocké hors du coffre ou placé dans une URL
 - [ ] Format `.coffre` inchangé, ou migration + fixtures + vecteurs Rust
 - [ ] Manifeste/protocoles inchangés, ou bump documenté dans `docs/VERSIONING.md`
-- [ ] Ligne de la tâche à jour dans `docs/TACHES.md` (statut, PR, reste)
+- [ ] Ligne de la tâche passée à « Livré » dans `docs/TACHES.md` (version, PR, reste)
+- [ ] Label `full-ci` (toute PR de tâche `[ID]`)
 - [ ] `CHANGELOG.md`, `README.md`, `docs/SECURITY.md` et traductions à jour si nécessaire
 
 ## Non vérifié / à tester à la main

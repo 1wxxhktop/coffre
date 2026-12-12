@@ -39,13 +39,16 @@ pas fusionnée. **La PR en brouillon fait foi.**
 
 1. Une tâche = un numéro = une PR `[ID] …` ouverte **dès le début**, en
    brouillon. Une tâche de taille L peut avoir plusieurs PR.
-2. La PR qui livre met à jour **sa ligne** du § 4 : statut, numéro de PR, reste.
-3. Une tâche livrée garde sa ligne ; sa fiche du § 5 est retirée. L’historique
+2. La PR qui livre passe **sa ligne** du § 4 à **Livré** dans la PR elle-même :
+   version visée, numéro de PR, reste. Aucun autre statut (« En relecture »,
+   « En cours »…). La ligne devient vraie à la fusion.
+3. Une PR de tâche porte **toujours** le label `full-ci`, dès son ouverture.
+4. Une tâche livrée garde sa ligne ; sa fiche du § 5 est retirée. L’historique
    Git la conserve.
-4. Une nouvelle idée devient une ligne ici. **Pas de nouveau fichier de plan ni
+5. Une nouvelle idée devient une ligne ici. **Pas de nouveau fichier de plan ni
    de prompt.**
-5. Un numéro n’est jamais réutilisé.
-6. La feuille de route n’est révisée qu’après une release.
+6. Un numéro n’est jamais réutilisé.
+7. La feuille de route n’est révisée qu’après une release.
 
 **Priorités** : P0 d’abord, P1 fort impact, P2 confort, P3 exploration.
 **Tailles** : S une PR courte, M une PR moyenne, L plusieurs PR, XL à découper.
@@ -71,8 +74,8 @@ Avant d’écrire du code :
    même piste. Sinon, arrête-toi et dis-le-moi.
 4. Prouve que le manque existe encore : test qui échoue, mesure ou capture. S’il
    est déjà comblé, dis-le au lieu de le refaire.
-5. Ouvre tout de suite une PR en brouillon avec [<TÂCHE>] au début du titre :
-   c’est elle qui montre aux autres que la tâche est prise.
+5. Ouvre tout de suite une PR en brouillon avec [<TÂCHE>] au début du titre et
+   le label full-ci : c’est elle qui montre aux autres que la tâche est prise.
 
 Si la fiche ou le tableau indique « Accord » ou une maquette, montre-la-moi
 (ou la note de conception) et attends ma réponse avant de coder.
@@ -88,10 +91,11 @@ Pendant le travail :
 Pour finir :
 - lance les vérifications de AGENTS.md § 4 ;
 - remplis la PR avec le modèle, des captures avant et après si l’interface
-  change, le label full-ci si tu touches l’interface, le
-  natif ou l’extension, et la section « Non vérifié » ;
-- mets à jour CHANGELOG.md (Non publié) et la ligne de ta tâche dans
-  docs/TACHES.md : statut, PR, et ce qui reste ;
+  change, et la section « Non vérifié » ; vérifie que le label full-ci est
+  bien là ;
+- dans la PR elle-même, mets à jour CHANGELOG.md (Non publié) et passe la
+  ligne de ta tâche dans docs/TACHES.md à « Livré » : version visée, numéro
+  de PR, ce qui reste. N’utilise aucun autre statut ;
 - nettoie tes caches de build ;
 - ne fusionne pas : donne-moi le lien de la PR et attends mon accord.
 ```

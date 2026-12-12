@@ -121,11 +121,16 @@ Une tâche n’est **terminée** que lorsque toutes ces cases sont cochées
 3. **Documentation** : `CHANGELOG.md` (section **Non publié**), `README.md`,
    `docs/SECURITY.md` si la surface change, traductions anglaises
    (`src/lib/i18n-text.ts`, `extension/public/_locales/`).
-   **Suivi** : mettre à jour la ligne de la tâche dans `docs/TACHES.md`. Ne créer
-   aucun autre fichier de plan, de prompt ou de suivi.
+   **Suivi** : dans la PR elle-même, passer la ligne de la tâche à **Livré**
+   dans `docs/TACHES.md`, avec la version visée, le numéro de PR et ce qui
+   reste. Elle devient vraie à la fusion ; personne n’a à la corriger après.
+   Aucun autre statut. Ne créer aucun autre fichier de plan, de prompt ou de
+   suivi.
 4. **PR** remplie avec le modèle : ce qui est fait, ce qui a été vérifié, et
-   **ce qui ne l’a pas été** (section « Non vérifié »). Une PR qui touche
-   l’interface, le natif ou l’extension prend le label **`full-ci`**.
+   **ce qui ne l’a pas été** (section « Non vérifié »). Une PR de tâche
+   `[ID]` prend **toujours** le label **`full-ci`**, dès son ouverture ; sans
+   lui, la suite complète ne tourne qu’après la fusion, sur `main`. Seule une
+   PR de documentation pure peut s’en passer.
 5. **CI verte**. `main` exige `Qualité` et `Bêta macOS` ; la suite complète
    tourne avec `full-ci`/`stable` et sur `main`. Chaque PR publie une bêta
    macOS ([docs/BETA-PR.md](docs/BETA-PR.md)).
