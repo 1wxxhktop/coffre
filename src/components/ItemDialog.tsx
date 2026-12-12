@@ -599,8 +599,10 @@ export function ItemDialog({
     patch({ urls })
   }
 
-  const usePasswordSuggestion = () => {
-    void recordGeneratedPassword({
+  const usePasswordSuggestion = async () => {
+    // Attendre l'historique : sinon l'enregistrement de l'élément, juste
+    // après, peut repartir du fichier d'avant l'ajout à l'historique.
+    await recordGeneratedPassword({
       password: suggestedPassword,
       host: hostFromUrl(suggestionUrl) || undefined,
     }).catch(() => undefined)
@@ -1886,7 +1888,7 @@ export function ItemDialog({
                         <button
                           type="button"
                           className="button button--secondary button--sm"
-                          onClick={usePasswordSuggestion}
+                          onClick={() => void usePasswordSuggestion()}
                         >
                           {tt('Utiliser')}
                         </button>

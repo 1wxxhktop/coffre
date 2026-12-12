@@ -3,6 +3,7 @@ import {
   addLogin,
   closeDialog,
   createVault,
+  expandMoreOptions,
   openSettings,
   showItems,
   sortItems,
@@ -17,6 +18,7 @@ test.describe('coffre et éléments', () => {
     const dialog = await addLogin(page)
 
     await dialog.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(dialog)
     await dialog.getByRole('button', { name: 'Ajouter un champ' }).click()
     await dialog.getByLabel('Nom du champ personnalisé').fill('API')
     await dialog.getByLabel('Valeur de API').fill('valeur secrète')
