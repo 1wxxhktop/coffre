@@ -43,6 +43,8 @@ const pairStatus = $<HTMLParagraphElement>('pair-status')
 const pairButton = $<HTMLButtonElement>('pair')
 const openAppButton = $<HTMLButtonElement>('open-app')
 const webSaveButton = $<HTMLButtonElement>('web-save')
+const webPairButton = $<HTMLButtonElement>('web-pair')
+const webPairCode = $<HTMLParagraphElement>('web-pair-code')
 const webTestButton = $<HTMLButtonElement>('web-test')
 const shortcutsList = $<HTMLUListElement>('welcome-shortcuts')
 const shortcutsButton = $<HTMLButtonElement>('shortcuts')
@@ -60,6 +62,7 @@ const SHORTCUT_LABELS: Record<string, string> = {
 let appMode: AppMode = 'desktop'
 let activationMode: ActivationMode = 'site'
 let pairedCode = ''
+let pairedWebCode = ''
 
 function setStatus(
   element: HTMLElement,
@@ -151,6 +154,46 @@ async function pair(): Promise<void> {
   }
 }
 
+async function pairWeb(): Promise<void> {
+  webPairButton.disabled = true
+  webPairCode.hidden = true
+  setStatus(webStatus, t('welcome_pairing'))
+  let successful = false
+  try {
+    const response = await api.runtime.sendMessage({ type: 'WEB_PAIR' }) as {
+      ok?: boolean
+      error?: string
+      volatile?: boolean
+    }
+    if (!response?.ok) {
+      setStatus(
+        webStatus,
+        response?.error === 'locked'
+          ? t('welcome_pairLocked')
+          : response?.error === 'web-outdated'
+            ? t('settings_status_webOutdated')
+            : t('welcome_pairFailed'),
+        'error',
+      )
+      return
+    }
+    successful = true
+    setStatus(
+      webStatus,
+      response.volatile
+        ? t('welcome_pairedSession')
+        : pairedWebCode
+          ? t('welcome_paired')
+          : t('welcome_pairedNoCode'),
+      'ok',
+    )
+  } catch {
+    setStatus(webStatus, t('welcome_pairFailed'), 'error')
+  } finally {
+    webPairButton.disabled = successful
+  }
+}
+
 async function saveWebUrl(): Promise<void> {
   const url = normalizeAppUrl(webUrlInput.value)
   if (!url) {
@@ -194,6 +237,8 @@ async function testWeb(): Promise<void> {
       appOpen?: boolean
       unlocked?: boolean
       mode?: 'native' | 'tab'
+      webOutdated?: boolean
+      webPairingRequired?: boolean
     }
     if (status.mode === 'native') {
       setStatus(
@@ -201,6 +246,10 @@ async function testWeb(): Promise<void> {
         status.unlocked ? t('welcome_testOk') : t('welcome_testLocked'),
         status.unlocked ? 'ok' : 'error',
       )
+    } else if (status.webOutdated) {
+      setStatus(webStatus, t('settings_status_webOutdated'), 'error')
+    } else if (status.webPairingRequired) {
+      setStatus(webStatus, t('welcome_testWebPair'), 'error')
     } else if (!status.appOpen) {
       setStatus(webStatus, t('welcome_testClosed'), 'error')
     } else if (!status.unlocked) {
@@ -264,8 +313,19 @@ api.runtime.onMessage.addListener((message: unknown) => {
     (message as { type?: string }).type === 'PAIRING_CODE' &&
     typeof (message as { code?: unknown }).code === 'string'
   ) {
-    pairedCode = (message as { code: string }).code
+    const channel = (message as { channel?: unknown }).channel
     const fingerprint = (message as { fingerprint?: unknown }).fingerprint
+    if (channel === 'web') {
+      pairedWebCode = (message as { code: string }).code
+      webPairCode.textContent =
+        typeof fingerprint === 'string'
+          ? `${t('welcome_pairCode', [pairedWebCode])} · ${t('welcome_pairFingerprint', [fingerprint])}`
+          : t('welcome_pairCode', [pairedWebCode])
+      webPairCode.hidden = false
+      setStatus(webStatus, t('welcome_pairConfirm'), 'info')
+      return false
+    }
+    pairedCode = (message as { code: string }).code
     pairCode.textContent =
       typeof fingerprint === 'string'
         ? `${t('welcome_pairCode', [pairedCode])} · ${t('welcome_pairFingerprint', [fingerprint])}`
@@ -296,6 +356,7 @@ openAppButton.addEventListener('click', () => {
 })
 webSaveButton.addEventListener('click', () => void saveWebUrl())
 webTestButton.addEventListener('click', () => void testWeb())
+webPairButton.addEventListener('click', () => void pairWeb())
 requestAllButton.addEventListener('click', () => void requestAllSites())
 shortcutsButton.addEventListener('click', () => {
   void api.runtime.sendMessage({ type: 'OPEN_SHORTCUTS' })

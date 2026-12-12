@@ -139,8 +139,13 @@ async function describeStatus(): Promise<void> {
     unlocked?: boolean
     paired?: boolean
     mode?: 'native' | 'tab'
+    webOutdated?: boolean
+    webPairingRequired?: boolean
   }
-  pairButton.disabled = response.mode === 'native' && response.paired !== false
+  pairButton.disabled =
+    response.mode === 'native'
+      ? response.paired !== false
+      : response.unlocked === true
   if (response.mode === 'native') {
     if (!response.unlocked) {
       setStatus(status, t('settings_status_locked'), 'error')
@@ -151,6 +156,14 @@ async function describeStatus(): Promise<void> {
       return
     }
     setStatus(status, t('settings_status_native'), 'ok')
+    return
+  }
+  if (response.webOutdated) {
+    setStatus(status, t('settings_status_webOutdated'), 'error')
+    return
+  }
+  if (response.webPairingRequired) {
+    setStatus(status, t('settings_status_webPair'), 'info')
     return
   }
   if (!response.appOpen) {
@@ -281,13 +294,16 @@ async function pair(): Promise<void> {
   setStatus(status, t('welcome_pairing'))
   let successful = false
   try {
-    const response = await api.runtime.sendMessage({ type: 'PAIR' }) as {
+    const response = await api.runtime.sendMessage({
+      type: selectedMode() === 'web' ? 'WEB_PAIR' : 'PAIR',
+    }) as {
       ok?: boolean
       error?: string
       volatile?: boolean
     }
     if (response?.ok) {
       successful = true
+      void describeStatus()
       setStatus(
         status,
         response.volatile
@@ -300,7 +316,9 @@ async function pair(): Promise<void> {
         status,
         response?.error === 'locked'
           ? t('welcome_pairLocked')
-          : t('welcome_pairFailed'),
+          : response?.error === 'web-outdated'
+            ? t('settings_status_webOutdated')
+            : t('welcome_pairFailed'),
         'error',
       )
     }
