@@ -199,6 +199,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19.0 | S | Livré | #215 ; non publié |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
+| A19 | Extension : bandeau anti-hameçonnage sûr, jetons unifiés et copie rapide | P0 | 0.19 | M | À faire | — |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19 | S | À faire | Menu livré ; restent copier et code 2FA |
 | A03 | Publication Chrome Web Store | P0 | — | S | Bloqué | Paquet prêt. Compte payant à décider par le mainteneur |
 | A04 | Validation et publication Firefox | P0 | — | M | Bloqué | Paquet prêt. Compte gratuit à créer par le mainteneur |
@@ -324,7 +325,14 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U26 | Démarrage plus léger | P1 | 0.19 | M | Livré | #212 ; non publié ; fichier principal −56 % brut, budgets O11 abaissés d'autant |
 | U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |
 | U29 | Parcours complet sans souris | P1 | 0.20 | M | À faire | — |
+| U30 | Finitions visuelles desktop, mobile 390 px et déverrouillage | P1 | 0.19 | S | À faire | — |
+| U31 | Actions rapides au survol et copie au clic sur les champs | P1 | 0.19 | M | À faire | — |
+| U32 | Générateur inline dans le formulaire et historique en onglet | P1 | 0.19 | M | À faire | — |
+| U33 | Accueil 2 colonnes et Bilan de sécurité intégré | P1 | 0.20 | L | À faire | Maquette d’abord |
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S | À faire | — |
+| U34 | Rendu visuel par type (carte bancaire, QR Wi-Fi, anneau TOTP) | P2 | 0.20 | M | À faire | Après O12 ; maquette d’abord |
+| U35 | Recherche instantanée dans les réglages | P2 | 0.20 | S | À faire | — |
+| U36 | Filtres par jetons et glisser-déposer vers les coffres | P2 | 0.20 | M | À faire | — |
 | U07 | Espagnol | P2 | 0.19 | M | À faire | — |
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
 | U12 | Thèmes/densité/typo | P2 | 0.19 | S | À faire | — |
@@ -404,6 +412,78 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
 
+#### U30 — Finitions visuelles desktop, mobile 390 px et déverrouillage
+
+**Pourquoi.** L’inspection des captures récentes (`docs/screenshots/u15/`,
+`u18/`, `u19/`) montre cinq défauts de finition visibles :
+1. Sur mobile 390 px, le badge de score (`73`) mord sur l’icône bouclier dans
+   l’en-tête.
+2. Sur mobile 390 px, les descriptions dans « Actions de sécurité » sont
+   tronquées et « Tout voir > » passe sous le sous-titre au lieu de rester
+   aligné à droite du titre de section.
+3. Sur mobile, le titre « Tableau de bord » est en sans-serif gras alors qu’il
+   est en serif sur desktop.
+4. En état vide (premier lancement), `+ Nouvel élément ⌘N` apparaît en double
+   (barre du haut et carte Bienvenue).
+5. Le toast en bas à droite recouvre le bas de la fiche détail (Pièces jointes /
+   Sécurité), un petit bouclier vert flotte seul sans libellé au-dessus de
+   « AUJOURD’HUI » dans la liste, et l’écran de déverrouillage n’indique pas
+   l’activation de `Caps Lock`.
+
+**À faire**
+- Corriger le positionnement du badge de score sur mobile, autoriser le retour
+  à la ligne des sous-titres d’alertes sur 2 lignes, aligner « Tout voir > »
+  sur la ligne du titre de section et harmoniser la typographie des titres
+  entre mobile et desktop.
+- Masquer le bouton `+ Nouvel élément` de la barre supérieure quand la carte
+  d’état vide affiche déjà le CTA principal.
+- Donner un placement/libellé clair au bouclier de la colonne liste (ou le
+  retirer s’il fait doublon avec la barre latérale).
+- Décaler les toasts (bas-centre compact ou marge haute) pour qu’ils ne
+  masquent pas les métadonnées de la fiche.
+- Sur `AuthScreen.tsx` : afficher un indicateur discret si `Caps Lock` est
+  actif dans le champ mot de passe, et mettre en avant l’action biométrique
+  comme bouton principal quand elle est activée.
+
+**Fichiers** : `src/components/Dashboard.tsx`, `src/components/AuthScreen.tsx`,
+`src/components/VaultApp.tsx`, `src/state/ToastProvider.tsx`,
+`src/styles/app.css`.
+
+**Terminé quand** `e2e/design.spec.ts` et un nouveau test e2e couvrent
+l’absence de chevauchement du badge mobile, l’absence de CTA dupliqué en état
+vide et l’indicateur Caps Lock, avec captures avant/après à 1366×860 et 390×844
+dans les deux thèmes.
+
+#### U33 — Accueil 2 colonnes et Bilan de sécurité intégré
+
+**Pourquoi.** Sur un écran 1366×860, les deux cartes empilées pleine largeur
+s’étirent sur ~1000 px et laissent un grand vide inférieur. De plus, le Bilan de
+sécurité (`SecurityDialog.tsx`) s’ouvre dans une modale plein écran : pour
+corriger plusieurs comptes faibles à la suite, l’utilisateur doit quitter puis
+rouvrir le bilan à chaque élément.
+
+**À faire**
+- **Accueil desktop (≥ 1024 px)** : organiser le tableau de bord en grille 2
+  colonnes (colonne principale : Récents + Favoris/Épinglés ; colonne
+  secondaire : jauge visuelle de sécurité, actions prioritaires et état
+  synthétique stockage/sync). Conserver l’empilement 1 colonne sous 1024 px.
+- **Bilan de sécurité intégré** : remplacer la modale plein écran par une vue
+  dans la coque applicative (catégories + liste des comptes concernés à gauche,
+  fiche éditable directement à droite) afin de corriger les mots de passe ou
+  ajouter un TOTP sans quitter le bilan.
+- Ne rien changer au calcul du score de sécurité.
+
+**Fichiers** : `src/components/Dashboard.tsx`,
+`src/components/SecurityDialog.tsx`, `src/components/VaultApp.tsx`,
+`src/styles/app.css`.
+
+**Accord** : maquette en clair et sombre (1366×860 et 390×844) validée par le
+mainteneur **avant** de coder.
+
+**Terminé quand** un compte faible peut être corrigé directement depuis la vue
+Sécurité avec mise à jour immédiate du score et de la liste, couvert par tests
+e2e et captures avant/après dans les deux thèmes et les deux tailles.
+
 ### Piste R — Remplissage
 
 #### P16 — Menu de l’extension protégé du détournement de clic
@@ -442,6 +522,40 @@ popup ; signaler sans bloquer un compte sans site ou sans identifiant.
 
 **Accord** : note de conception d’abord. Chercher une solution avec les champs
 existants, pour ne pas changer le format.
+
+#### A19 — Extension : bandeau anti-hameçonnage sûr, jetons unifiés et copie rapide
+
+**Pourquoi.**
+1. Sur le bandeau anti-hameçonnage (`docs/screenshots/phishing-warning.png`),
+   le bouton **« Continuer quand même »** porte le style primaire (blanc plein)
+   tandis que **« Annuler »** est discret : cela pousse l’utilisateur vers
+   l’action risquée.
+2. `extension/popup.css` n’est pas aligné sur `src/styles/tokens.css`, garde un
+   `linear-gradient` sur l’en-tête (interdit par `docs/DESIGN.md`) et affiche
+   des glyphes Unicode bruts (`▤`, `⚙`, `×`) dans `extension/popup.html`.
+3. Copier un identifiant, un mot de passe ou un code TOTP depuis la popup ou le
+   panneau latéral demande trop de clics.
+
+**À faire**
+- **Bandeau anti-hameçonnage** : donner le style primaire à **Annuler** (et le
+  focus initial) et un style secondaire/discret à **Continuer quand même**, en
+  thème clair et sombre.
+- **Unification visuelle** : supprimer le `linear-gradient` du header, aligner
+  les surfaces/bordures/rayons/textes de `extension/popup.css` sur les valeurs
+  de `tokens.css` et `light.css`, et remplacer les glyphes Unicode (`▤`, `⚙`,
+  `×`) par des icônes SVG vectorielles cohérentes avec `lucide-react`.
+- **Actions rapides 1-clic** : sur chaque résultat de la popup et du panneau
+  latéral, proposer des boutons compacts accessibles au clavier pour copier
+  l’identifiant, le mot de passe et le TOTP (si présent), avec retour visuel
+  « Copié ✓ » sans fermer le panneau latéral.
+
+**Fichiers** : `extension/popup.html`, `extension/popup.css`,
+`extension/popup.ts`, `extension/public/_locales/`.
+
+**Terminé quand** `bun run extension:build` et `bun run extension:smoke`
+passent, un test vérifie que « Annuler » est le bouton primaire et reçoit le
+focus par défaut sur le bandeau anti-hameçonnage, et des captures avant/après
+(clair et sombre) sont jointes à la PR.
 
 #### P17 — Prudence quand le navigateur est piloté
 
@@ -503,6 +617,79 @@ Tauri minimales et aucune copie durable du coffre. À livrer en deux PR.
 **À faire** : deux densités de liste et trois tailles de texte, avec les jetons
 existants. **Accord** : captures des combinaisons extrêmes d’abord.
 
+#### U04 — Palette de commandes enrichie
+
+**Pourquoi.** `CommandPalette.tsx` (`⌘K`) ne permet aujourd’hui que d’ouvrir un
+élément ou une action globale, sans pouvoir copier directement un secret au
+clavier.
+
+**À faire**
+- Sur l’élément actif dans `CommandPalette`, ajouter les actions clavier
+  directes : `Entrée` (ouvrir la fiche), `⌘C`/`Ctrl+C` (copier le mot de passe
+  ou secret principal), `⌘⇧C`/`Ctrl+Shift+C` (copier l’identifiant),
+  `⌘T`/`Ctrl+T` (copier le code TOTP si présent), `⌘O`/`Ctrl+O` (ouvrir
+  l’adresse principale).
+- Afficher une barre d’aide compacte en bas de la palette listant les
+  raccourcis disponibles pour l’élément surligné (adaptée au type et à l’OS).
+- Utiliser `copySensitive` (effacement automatique du presse-papiers) et fermer
+  la palette après copie avec toast de confirmation.
+
+**Fichiers** : `src/components/CommandPalette.tsx`, `src/lib/palette.ts`,
+`src/components/VaultApp.tsx`, `src/styles/app.css`.
+
+**Terminé quand** les 4 raccourcis directs sont couverts par des tests
+unitaires et e2e, en français et en anglais, sans jamais exposer de secret dans
+l’index de recherche.
+
+#### U31 — Actions rapides au survol et copie au clic sur les champs
+
+**Pourquoi.** Copier un identifiant ou un mot de passe depuis la liste impose
+d’ouvrir la fiche puis de viser une petite icône de copie.
+
+**À faire**
+- **Liste (`ItemRow.tsx`)** : au survol (et au focus clavier sur desktop),
+  afficher des boutons discrets en bout de ligne (*Copier l’identifiant*,
+  *Copier le mot de passe*, *Ouvrir le site* selon le type), sans provoquer de
+  décalage de mise en page ni gêner la sélection multiple.
+- **Fiche lecture (`ItemDialog.tsx`)** : rendre toute la valeur d’un champ
+  copiable au clic (identifiant, mot de passe, TOTP, numéro de carte, IBAN…),
+  avec retour visuel inline « Copié ✓ » pendant 1,5 s et indicateur discret du
+  compte à rebours d’effacement du presse-papiers.
+- Aucun secret en clair dans le DOM si le champ est masqué ; copier via
+  `copySensitive`.
+
+**Fichiers** : `src/components/ItemRow.tsx`, `src/components/ItemDialog.tsx`,
+`src/styles/app.css`.
+
+**Terminé quand** des tests e2e vérifient la copie 1-clic depuis la liste et
+depuis une ligne de champ de la fiche, avec effacement automatique et sans
+régression de la virtualisation (`U27`).
+
+#### U36 — Filtres par jetons et glisser-déposer vers les coffres
+
+**Pourquoi.** La recherche tolère les fautes (`U22`), mais ne permet pas de
+combiner rapidement des filtres structurés ni de ranger des éléments à la souris
+vers un coffre.
+
+**À faire**
+- **Jetons de filtre dans la recherche** : supporter des préfixes simples
+  (`type:carte`, `coffre:pro`, `tag:banque`, `2fa:non`, `favori:oui`, plus
+  leurs équivalents anglais) avec suggestions d’autocomplétion et pastilles
+  retirables. Surligner les termes trouvés dans les titres/identifiants (jamais
+  dans les secrets).
+- **Glisser-déposer** : permettre de glisser un élément (ou la sélection
+  multiple) depuis la liste vers un coffre de la barre latérale pour le
+  déplacer, avec surbrillance de la cible et notification « Déplacé vers… » +
+  bouton Annuler.
+
+**Fichiers** : `src/lib/vaultSearch.ts`, `src/components/VaultApp.tsx`,
+`src/components/ItemRow.tsx`, `src/components/Sidebar.tsx`,
+`src/styles/app.css`.
+
+**Terminé quand** des tests unitaires couvrent le parseur de jetons (FR + EN,
+combinaison avec `U22`), un test e2e couvre le déplacement par glisser-déposer,
+et `bench:vault` ne ralentit pas de plus de 5 %.
+
 ### Piste A — Fiche, suite (après U17)
 
 #### U24 — Ajouter la 2FA depuis une image de QR code
@@ -522,6 +709,56 @@ testées, et que le lecteur ne pèse rien au démarrage.
 **À faire** : chiffres et symboles distincts des lettres, par la couleur **et**
 un autre signe ; affichage en grand, caractères numérotés, pour recopier sur un
 autre appareil. Masquage automatique et au verrouillage.
+
+#### U32 — Générateur inline dans le formulaire et historique en onglet
+
+**Pourquoi.** Dans la modale de création (`docs/screenshots/u16/`), le bloc
+« Suggestion — mot de passe fort… » ajoute un second champ mot de passe
+permanent sous le premier, ce qui alourdit la fenêtre et crée une confusion
+visuelle. De plus, ouvrir l’historique dans `GeneratorDialog.tsx` empile une
+seconde modale.
+
+**À faire**
+- **Formulaire d’édition** : supprimer le second champ « Suggestion » permanent
+  et le remplacer par un popover/tiroir générateur inline déclenché depuis le
+  bouton baguette magique du champ mot de passe (aperçu, curseur longueur,
+  bascule Mot de passe / Phrase, bouton « Utiliser » en 1 clic).
+- **Générateur** : ajouter des préréglages rapides en 1 clic (Fort, Phrase
+  mémorisable, Code PIN) et intégrer l’Historique comme onglet interne dans
+  `GeneratorDialog` au lieu d’ouvrir une seconde modale.
+- Mettre à jour l’icône de service en temps réel dès la saisie de l’adresse web.
+
+**Fichiers** : `src/components/ItemDialog.tsx`,
+`src/components/GeneratorDialog.tsx`,
+`src/components/GeneratorHistoryDialog.tsx`, `src/styles/app.css`.
+
+**Terminé quand** créer une connexion avec mot de passe généré se fait sans
+modale empilée, avec captures avant/après (1366×860 et 390×844, clair/sombre)
+et tests `Generator` / `ItemDialog` verts.
+
+#### U34 — Rendu visuel par type (carte bancaire, QR Wi-Fi, anneau TOTP)
+
+**Pourquoi.** Tous les types d’éléments partagent une présentation tabulaire
+uniforme. Un rendu dédié aux types courants améliore la lisibilité et la
+rapidité d’usage.
+
+**À faire** *(après `O12` — découpage de `ItemDialog.tsx`)*
+- **Compte et carte** : aperçu visuel de carte bancaire (numéro groupé par 4,
+  titulaire, expiration, réseau Visa/Mastercard/CB, copie 1-clic du numéro et
+  CVC masqué jusqu’au clic).
+- **Wi-Fi** : affichage direct du QR code de connexion (`WIFI:T:…;S:…;P:…;;`)
+  prêt à être scanné par un téléphone, avec le mot de passe masqué par défaut.
+- **TOTP** : code en blocs lisibles (`123 456`) accompagné d’un anneau de
+  décompte SVG fluide passant en couleur d’alerte (`--state-warn` /
+  `--state-danger`) dans les 5 dernières secondes.
+
+**Fichiers** : sous-composants de fiche issus de `O12`,
+`src/components/TotpCode.tsx`, `src/lib/qr.ts`, `src/styles/app.css`.
+
+**Accord** : maquette en clair et sombre validée avant de coder.
+
+**Terminé quand** `prefers-reduced-motion` et tous les jetons de `tokens.css`
+sont respectés, avec tests e2e et captures avant/après sur les 3 types.
 
 #### O12 — Découper `ItemDialog.tsx`
 
@@ -564,6 +801,30 @@ O11 est abaissé d’autant. Si l’objectif n’est pas tenable, l’expliquer.
 verrouillage. Sinon, fermer la tâche.
 
 ### Piste I — Arriver depuis un concurrent
+
+#### U35 — Recherche instantanée dans les réglages
+
+**Pourquoi.** `SettingsDialog.tsx` regroupe plus de dix sections (Général,
+Sécurité, Sync dossier, LAN, WebDAV, Extension, Sauvegarde/Import, Modèles,
+Activité, Partage, SSH, Mode voyage…). Retrouver un réglage précis demande de
+parcourir plusieurs onglets.
+
+**À faire**
+- Ajouter un champ « Rechercher un réglage… » fixe en haut de la navigation de
+  `SettingsDialog`.
+- Indexer en mémoire les titres, sous-titres et descriptions traduits (FR/EN)
+  de chaque bloc de réglage ; la saisie filtre les sections et affiche des
+  résultats cliquables qui font défiler directement vers le bon bloc en le
+  surlignant brièvement.
+- Gérer le clavier (`Flèches`, `Entrée`, `Échap` efface la recherche avant de
+  fermer la modale) et le mode mobile.
+
+**Fichiers** : `src/components/SettingsDialog.tsx`, `src/styles/app.css`,
+`src/lib/i18n-text.ts`, `src/lib/i18n-text-en.ts`.
+
+**Terminé quand** des tests unitaires couvrent le filtrage (FR/EN, insensible
+aux accents) et un test e2e vérifie la navigation vers un réglage depuis la
+recherche.
 
 ### Piste S — Sécurité
 
@@ -631,6 +892,30 @@ abandon sont testés.
 
 **À faire** : demander l’empreinte au moment de remplir ; ne pas garder plus de
 secrets que nécessaire dans le cache ; suggestions dans le clavier.
+
+#### M08 — Expérience mobile et PWA améliorée
+
+**Pourquoi.** Sur écran tactile 390 px (PWA mobile et Android), les
+interactions restent calquées sur la souris (pas de geste rapide sur une ligne,
+peu de retour tactile visuel).
+
+**À faire**
+- **Gestes de balayage sur `ItemRow`** (tactile uniquement) : balayage droite →
+  copier le mot de passe ; balayage gauche → basculer favori / menu rapide,
+  avec seuil net pour ne pas interférer avec le défilement vertical et respect
+  de `prefers-reduced-motion`.
+- **Navigation tactile fluide** : retour arrière par glissement depuis le bord
+  gauche sur la fiche détail, barre de recherche collée proprement et bouton
+  biométrique immédiatement accessible à l’ouverture.
+- Vérifier le comportement hors ligne PWA (service worker, installation écran
+  d’accueil, zones sûres `env(safe-area-inset-*)`).
+
+**Fichiers** : `src/components/ItemRow.tsx`, `src/components/VaultApp.tsx`,
+`src/styles/app.css`.
+
+**Terminé quand** des tests e2e en viewport 390×844 et 360×600 passent sans
+débordement horizontal ni conflit de scroll ; essai sur vrai appareil noté dans
+« Non vérifié » et au § 7.
 
 ### Qualité et documentation
 
