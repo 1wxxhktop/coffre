@@ -24,12 +24,18 @@ import { basename, join } from 'node:path'
  *   origine, iframe d'une autre origine, formulaire injecté tardivement,
  *   formulaire masqué puis affiché.
  *
- * Pour chaque cas, le rejeu vérifie deux choses dans un vrai Chromium
- * headless (mise en page réelle) : le content script détecte le formulaire
- * (badge Coffre présent dans le document, ou dans l'iframe, concerné), puis
- * la valeur réellement reçue par la page après remplissage depuis le menu
- * contextuel de l'extension (`RUN_CONTEXT_MENU`, même canal que le menu
- * natif dans les tests existants). Le taux obtenu est comparé au seuil de
+ * Pour chaque cas, le rejeu vérifie dans un vrai Chromium headless
+ * (mise en page réelle) la valeur réellement reçue par la page après
+ * remplissage depuis le menu contextuel de l'extension
+ * (`RUN_CONTEXT_MENU`, même canal que le menu natif dans les tests
+ * existants). La détection est en outre prouvée par le badge Coffre
+ * dans le cadre concerné, sauf pour l'iframe d'une autre origine
+ * (badge non exigible : le menu inline y est coupé pendant le cas),
+ * où seule la valeur remplie — le content script du cadre redétecte
+ * et remplit ses champs — fait foi. Pour le formulaire masqué puis
+ * affiché, la détection est réarmée par le focus du champ après
+ * affichage (l'observateur du produit suit les insertions de nœuds,
+ * pas les attributs). Le taux obtenu est comparé au seuil de
  * e2e/corpus/baseline-browser.json, publié séparément du taux JSDOM dans
  * docs/QA-FINAL.md §7.
  *
@@ -38,8 +44,8 @@ import { basename, join } from 'node:path'
  * card/identity (éléments dédiés et confirmation explicite dans la surface
  * du menu, déjà couverts par le smoke de l'extension), les cas négatifs
  * (aucun remplissage à vérifier ; détection négative mesurée en JSDOM) et
- * les autres pages login non retenues. Le rejeu local est headless ;
- * la CI xvfb reste l'autorité pour les segments dépendant d'une fenêtre.
+ * les autres pages login non retenues. Le rejeu est headless partout,
+ * CI comprise ; xvfb ne concerne que le job smoke séparé.
  */
 
 const USERNAME = 'ada'
@@ -164,7 +170,7 @@ test.describe('A17 — corpus rejoué dans Chromium avec l’extension', () => {
           ...(manifest.host_permissions ?? []),
           `${originA}/*`,
           `${originB}/*`,
-          'http://127.0.0.1/*',
+          `${new URL(APP_URL).origin}/*`,
         ]),
       ]
       writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
@@ -581,8 +587,16 @@ test.describe('A17 — corpus rejoué dans Chromium avec l’extension', () => {
               { timeout: 30_000, intervals: [500] },
             )
             .toBe(true)
+          const loggedValues = await valuesInFrame()
           console.log(
-            `[A17] constat ${browserCase.name} badge=${browserCase.badge === false ? 'non exigé' : await badgeInFrame()} valeurs=${JSON.stringify(await valuesInFrame())}`,
+            `[A17] constat ${browserCase.name} badge=${browserCase.badge === false ? 'non exigé' : await badgeInFrame()} valeurs=${JSON.stringify(
+              Object.fromEntries(
+                Object.entries(loggedValues).map(([ref, value]) => [
+                  ref,
+                  value === PASSWORD ? '[masqué]' : value,
+                ]),
+              ),
+            )}`,
           )
         } catch (error) {
           problems.push(
