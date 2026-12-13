@@ -177,6 +177,153 @@ const recentSelectionStore = new RecentSelectionStore(
   sessionReady,
 )
 
+/**
+ * A09 — identifiant de première étape, en attente de la seconde.
+ *
+ * Quand un site demande d'abord l'identifiant puis le mot de passe sur
+ * l'écran suivant, l'identifiant (saisi ou rempli par Coffre) est conservé
+ * ici le temps d'aller à l'écran suivant : storage.session uniquement,
+ * par onglet et par site, cinq minutes au plus, jamais avec un mot de
+ * passe. Il sert à réunir identifiant et mot de passe en un seul compte à
+ * l'enregistrement. L'état survit à l'arrêt du service worker, disparaît à
+ * la fermeture du navigateur, au verrouillage et à la fermeture de
+ * l'onglet.
+ */
+const FIRST_STEP_USERNAMES_STORAGE_KEY = 'coffre.firstStepUsernames.v1'
+const FIRST_STEP_USERNAME_TTL_MS = 5 * 60_000
+const MAX_FIRST_STEP_USERNAMES = 20
+
+interface StoredFirstStepUsername {
+  tabId: number
+  host: string
+  username: string
+  itemId?: string
+  expiresAt: number
+}
+
+let firstStepQueue: Promise<unknown> = Promise.resolve()
+
+function queueFirstStep<T>(operation: () => Promise<T>): Promise<T> {
+  const run = firstStepQueue.then(operation, operation)
+  firstStepQueue = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+
+function readFirstStepUsername(value: unknown): StoredFirstStepUsername | null {
+  if (!isRecord(value)) return null
+  const tabId = value.tabId
+  const expiresAt = value.expiresAt
+  if (
+    !Number.isInteger(tabId) ||
+    (tabId as number) < 0 ||
+    !Number.isInteger(expiresAt) ||
+    typeof value.host !== 'string' ||
+    typeof value.username !== 'string' ||
+    !value.host ||
+    !value.username
+  ) {
+    return null
+  }
+  return {
+    tabId: tabId as number,
+    host: value.host.slice(0, 253),
+    username: value.username.slice(0, 500),
+    itemId:
+      typeof value.itemId === 'string' ? value.itemId.slice(0, 128) : undefined,
+    expiresAt: expiresAt as number,
+  }
+}
+
+async function writeFirstStepUsernames(
+  entries: StoredFirstStepUsername[],
+): Promise<void> {
+  const now = Date.now()
+  const alive = entries
+    .filter((entry) => entry.expiresAt > now)
+    .sort((left, right) => left.expiresAt - right.expiresAt)
+    .slice(-MAX_FIRST_STEP_USERNAMES)
+  if (alive.length === 0) {
+    await sessionStorage.remove(FIRST_STEP_USERNAMES_STORAGE_KEY)
+    return
+  }
+  await sessionStorage.set({ [FIRST_STEP_USERNAMES_STORAGE_KEY]: alive })
+}
+
+async function readFirstStepUsernames(): Promise<StoredFirstStepUsername[]> {
+  await sessionReady
+  const stored = await sessionStorage.get(FIRST_STEP_USERNAMES_STORAGE_KEY)
+  const raw = stored[FIRST_STEP_USERNAMES_STORAGE_KEY]
+  const entries = (Array.isArray(raw) ? raw : [])
+    .map(readFirstStepUsername)
+    .filter((entry): entry is StoredFirstStepUsername => entry !== null)
+    .filter((entry) => entry.expiresAt > Date.now())
+  return entries
+}
+
+function stashFirstStepUsername(
+  tabId: number,
+  host: string,
+  username: string,
+  itemId?: string,
+): Promise<void> {
+  const cleanUsername = username.trim().slice(0, 500)
+  const cleanHost = host.trim().slice(0, 253)
+  if (!Number.isInteger(tabId) || tabId < 0 || !cleanHost || !cleanUsername) {
+    return Promise.resolve()
+  }
+  return queueFirstStep(async () => {
+    const entries = (await readFirstStepUsernames()).filter(
+      (entry) => !(entry.tabId === tabId && entry.host === cleanHost),
+    )
+    entries.push({
+      tabId,
+      host: cleanHost,
+      username: cleanUsername,
+      itemId: itemId?.slice(0, 128),
+      expiresAt: Date.now() + FIRST_STEP_USERNAME_TTL_MS,
+    })
+    await writeFirstStepUsernames(entries)
+  })
+}
+
+/** Retire et rend l'identifiant mémorisé pour cet onglet et ce site. */
+function consumeFirstStepUsername(
+  tabId: number,
+  host: string,
+): Promise<string | null> {
+  return queueFirstStep(async () => {
+    const entries = await readFirstStepUsernames()
+    const index = entries.findIndex(
+      (entry) =>
+        entry.tabId === tabId &&
+        (entry.host === host || hostMatches(entry.host, host)),
+    )
+    if (index < 0) return null
+    const [found] = entries.splice(index, 1)
+    await writeFirstStepUsernames(entries)
+    return found.username
+  })
+}
+
+function clearFirstStepUsernames(): Promise<void> {
+  return queueFirstStep(async () => {
+    await sessionReady
+    await sessionStorage.remove(FIRST_STEP_USERNAMES_STORAGE_KEY)
+  })
+}
+
+function removeFirstStepUsernamesForTab(tabId: number): Promise<void> {
+  return queueFirstStep(async () => {
+    const entries = (await readFirstStepUsernames()).filter(
+      (entry) => entry.tabId !== tabId,
+    )
+    await writeFirstStepUsernames(entries)
+  })
+}
+
 interface ExtensionMessage {
   type?: string
   query?: string
@@ -206,6 +353,8 @@ interface ExtensionMessage {
   token?: string
   topHost?: string
   mode?: string
+  /** Étape de connexion déclarée par le content script (A09). */
+  step?: string
   /** Preuve de visibilité de la surface intégrée (P16). */
   proofId?: string
   confirmed?: boolean
@@ -1445,7 +1594,45 @@ async function fill(
   if (!data) return { error: 'not-found' }
   if (data.kind !== 'login') return { error: 'no-fields' }
 
-  return injectCredentials(targetId, data, host)
+  // A09 : en première étape, le remplissage passe par le content script
+  // avec l'identifiant seul — le mot de passe n'est pas transmis à la page
+  // (ni par un message, ni par le script injecté du chemin popup).
+  if (await ensureContentScript(targetId, 0)) {
+    const step = await probeLoginStep(targetId, 0, host)
+    if (step === 'first' && !data.username) {
+      return { error: 'no-fields' }
+    }
+    if (step === 'first' && data.username) {
+      const fillValues: Record<string, unknown> = {
+        ...(data as unknown as Record<string, unknown>),
+      }
+      delete fillValues.password
+      delete fillValues.totp
+      try {
+        const response = (await api.tabs.sendMessage(
+          targetId,
+          { type: 'COFFRE_FILL_ITEM', host, values: fillValues },
+          { frameId: 0 },
+        )) as { ok?: boolean; filled?: number; error?: string } | undefined
+        if (!response?.ok) {
+          return { error: response?.error ?? 'no-fields' }
+        }
+        const plainHost = hostFromUrl(host) || host
+        await recentSelectionStore.set(targetId, itemId, plainHost)
+        await stashFirstStepUsername(targetId, plainHost, data.username, itemId)
+        return { ok: true, filled: response.filled }
+      } catch {
+        return { error: 'no-tab' }
+      }
+    }
+  }
+
+  const injected = await injectCredentials(targetId, data, host)
+  if (injected.ok) {
+    const plainHost = hostFromUrl(host) || host
+    await recentSelectionStore.set(targetId, itemId, plainHost)
+  }
+  return injected
 }
 
 let badgeTimer: ReturnType<typeof setTimeout> | undefined
@@ -1541,6 +1728,7 @@ async function clearSessionState(): Promise<void> {
   await Promise.all([
     pendingSaveStore.clear(),
     recentSelectionStore.clear(),
+    clearFirstStepUsernames(),
   ])
   // Ne rafraîchir le badge que si une proposition a réellement disparu :
   // updateActionBadge relit l’état via readStatus, qui rappelle cette purge
@@ -1613,6 +1801,33 @@ async function menuSearch(
   return { items: result.items ?? [], recentId }
 }
 
+/**
+ * A09 : demande au content script à quelle étape de connexion la page en
+ * est, sans aucun secret. 'first' = identifiant seul visible : dans ce cas
+ * le mot de passe ne doit pas quitter ce service worker vers la page.
+ * 'none' (page changée, content script absent) retombe sur le chemin
+ * habituel, dont le content script refuse le mot de passe en première
+ * étape par sa propre détection.
+ */
+async function probeLoginStep(
+  tabId: number,
+  frameId: number,
+  host: string,
+): Promise<'first' | 'full' | 'none'> {
+  try {
+    const response = (await api.tabs.sendMessage(
+      tabId,
+      { type: 'COFFRE_FILL_PROBE', host },
+      { frameId },
+    )) as { step?: string } | undefined
+    if (response?.step === 'first') return 'first'
+    if (response?.step === 'full') return 'full'
+    return 'none'
+  } catch {
+    return 'none'
+  }
+}
+
 async function menuFill(
   tabId: number,
   frameId: number,
@@ -1672,13 +1887,28 @@ async function menuFill(
   const credentials = fetched.credentials
   if (!credentials) return { error: 'not-found' }
 
+  const firstStep =
+    kind === 'login' &&
+    credentials.kind === 'login' &&
+    (await probeLoginStep(tabId, frameId, host)) === 'first'
+  const fillValues: Record<string, unknown> = {
+    ...(credentials as unknown as Record<string, unknown>),
+  }
+  if (firstStep) {
+    // Première étape : le mot de passe (et le TOTP) ne sont pas transmis à
+    // la page, seul l'identifiant part — comme Android sans champ de mot
+    // de passe, qui ne remplit que le champ identifiant du jeu de données.
+    delete fillValues.password
+    delete fillValues.totp
+  }
+
   try {
     const response = (await api.tabs.sendMessage(
       tabId,
       {
         type: 'COFFRE_FILL_ITEM',
         host,
-        values: credentials,
+        values: fillValues,
       },
       { frameId },
     )) as { ok?: boolean; error?: string } | undefined
@@ -1686,8 +1916,12 @@ async function menuFill(
       return { error: response?.error ?? 'no-fields' }
     }
     if (kind === 'login') {
+      // Le compte choisi est présenté en premier à la seconde étape, pour
+      // le même onglet et le même site (sélection récente, deux minutes).
       await recentSelectionStore.set(tabId, itemId, host)
-      if (credentials.kind === 'login') {
+      if (firstStep && credentials.kind === 'login') {
+        await stashFirstStepUsername(tabId, host, credentials.username, itemId)
+      } else if (credentials.kind === 'login') {
         await maybeCopyTotp(tabId, credentials.totp)
       }
     }
@@ -1794,9 +2028,22 @@ async function autofillOnLoad(
   )
   if (fetched.error) return { error: fetched.error }
   const credentials = fetched.credentials
-  if (!credentials || credentials.kind !== 'login' || !credentials.password) {
+  const firstStep = message.step === 'first'
+  if (
+    !credentials ||
+    credentials.kind !== 'login' ||
+    (firstStep ? !credentials.username : !credentials.password)
+  ) {
     return { error: 'not-found' }
   }
+  const fillValues: Record<string, unknown> = firstStep
+    ? {
+        kind: 'login',
+        id: credentials.id,
+        title: credentials.title,
+        username: credentials.username,
+      }
+    : { ...credentials, totp: '' }
 
   try {
     const response = (await api.tabs.sendMessage(
@@ -1804,12 +2051,24 @@ async function autofillOnLoad(
       {
         type: 'COFFRE_FILL_ITEM',
         host,
-        values: { ...credentials, totp: '' },
+        values: fillValues,
         autofill: true,
       },
       { frameId: 0 },
     )) as { ok?: boolean; filled?: number; error?: string } | undefined
     if (!response?.ok) return { error: response?.error ?? 'no-fields' }
+    if (firstStep) {
+      // Le compte rempli silencieusement à la première étape est celui qui
+      // sera présenté en premier à la seconde, et son identifiant servira
+      // à l'enregistrement.
+      await recentSelectionStore.set(targetId, choice.itemId, host)
+      await stashFirstStepUsername(
+        targetId,
+        host,
+        credentials.username,
+        choice.itemId,
+      )
+    }
     return { ok: true, filled: response.filled }
   } catch {
     return { error: 'no-tab' }
@@ -2040,6 +2299,18 @@ async function formSubmitted(
   if (!canSave) return { prompt: false }
 
   if (kind === 'login') {
+    if (!pending.username) {
+      // Seconde étape d'une connexion en deux étapes (A09) : l'écran du mot
+      // de passe n'a pas de champ identifiant. On réunit le mot de passe
+      // soumis à l'identifiant de première étape mémorisé pour cet onglet
+      // et ce site, en un seul compte. Sans identifiant mémorisé, aucune
+      // proposition n'est créée (comportement d'origine des pages à mot de
+      // passe seul).
+      const stashed = await consumeFirstStepUsername(tabId as number, host)
+      if (!stashed) return { prompt: false }
+      pending.username = stashed
+      pending.label = stashed
+    }
     if (message.formKind === 'change-password') {
       const target = await changePasswordTarget(
         tabId as number,
@@ -3780,6 +4051,20 @@ async function handle(
         message.overridePhishing === true,
       )
     }
+    case 'FIRST_STEP_USERNAME': {
+      const tabId = sender.tab?.id
+      const frameId = sender.frameId ?? 0
+      if (!validTabFrame(tabId, frameId)) return { error: 'invalid' }
+      // L'hôte fait foi depuis l'URL déclarée par le navigateur pour le
+      // cadre émetteur, jamais depuis le message d'une page.
+      const senderHost = hostFromUrl(
+        typeof sender.url === 'string' ? sender.url : '',
+      )
+      const username = pendingText(message.username, 500)
+      if (!senderHost || !username) return { error: 'invalid' }
+      await stashFirstStepUsername(tabId as number, senderHost, username)
+      return { ok: true }
+    }
     case 'FORM_SUBMITTED':
       return formSubmitted(sender, message)
     case 'GET_PENDING_BANNER': {
@@ -4026,6 +4311,7 @@ api.tabs.onRemoved.addListener((tabId) => {
   void Promise.all([
     pendingSaveStore.removeTab(tabId),
     recentSelectionStore.removeTab(tabId),
+    removeFirstStepUsernamesForTab(tabId),
   ])
     .then(() => updateActionBadge())
     .catch(() => undefined)

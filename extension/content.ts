@@ -12,6 +12,7 @@ import {
   detectCardFields,
   detectIdentityFields,
   detectLoginFields,
+  detectLoginFirstStepFields,
   detectSignupFields,
   fillDetectedCard,
   fillDetectedIdentity,
@@ -114,6 +115,7 @@ let neverFillSites: string[] = []
 let neverSaveSites: string[] = []
 let autofillOnLoad = false
 let autofillSentFor = ''
+let lastSentFirstStepUsername = ''
 let autofillRouteHref = location.href
 let autofillTimer: number | undefined
 const AUTOFILL_RETRY_DELAYS = [500, 1_500, 3_000]
@@ -836,11 +838,20 @@ function showMenu(
 }
 
 function refreshDetection(): void {
+  const detected = detectAutofillFields(document)
+  // A09 : si l'utilisateur a saisi lui-même l'identifiant de la première
+  // étape (sans remplissage Coffre), on le mémorise pour l'enregistrement.
+  if (
+    detected?.kind === 'login' &&
+    detected.login.firstStep &&
+    detected.login.username?.value.trim()
+  ) {
+    rememberFirstStepUsername(detected.login.username.value)
+  }
   if (!inlineMenuEnabled || fillBlocked() || Date.now() < dismissedUntil) {
     if (fillBlocked()) removeMenu()
     return
   }
-  const detected = detectAutofillFields(document)
   if (!detected) {
     removeMenu()
     return
@@ -878,6 +889,27 @@ function saveBlocked(): boolean {
 }
 
 /**
+ * A09 : transmet l'identifiant d'une première étape au service worker, qui
+ * le conserve en session (quelques minutes, même onglet et même site) pour
+ * le réunir au mot de passe saisi à la seconde étape lors de
+ * l'enregistrement. Aucun mot de passe n'existe encore à ce stade.
+ */
+function rememberFirstStepUsername(usernameValue: string, force = false): void {
+  const username = usernameValue.trim()
+  if (!username || saveBlocked() || fillBlocked()) return
+  const key = currentHost() + '\n' + username
+  if (!force && key === lastSentFirstStepUsername) return
+  lastSentFirstStepUsername = key
+  void send<{ ok?: boolean; error?: string }>({
+    type: 'FIRST_STEP_USERNAME',
+    host: currentHost(),
+    username,
+  }).catch(() => {
+    if (lastSentFirstStepUsername === key) lastSentFirstStepUsername = ''
+  })
+}
+
+/**
  * Remplissage silencieux à l’ouverture d’une page de connexion.
  *
  * Le content script ne lit aucun secret : il vérifie seulement qu’un
@@ -894,13 +926,16 @@ function maybeAutofillOnLoad(): boolean {
   if (!detected) return false
   if (detected.kind !== 'login') return true
   const { username, password } = detected.login
-  if (!username || !password) return true
-  if (username.value || password.value) return true
+  if (!username) return true
+  if (username.value || password?.value) return true
   if (autofillSentFor === location.href) return true
 
   autofillSentFor = location.href
   void send<{ ok?: boolean; error?: string }>({
     type: 'AUTOFILL_ON_LOAD',
+    // A09 : première étape = identifiant seul, le service worker ne doit
+    // alors jamais transmettre le mot de passe à cette page.
+    step: password ? 'full' : 'first',
     // URL logique de la vue courante : le service worker s’en sert comme clé
     // de déduplication après une navigation SPA (sender.url ne suit pas
     // pushState) et la valide sur la même origine avant tout usage.
@@ -1037,11 +1072,22 @@ function handleSubmit() {
   }
   if (detected.kind === 'login') {
     const fields = detected.login
-    if (!fields.password || !fields.username || !fields.password.value) return
+    if (fields.firstStep || !fields.password) {
+      // Première étape (A09) : rien à enregistrer encore. L'identifiant
+      // saisi est transmis au service worker pour être réuni au mot de
+      // passe de la seconde étape dans un seul compte.
+      const username = fields.username?.value.trim() ?? ''
+      if (username) rememberFirstStepUsername(username, true)
+      return
+    }
+    if (!fields.password.value) return
     void send<{ prompt?: boolean; offerId?: string }>({
       type: 'FORM_SUBMITTED',
       host,
-      username: fields.username.value,
+      // Seconde étape : le champ identifiant peut être absent (affiché en
+      // texte). Le service worker retrouvera alors l'identifiant de la
+      // première étape mémorisé pour cet onglet.
+      username: fields.username?.value ?? '',
       password: fields.password.value,
       url,
     })
@@ -1215,6 +1261,33 @@ api.runtime.onMessage.addListener(
       )
       return
     }
+    if (message?.type === 'COFFRE_FILL_PROBE') {
+      // A09 : sonde sans secret. Le service worker demande à quelle étape de
+      // connexion la page en est, pour ne jamais envoyer le mot de passe à
+      // une première étape. Aucune valeur n'est lue ni écrite ici.
+      const pageHost = hostFromUrl(location.href)
+      const expected = hostFromUrl(message.host ?? '') || message.host || ''
+      if (
+        !pageHost ||
+        !expected ||
+        !(pageHost === expected || hostMatches(pageHost, expected))
+      ) {
+        sendResponse({ step: 'none', error: 'domain-mismatch' })
+        return
+      }
+      if (fillBlocked()) {
+        sendResponse({ step: 'none', error: 'excluded' })
+        return
+      }
+      if (detectLoginFields(document).password) {
+        sendResponse({ step: 'full' })
+        return
+      }
+      sendResponse({
+        step: detectLoginFirstStepFields(document) ? 'first' : 'none',
+      })
+      return
+    }
     if (message?.type !== 'COFFRE_FILL_ITEM') return
     const pageHost = hostFromUrl(location.href)
     const expected = hostFromUrl(message.host ?? '') || message.host || ''
@@ -1305,13 +1378,37 @@ api.runtime.onMessage.addListener(
       return
     }
 
-    if (!values.password) {
-      sendResponse({ ok: false, error: 'credentials' })
-      return
-    }
     const fields = detectLoginFields(document)
     if (!fields.password) {
-      sendResponse({ ok: false, error: 'no-password' })
+      // Première étape (A09) : seul l'identifiant est rempli. Même si un
+      // mot de passe accompagnait le message (course entre la sonde et ce
+      // remplissage), il n'est jamais écrit dans cette page.
+      const firstStep = detectLoginFirstStepFields(document)
+      if (!firstStep?.username) {
+        sendResponse({ ok: false, error: 'no-password' })
+        return
+      }
+      if (!values.username) {
+        sendResponse({ ok: false, error: 'credentials' })
+        return
+      }
+      const filledFirstStep = fillDetectedLogin(
+        firstStep,
+        { username: values.username, password: '' },
+        message.autofill !== true,
+      )
+      if (filledFirstStep > 0) {
+        rememberFirstStepUsername(values.username)
+      }
+      sendResponse(
+        filledFirstStep > 0
+          ? { ok: true, filled: filledFirstStep }
+          : { ok: false, error: 'no-fields' },
+      )
+      return
+    }
+    if (!values.password) {
+      sendResponse({ ok: false, error: 'credentials' })
       return
     }
     const filled = fillDetectedLogin(
