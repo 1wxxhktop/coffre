@@ -242,7 +242,10 @@ export async function openOfflineShare(
   const file = parseShareFile(text)
   if (file.expiresAt) {
     const timestamp = Date.parse(file.expiresAt)
-    if (Number.isFinite(timestamp) && timestamp < now) {
+    if (!Number.isFinite(timestamp)) {
+      throw new OfflineShareError('Date d’expiration invalide')
+    }
+    if (timestamp < now) {
       throw new OfflineShareExpiredError(file.expiresAt)
     }
   }
