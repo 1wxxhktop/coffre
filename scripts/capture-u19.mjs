@@ -4,28 +4,18 @@ import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Captures U19 (phase maquettes uniquement, avant toute implementation) :
-// - avant-* : harnais Playwright reel, coffre rempli cree via l'UI
-//   (2 connexions + 1 compte et carte). Accueil : compteurs par type et
-//   double bouton « Nouvel élément ». Barre laterale : tous les types
-//   listes, meme vides.
-// - apres-* : MAQUETTES par manipulation DOM temporaire via evaluate,
-//   reutilisant les classes existantes (.search, .dashboard-card,
-//   .dashboard-watch__row, .sidebar__item...). Aucun fichier src/ ou
-//   extension/ n'est modifie ; la manipulation disparait au rechargement
-//   et ne prejuge pas de l'implementation retenue (validation mainteneur).
-//   Accueil, dans l'ordre de la fiche : recherche, comptes recents,
-//   trois actions de securite au plus, puis l'etat des sauvegardes et de
-//   la synchronisation seulement s'il demande une action (ici aucun bloc
-//   de ce type n'a d'action a demander : il est masque). Un seul bouton
-//   « Nouvel élément » visible par ecran, compteurs a zero masques.
-//   Barre laterale : les types sans element (sauf le type affiche) sont
-//   regroupes sous « Autres types », replie par defaut ; le type affiche
-//   (Wi-Fi, vide) reste visible et actif. La capture apres-accueil finale
-//   applique les deux maquettes ensemble, comme dans le design vise.
-// Formats 1366x860 et 390x844, themes clair et sombre. Les dimensions
-// PNG sont verifiees dans ce script. Chromium headless uniquement :
-// aucun lancement headed, aucun scripts/smoke-extension.mjs.
+// Captures U19 après implémentation : harnais Playwright réel, Chromium
+// headless uniquement (aucun lancement headed, aucun
+// scripts/smoke-extension.mjs). Coffre de démonstration créé par l'UI
+// réelle : 2 connexions (GitHub, mot de passe fort, avec URL ; Ancien
+// forum, mot de passe faible, sans URL) et 1 compte et carte.
+// Les captures apres-* viennent de l'UI réelle, sans aucune manipulation
+// DOM : les seuls evaluate() sont des relevés en lecture seule.
+// Les captures avant-* commises en phase maquettes (PR #217) sont la
+// preuve historique de l'état d'avant U19 ; ce script ne les régénère
+// plus (elles ne refléteraient plus l'ancien comportement).
+// Formats 1366x860 et 390x844, thèmes clair et sombre. Les dimensions
+// PNG sont vérifiées dans ce script.
 // Usage : node scripts/capture-u19.mjs
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -41,7 +31,7 @@ const THEMES = [
   { label: 'clair', value: 'light' },
   { label: 'sombre', value: 'dark' },
 ]
-// Types de la barre laterale sans aucun element dans le coffre de demo.
+// Types de la barre latérale sans aucun élément dans le coffre de demo.
 const TYPES_VIDES = [
   'Notes',
   'Identités',
@@ -53,7 +43,7 @@ const TYPES_VIDES = [
   'Documents',
   'Codes de secours',
 ]
-// Types vides regroupes dans la maquette apres : tous sauf Wi-Fi (affiche).
+// Types vides regroupés quand Wi-Fi est le type affiché : tous sauf Wi-Fi.
 const TYPES_VIDES_REGROUPES = TYPES_VIDES.filter((label) => label !== 'Wi-Fi')
 const TYPES_ALL_LABELS = [
   'Connexions',
@@ -130,7 +120,6 @@ async function createVault(page) {
 async function newItemButton(page) {
   const candidates = [
     page.locator('.mobile-tab-create'),
-    page.locator('.dashboard__quick-actions').getByRole('button', { name: 'Nouvel élément' }),
     page.locator('.empty__actions').getByRole('button', { name: 'Ajouter un élément' }),
     page.locator('.topbar').getByRole('button', { name: 'Nouvel élément' }),
   ]
@@ -220,79 +209,23 @@ async function openSidebarMobile(page) {
   await page.waitForTimeout(350)
 }
 
-async function closeSidebarMobile(page) {
-  await page.keyboard.press('Escape')
-  await page.locator('.sidebar.is-open').waitFor({ state: 'detached', timeout: 5_000 }).catch(async () => {
-    await page.locator('.sidebar-backdrop.is-open').click().catch(() => {})
-  })
-  await page.waitForTimeout(300)
-}
-
+// Navigation réelle vers le type vide Wi-Fi : déplier « Autres types »,
+// cliquer Wi-Fi, puis replier le groupe (préférence réelle, par clics).
 async function openWifiFilter(page, mobile) {
   if (mobile) await openSidebarMobile(page)
+  const toggle = page.locator('[data-other-types-toggle]')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
   await page.locator('.sidebar__nav').getByRole('button', { name: 'Wi-Fi' }).click()
-  await page.locator('.list-pane').waitFor({ timeout: 15_000 }).catch(() => {})
   await page.waitForTimeout(500)
+  if (mobile) await openSidebarMobile(page)
+  const toggle2 = page.locator('[data-other-types-toggle]')
+  if ((await toggle2.getAttribute('aria-expanded')) === 'true') await toggle2.click()
+  await page.waitForTimeout(350)
 }
 
 // ---------------------------------------------------------------------
-// Relevés DOM (avant réel, puis après maquette)
+// Relevés DOM en lecture seule (aucune manipulation)
 // ---------------------------------------------------------------------
-
-async function releveAvant(page) {
-  return page.evaluate(() => {
-    const visible = (el) => {
-      if (!el) return false
-      const r = el.getBoundingClientRect()
-      const s = getComputedStyle(el)
-      return (
-        s.display !== 'none' &&
-        s.visibility !== 'hidden' &&
-        r.width > 0 &&
-        r.height > 0 &&
-        r.right > 0 &&
-        r.left < innerWidth
-      )
-    }
-    const nomBouton = (b) =>
-      (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ')
-    const zone = (b) =>
-      b.closest('.topbar')
-        ? 'barre supérieure'
-        : b.closest('.dashboard__quick-actions')
-          ? 'actions rapides de l’accueil'
-          : b.closest('.mobile-tabs')
-            ? 'onglets mobiles'
-            : 'autre'
-    return {
-      viewport: { width: innerWidth, height: innerHeight },
-      debordementHorizontal: document.documentElement.scrollWidth > innerWidth + 1,
-      nouvelElementVisibles: [...document.querySelectorAll('button')]
-        .filter((b) => visible(b) && nomBouton(b).includes('Nouvel élément'))
-        .map((b) => ({ nom: nomBouton(b), zone: zone(b) })),
-      stats: [...document.querySelectorAll('.dashboard-stat')].map((el) => ({
-        libelle: el.querySelector('.dashboard-stat__body span')?.textContent.trim(),
-        valeur: Number(el.querySelector('.dashboard-stat__body strong')?.textContent.trim()),
-      })),
-      pointsAttention: [...document.querySelectorAll('.dashboard-watch__row')].map((el) => ({
-        libelle: el.querySelector('.dashboard-watch__body strong')?.textContent.trim(),
-        compteur: Number(el.querySelector('.dashboard-watch__count')?.textContent.trim()),
-        vide: el.classList.contains('is-empty'),
-        visible: visible(el),
-      })),
-      sidebar: [...document.querySelectorAll('.sidebar__nav .sidebar__item')].map((el) => ({
-        libelle: el.getAttribute('aria-label') || el.textContent.trim(),
-        compteur: el.querySelector('.sidebar__count')?.textContent.trim() ?? null,
-        actif: el.classList.contains('is-active'),
-        visible: visible(el),
-      })),
-      heroVisible: visible(document.querySelector('.dashboard__hero')),
-      stockageVisible: visible(
-        [...document.querySelectorAll('.dashboard-card h3')].find((h) => h.textContent.trim() === 'Stockage')?.closest('.dashboard-card'),
-      ),
-    }
-  })
-}
 
 async function releveApresAccueil(page) {
   return page.evaluate(() => {
@@ -315,9 +248,9 @@ async function releveApresAccueil(page) {
       [...document.querySelectorAll('.dashboard-card h3')]
         .find((h) => h.textContent.trim() === titre)
         ?.closest('.dashboard-card')
-    const recherche = document.querySelector('[data-u19-recherche]')
-    const recents = carteAvecTitre('Récents')
-    const securite = document.querySelector('[data-u19-securite]')
+    const recherche = document.querySelector('.topbar .search')
+    const recents = document.querySelector('[data-dashboard-recents]')
+    const securite = document.querySelector('[data-security-actions]')
     const stockage = carteAvecTitre('Stockage')
     const haut = (el) => (el ? Math.round(el.getBoundingClientRect().top) : null)
     const bas = (el) => (el ? Math.round(el.getBoundingClientRect().bottom) : null)
@@ -374,8 +307,8 @@ async function releveApresBarre(page) {
     }
     const libelle = (el) => el.getAttribute('aria-label') || el.textContent.trim()
     const nav = document.querySelector('.sidebar__nav')
-    const toggle = document.querySelector('[data-u19-autres-types]')
-    const conteneur = document.querySelector('[data-u19-autres-types-conteneur]')
+    const toggle = document.querySelector('[data-other-types-toggle]')
+    const conteneur = document.querySelector('[data-other-types-group]')
     const boutons = nav ? [...nav.querySelectorAll('.sidebar__item')] : []
     const directs = nav
       ? [...nav.children].filter((el) => el.classList.contains('sidebar__item'))
@@ -404,179 +337,8 @@ async function releveApresBarre(page) {
   })
 }
 
-// ---------------------------------------------------------------------
-// Maquettes APRÈS : manipulation DOM temporaire et divulguee.
-// Réutilise les classes existantes ; aucun fichier source n'est touché.
-// ---------------------------------------------------------------------
-
-async function maquetteAccueil(page) {
-  await page.evaluate(() => {
-    const dashboard = document.querySelector('.dashboard')
-    const topbarActions = document.querySelector('.topbar__actions')
-    if (!dashboard || !topbarActions) throw new Error('accueil ou barre supérieure introuvable')
-
-    // 1. Recherche : même composant .search que la barre supérieure des
-    // vues de liste, désormais aussi présent sur l'accueil.
-    if (!topbarActions.querySelector('[data-u19-recherche]')) {
-      const label = document.createElement('label')
-      label.className = 'search'
-      label.setAttribute('data-u19-recherche', '')
-      const input = document.createElement('input')
-      input.type = 'search'
-      input.setAttribute('aria-label', 'Rechercher un élément')
-      input.placeholder = 'Rechercher un élément…'
-      const hint = document.createElement('span')
-      hint.className = 'search__hint'
-      hint.setAttribute('aria-hidden', 'true')
-      hint.textContent = '⌘K'
-      label.append(input, hint)
-      const boutonNouvel = topbarActions.querySelector('.button--primary')
-      topbarActions.insertBefore(label, boutonNouvel)
-    }
-
-    // Alertes qui demandent une action : déplacées en dernier bloc (n°4).
-    const alertes = [...dashboard.querySelectorAll(':scope > .dashboard-backup-alert, :scope > .dashboard-recovery-alert')]
-
-    // Le héros (double « Nouvel élément », anneau) disparaît : le seul
-    // bouton restant est celui de la barre supérieure (mobile : l'onglet
-    // central « + », le bouton de barre supérieure y étant déjà masqué).
-    const hero = dashboard.querySelector('.dashboard__hero')
-    if (hero) hero.style.display = 'none'
-    const premiersPas = dashboard.querySelector('[data-first-steps]')
-    if (premiersPas) premiersPas.style.display = 'none'
-    const stats = dashboard.querySelector('.dashboard__stats')
-    if (stats) stats.style.display = 'none'
-
-    // 2. Comptes récents : la carte existante, remontée en deuxième bloc.
-    const carteRecents = [...dashboard.querySelectorAll('.dashboard-card h3')]
-      .find((h) => h.textContent.trim() === 'Récents')
-      ?.closest('.dashboard-card')
-    if (!carteRecents) throw new Error('carte Récents introuvable')
-    const grille = dashboard.querySelector('.dashboard__grid')
-    dashboard.insertBefore(carteRecents, grille)
-
-    // 3. Trois actions de sécurité au plus : les trois premières lignes
-    // non vides des « Points d'attention » existantes, dans leur ordre.
-    const securite = document.createElement('section')
-    securite.className = 'dashboard-card'
-    securite.setAttribute('data-u19-securite', '')
-    const head = document.createElement('header')
-    head.className = 'dashboard-card__head'
-    const headText = document.createElement('div')
-    const h3 = document.createElement('h3')
-    h3.textContent = 'Actions de sécurité'
-    const headP = document.createElement('p')
-    headP.textContent = 'Les signaux qui demandent votre attention, par priorité.'
-    headText.append(h3, headP)
-    head.append(headText)
-    const lienBilan = [...dashboard.querySelectorAll('.dashboard-watch__row')]
-      .find(() => true)
-      ?.closest('.dashboard-card')
-      ?.querySelector('.dashboard-card__head .link-button')
-    if (lienBilan) head.append(lienBilan)
-    const liste = document.createElement('div')
-    liste.className = 'dashboard-watch'
-    const lignes = [...dashboard.querySelectorAll('.dashboard-watch__row')]
-      .filter((el) => Number(el.querySelector('.dashboard-watch__count')?.textContent.trim()) > 0)
-      .slice(0, 3)
-    for (const ligne of lignes) liste.append(ligne)
-    securite.append(head, liste)
-    dashboard.insertBefore(securite, grille)
-
-    // 4. État des sauvegardes / synchronisation : la carte Stockage de
-    // démonstration ne demande aucune action (« à jour ») et disparait
-    // avec le reste de la grille ; seules les alertes réelles (déplacées
-    // ci-dessus) resteraient, en dernier.
-    if (grille) grille.style.display = 'none'
-    for (const alerte of alertes) dashboard.append(alerte)
-  })
-}
-
-// Defait la maquette de barre (restaure les boutons dans la nav) pour
-// pouvoir renaviguer reellement avant la capture d'accueil finale.
-async function demaquetteBarre(page) {
-  await page.evaluate(() => {
-    const nav = document.querySelector('.sidebar__nav')
-    const conteneur = document.querySelector('[data-u19-autres-types-conteneur]')
-    const toggle = document.querySelector('[data-u19-autres-types]')
-    if (!nav || !conteneur) return
-    const corbeille = [...nav.querySelectorAll(':scope > .sidebar__item')].find(
-      (el) => (el.getAttribute('aria-label') || el.textContent.trim()) === 'Corbeille',
-    )
-    for (const btn of [...conteneur.querySelectorAll('.sidebar__item')]) {
-      nav.insertBefore(btn, corbeille)
-    }
-    toggle?.remove()
-    conteneur.remove()
-  })
-}
-
-async function maquetteBarre(page) {
-  await page.evaluate(() => {
-    const nav = document.querySelector('.sidebar__nav')
-    if (!nav) throw new Error('barre latérale introuvable')
-    if (nav.querySelector('[data-u19-autres-types]')) return
-    const libelle = (el) => el.getAttribute('aria-label') || el.textContent.trim()
-    const items = [...nav.querySelectorAll(':scope > .sidebar__item')]
-    const courant = items.find((el) => el.classList.contains('is-active'))
-    const corbeille = items.find((el) => libelle(el) === 'Corbeille')
-    const sansElement = items.filter(
-      (el) =>
-        el !== courant &&
-        el !== corbeille &&
-        !el.querySelector('.sidebar__count') &&
-        ['Tous les éléments', 'Récents', 'Bientôt expirés', 'Favoris'].indexOf(libelle(el)) === -1,
-    )
-    const conteneur = document.createElement('div')
-    conteneur.setAttribute('data-u19-autres-types-conteneur', '')
-    conteneur.style.display = 'none'
-    const toggle = document.createElement('button')
-    toggle.type = 'button'
-    toggle.className = 'sidebar__item'
-    toggle.setAttribute('data-u19-autres-types', '')
-    toggle.setAttribute('aria-expanded', 'false')
-    const span = document.createElement('span')
-    span.textContent = 'Autres types'
-    toggle.append(span)
-    nav.insertBefore(toggle, corbeille)
-    nav.insertBefore(conteneur, corbeille)
-    for (const el of sansElement) conteneur.append(el)
-  })
-}
-
-// ---------------------------------------------------------------------
-
-function verifieAvant(info, format, tag) {
-  console.log('PREUVE avant', tag, JSON.stringify(info))
-  assertEgal(info.viewport, { width: format.width, height: format.height }, 'viewport ' + tag)
-  assertEgal(info.debordementHorizontal, false, 'débordement horizontal ' + tag)
-  assertEgal(info.nouvelElementVisibles.length, 2, 'double Nouvel élément visible ' + tag)
-  assertEgal(
-    info.stats.filter((s) => s.valeur === 0).map((s) => s.libelle),
-    ['Passkeys', 'Favoris', 'Corbeille'],
-    'compteurs à zéro affichés ' + tag,
-  )
-  assertEgal(
-    info.sidebar
-      .filter((s) => TYPES_VIDES.indexOf(s.libelle) !== -1)
-      .map((s) => s.libelle),
-    TYPES_VIDES,
-    'types vides listés dans la barre ' + tag,
-  )
-  assertEgal(
-    info.sidebar.filter((s) => s.compteur !== null).map((s) => [s.libelle, s.compteur]),
-    [
-      ['Tous les éléments', '3'],
-      ['Récents', '3'],
-      ['Connexions', '2'],
-      ['Comptes et cartes', '1'],
-    ],
-    'compteurs de barre latérale ' + tag,
-  )
-}
-
 function verifieApresAccueil(info, format, tag) {
-  console.log('PREUVE après accueil (maquette)', tag, JSON.stringify(info))
+  console.log('PREUVE après accueil (UI réelle)', tag, JSON.stringify(info))
   assertEgal(info.viewport, { width: format.width, height: format.height }, 'viewport ' + tag)
   assertEgal(info.debordementHorizontal, false, 'débordement horizontal ' + tag)
   assertEgal(info.nouvelElementVisibles.length, 1, 'un seul Nouvel élément visible ' + tag)
@@ -592,14 +354,14 @@ function verifieApresAccueil(info, format, tag) {
   assertEgal(info.statsVisibles, 0, 'statistiques par type masquées ' + tag)
   assertEgal(info.heroVisible, false, 'héros masqué ' + tag)
   assertEgal(info.stockageVisible, false, 'stockage sans action masqué ' + tag)
-  assertEgal(info.premiersPasVisible, false, 'premiers pas masqués dans la maquette ' + tag)
+  assertEgal(info.premiersPasVisible, false, 'premiers pas réduits masqués ' + tag)
   if (format.width >= 768 && !(info.securiteBas <= format.height)) {
     throw new Error('accueil défilant en bureau ' + tag + ' : sécurité bas=' + info.securiteBas)
   }
 }
 
 function verifieApresBarre(info, format, tag) {
-  console.log('PREUVE après barre (maquette)', tag, JSON.stringify(info))
+  console.log('PREUVE après barre (UI réelle)', tag, JSON.stringify(info))
   assertEgal(info.viewport, { width: format.width, height: format.height }, 'viewport ' + tag)
   assertEgal(info.debordementHorizontal, false, 'débordement horizontal ' + tag)
   if (!info.autresTypes || info.autresTypes.libelle !== 'Autres types') {
@@ -644,71 +406,15 @@ try {
         await seedVault(page)
         await openDashboard(page)
 
-        // Avant réel : accueil rempli tel quel.
-        verifieAvant(await releveAvant(page), format, tag)
-        await shot(page, 'avant-accueil-' + format.label + '-' + theme.label + '.png', format)
-
-        // Avant réel : barre latérale ( bureau : vue du type vide Wi-Fi ;
-        // mobile : tiroir ouvert par le bouton de menu).
-        if (mobile) {
-          await openSidebarMobile(page)
-        } else {
-          await openWifiFilter(page, false)
-        }
-        await shot(page, 'avant-barre-' + format.label + '-' + theme.label + '.png', format)
-        if (mobile) await closeSidebarMobile(page)
-        await openDashboard(page)
-        await page.waitForTimeout(400)
-
-        // Maquette après : accueil allégé (DOM temporaire, voir en-tête).
-        await maquetteAccueil(page)
-        await page.waitForTimeout(350)
+        // Après réel : accueil allégé de l'UI réelle, sans manipulation.
         verifieApresAccueil(await releveApresAccueil(page), format, tag)
         await shot(page, 'apres-accueil-' + format.label + '-' + theme.label + '.png', format)
 
-        // Retrait de la fausse recherche injectée dans la barre
-        // supérieure : la vue de liste rend la vraie, ne pas les doubler
-        // dans la capture de la barre latérale.
-        await page.evaluate(() => {
-          document.querySelectorAll('[data-u19-recherche]').forEach((el) => el.remove())
-        })
-
-        // Maquette après : barre latérale, type affiché Wi-Fi (vide).
+        // Après réel : barre latérale, type affiché Wi-Fi (vide), atteint
+        // par les vrais clics (dépliage, navigation, repliage).
         await openWifiFilter(page, mobile)
-        if (mobile) await openSidebarMobile(page)
-        await maquetteBarre(page)
-        await page.waitForTimeout(350)
         verifieApresBarre(await releveApresBarre(page), format, tag)
         await shot(page, 'apres-barre-' + format.label + '-' + theme.label + '.png', format)
-
-        // Capture d'accueil finale cohérente : retour réel au tableau de
-        // bord, puis maquette accueil + barre appliquées ensemble (sur
-        // l'accueil aucun type n'est affiché : tous les types vides sont
-        // dans le groupe replié). Écrase apres-accueil-* ci-dessus.
-        await demaquetteBarre(page)
-        if (mobile) await openSidebarMobile(page)
-        await page.locator('.sidebar').getByRole('button', { name: 'Tableau de bord' }).first().click()
-        await page.locator('.dashboard').waitFor()
-        await page.waitForTimeout(400)
-        if (mobile && (await page.locator('.sidebar.is-open').count()) > 0) {
-          await closeSidebarMobile(page)
-        }
-        await maquetteAccueil(page)
-        await maquetteBarre(page)
-        await page.waitForTimeout(350)
-        verifieApresAccueil(await releveApresAccueil(page), format, tag)
-        const barreFinale = await releveApresBarre(page)
-        console.log('PREUVE après barre sur accueil (maquette)', tag, JSON.stringify(barreFinale))
-        assertEgal(barreFinale.autresTypes?.ariaExpanded, 'false', 'groupe replié sur accueil ' + tag)
-        assertEgal(
-          [...barreFinale.typesDansGroupe].sort(
-            (a, b) => TYPES_VIDES.indexOf(a) - TYPES_VIDES.indexOf(b),
-          ),
-          TYPES_VIDES,
-          'tous les types vides regroupés sur accueil ' + tag,
-        )
-        assertEgal(barreFinale.typeCourant, null, 'aucun type affiché sur accueil ' + tag)
-        await shot(page, 'apres-accueil-' + format.label + '-' + theme.label + '.png', format)
       } finally {
         await context.close()
       }
@@ -719,4 +425,4 @@ try {
   server.kill('SIGTERM')
   setTimeout(() => { try { server.kill('SIGKILL') } catch {} }, 1500)
 }
-console.log('termine : avant reels et maquettes apres (DOM temporaire)')
+console.log('termine : captures après réelles depuis l’UI (aucune manipulation DOM)')

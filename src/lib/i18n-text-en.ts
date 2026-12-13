@@ -174,6 +174,12 @@ export const EN_TEXT: Record<string, string> = {
   'Les éléments qui exposent le plus votre coffre.':
     'The items that expose your vault the most.',
   'Points d’attention': 'Points of attention',
+  'Bienvenue dans votre coffre.': 'Welcome to your vault.',
+  'Ajoutez votre première connexion pour voir apparaître votre santé de sécurité, vos échéances et vos éléments récents.':
+    'Add your first login to see your security health, expiries and recent items appear.',
+  'Actions de sécurité': 'Security actions',
+  'Les signaux qui demandent votre attention, par priorité.':
+    'The signals that need your attention, in priority order.',
   'Voir le bilan de sécurité': 'View the security review',
   Récents: 'Recent',
   'Santé du coffre': 'Vault health',

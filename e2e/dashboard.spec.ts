@@ -11,23 +11,61 @@ async function openDashboard(page: Page) {
   await expect(page.locator('.dashboard')).toBeVisible()
 }
 
-test('affiche le tableau de bord et ouvre une catégorie de sécurité', async ({ page }) => {
+test('U19 accueil rempli : recherche, récents, actions de sécurité sans défiler, un seul Nouvel élément', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
   await createVault(page)
   await addLogin(page, 'Compte faible', 'ada', 'abc123')
   await closeDialog(page)
 
   await openDashboard(page)
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible()
-  await expect(page.locator('.dashboard__stats')).toContainText('Connexions')
-  await expect(page.locator('.dashboard__health')).toContainText('/100')
-  const storage = page.locator('.dashboard-card').filter({ hasText: 'Stockage' })
-  await expect(storage).toContainText('Coffre local à jour')
-  await expect(storage).toContainText('Dernière écriture')
-  await expect(storage).toContainText('3 sauvegardes locales tournantes')
-  const weakRow = page
+  // Ni statistiques par type, ni anneau, ni premiers pas réduits, ni
+  // stockage sans action, ni bouton propre à l’accueil.
+  await expect(page.locator('.dashboard__stats')).toHaveCount(0)
+  await expect(page.locator('.dashboard__health')).toHaveCount(0)
+  await expect(page.locator('[data-first-steps]')).toHaveCount(0)
+  await expect(
+    page.locator('.dashboard-card').filter({ hasText: 'Stockage' }),
+  ).toHaveCount(0)
+  await expect(page.locator('.dashboard__quick-actions')).toHaveCount(0)
+  await expect(
+    page.locator('.topbar').getByRole('button', { name: 'Nouvel élément' }),
+  ).toBeVisible()
+
+  const searchBox = page.locator('.topbar').getByRole('searchbox')
+  await expect(searchBox).toBeVisible()
+  const recents = page.locator('[data-dashboard-recents]')
+  await expect(recents).toContainText('Compte faible')
+  const security = page.locator('[data-security-actions]')
+  await expect(security.getByRole('heading', { name: 'Actions de sécurité' })).toBeVisible()
+  await expect(security).toContainText(
+    'Les signaux qui demandent votre attention, par priorité.',
+  )
+  await expect(security.getByRole('button', { name: /Voir le bilan de sécurité/ })).toBeVisible()
+  const weakRow = security
     .locator('.dashboard-watch__row')
     .filter({ hasText: 'Mots de passe faibles' })
   await expect(weakRow).toContainText('1')
+  // Au plus trois actions, aucun compteur à zéro.
+  const rowCount = await security.locator('.dashboard-watch__row').count()
+  expect(rowCount).toBeGreaterThanOrEqual(1)
+  expect(rowCount).toBeLessThanOrEqual(3)
+  const counterTexts = await security
+    .locator('.dashboard-watch__count')
+    .evaluateAll((els) => els.map((el) => el.textContent?.trim()))
+  expect(counterTexts).not.toContain('0')
+
+  // Ordre recherche < récents < sécurité, tout visible sans défiler à 860 px.
+  const searchBoxTop = (await searchBox.boundingBox())?.y ?? 0
+  const recentsBox = await recents.boundingBox()
+  const securityBox = await security.boundingBox()
+  expect(recentsBox).not.toBeNull()
+  expect(securityBox).not.toBeNull()
+  if (recentsBox && securityBox) {
+    expect(searchBoxTop).toBeLessThan(recentsBox.y)
+    expect(recentsBox.y).toBeLessThan(securityBox.y)
+    expect(securityBox.y + securityBox.height).toBeLessThanOrEqual(860)
+  }
 
   await weakRow.click()
   await expect(page.locator('.dashboard')).toHaveCount(0)
@@ -39,7 +77,7 @@ test('affiche le tableau de bord et ouvre une catégorie de sécurité', async (
   ).toBeVisible()
 })
 
-test('ouvre un élément et crée depuis le tableau de bord', async ({ page }) => {
+test('ouvre un élément depuis l’accueil et crée via la barre supérieure', async ({ page }) => {
   await createVault(page)
   await addLogin(page, 'GitHub', 'ada', 'abc123')
   await closeDialog(page)
@@ -53,7 +91,7 @@ test('ouvre un élément et crée depuis le tableau de bord', async ({ page }) =
 
   await openDashboard(page)
   await page
-    .locator('.dashboard__quick-actions')
+    .locator('.topbar')
     .getByRole('button', { name: 'Nouvel élément' })
     .click()
   const dialog = page.getByRole('dialog')
@@ -87,11 +125,8 @@ test('le tableau de bord est accessible sur mobile et sans débordement', async 
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth,
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight,
   }))
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
-  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight)
 
   await page
     .locator('.mobile-tabs')
@@ -137,7 +172,7 @@ test('U18 coffre vide : premiers pas à la place des statistiques, import en un 
   await expect(page.locator('.dashboard')).toBeVisible()
 })
 
-test('U18 après le premier élément : étape 1 cochée, format réduit, statistiques restaurées', async ({
+test('U19 après le premier élément : premiers pas réduits masqués, ni stats ni anneau', async ({
   page,
 }) => {
   await createVault(page)
@@ -145,20 +180,19 @@ test('U18 après le premier élément : étape 1 cochée, format réduit, statis
   await closeDialog(page)
   await openDashboard(page)
 
-  const steps = page.locator('[data-first-steps]')
-  await expect(steps).toBeVisible()
-  await expect(steps).toHaveClass(/dashboard-steps--reduced/)
-  const importer = page.locator('[data-first-step="importer"]')
-  await expect(importer).toHaveAttribute('data-state', 'fait')
-  await expect(importer).toContainText('Fait')
-  await expect(importer.getByRole('button')).toHaveCount(0)
-  await expect(importer.locator('.dashboard-steps__hint')).toBeHidden()
-  await expect(page.locator('.dashboard__stats')).toContainText('Éléments')
-  await expect(page.locator('.dashboard__health')).toContainText('/100')
+  // U19 : sur un coffre rempli, la carte « Premiers pas » réduite est
+  // masquée (le retour Réglages > Général ne redevient effectif que sur
+  // le coffre vide, comportement U18 conservé).
+  await expect(page.locator('[data-first-steps]')).toHaveCount(0)
+  await expect(page.locator('.dashboard__stats')).toHaveCount(0)
+  await expect(page.locator('.dashboard__health')).toHaveCount(0)
+  await expect(page.locator('[data-dashboard-recents]')).toContainText('GitHub')
+  await expect(page.locator('[data-security-actions]')).toBeVisible()
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Accueil' }).first().click()
-  await expect(page.locator('[data-first-steps]')).toBeVisible()
+  await expect(page.locator('[data-first-steps]')).toHaveCount(0)
+  await expect(page.locator('[data-dashboard-recents]')).toBeVisible()
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth,
@@ -208,5 +242,104 @@ test('U18 clavier : actions des rangées focusables dans l’ordre du DOM, état
       await expect(actions.nth(index + 1)).toBeFocused()
     }
   }
+})
+
+test('U19 recherche de l’accueil : la frappe bascule vers la liste filtrée', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await createVault(page)
+  await addLogin(page, 'GitHub', 'ada', 'abc123')
+  await closeDialog(page)
+  await addLogin(page, 'Forum', 'ada', 'abc123')
+  await closeDialog(page)
+  await openDashboard(page)
+
+  const searchBox = page.locator('.topbar').getByRole('searchbox')
+  await expect(searchBox).toBeVisible()
+  await searchBox.fill('Git')
+  // Même état partagé : la vue liste s’ouvre, filtrée, champ conservé.
+  await expect(page.locator('.dashboard')).toHaveCount(0)
+  await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
+  await expect(page.locator('.item-row')).toHaveCount(1)
+  await expect(searchBox).toHaveValue('Git')
+})
+
+test('U19 barre latérale : types vides groupés, type affiché visible, bascule clavier', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await createVault(page)
+  await addLogin(page, 'GitHub', 'ada', 'abc123')
+  await closeDialog(page)
+  await openDashboard(page)
+
+  const sidebar = page.locator('.sidebar')
+  const toggle = sidebar.locator('[data-other-types-toggle]')
+  await expect(toggle).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(sidebar.getByRole('button', { name: 'Wi-Fi' })).toBeHidden()
+  await expect(sidebar.getByRole('button', { name: 'Connexions' })).toBeVisible()
+
+  // Bascule au clavier (bouton natif, Entrée), contenu déplié.
+  await toggle.focus()
+  await expect(toggle).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(sidebar.getByRole('button', { name: 'Wi-Fi' })).toBeVisible()
+
+  await sidebar.getByRole('button', { name: 'Wi-Fi' }).click()
+  await expect(page.locator('.topbar__heading h1')).toContainText('Wi-Fi')
+  // Repli : le type affiché, même vide, reste visible hors du groupe.
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const wifi = sidebar.getByRole('button', { name: 'Wi-Fi' })
+  await expect(wifi).toBeVisible()
+  await expect(wifi).toHaveAttribute('aria-current', 'page')
+  const group = sidebar.locator('[data-other-types-group]')
+  await expect(group.getByRole('button', { name: 'Notes' })).toBeHidden()
+  await expect(group.getByRole('button', { name: 'Wi-Fi' })).toHaveCount(0)
+})
+
+test('U19 palette ⌘K : chaque type est listé et ouvre sa vue, même vide', async ({ page }) => {
+  await createVault(page)
+  await addLogin(page, 'GitHub', 'ada', 'abc123')
+  await closeDialog(page)
+
+  for (const label of ['Notes', 'Wi-Fi', 'Passkeys', 'Codes de secours']) {
+    await page.keyboard.press('ControlOrMeta+k')
+    const palette = page.getByRole('dialog', { name: 'Palette de commandes' })
+    await expect(palette).toBeVisible()
+    await palette.getByLabel('Rechercher un élément ou une action').fill(label)
+    await palette.getByRole('option', { name: label }).click()
+    await expect(page.getByRole('dialog', { name: 'Palette de commandes' })).toHaveCount(0)
+    await expect(page.locator('.topbar__heading h1')).toContainText(label)
+    await page
+      .locator('.sidebar')
+      .getByRole('button', { name: 'Tous les éléments' })
+      .click()
+  }
+})
+
+test('U19 390 px : accueil rempli sans débordement, onglet central seul bouton de création', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await createVault(page)
+  await addLogin(page, 'GitHub', 'ada', 'abc123')
+  await closeDialog(page)
+  await page.getByRole('button', { name: 'Accueil' }).first().click()
+  await expect(page.locator('.dashboard')).toBeVisible()
+
+  await expect(page.locator('.topbar').getByRole('searchbox')).toBeVisible()
+  await expect(page.locator('[data-dashboard-recents]')).toContainText('GitHub')
+  await expect(page.locator('[data-security-actions]')).toBeVisible()
+  await expect(page.locator('.dashboard__quick-actions')).toHaveCount(0)
+  await expect(page.locator('.mobile-tab-create')).toBeVisible()
+
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth,
+  }))
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+
+  // La recherche mobile bascule aussi vers la liste filtrée.
+  await page.locator('.topbar').getByRole('searchbox').fill('Git')
+  await expect(page.locator('.dashboard')).toHaveCount(0)
+  await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
 })
 

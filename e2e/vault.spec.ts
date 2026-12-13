@@ -4,6 +4,7 @@ import {
   closeDialog,
   createVault,
   expandMoreOptions,
+  expandOtherTypes,
   openSettings,
   showItems,
   sortItems,
@@ -69,6 +70,8 @@ test.describe('coffre et éléments', () => {
     await closeDialog(page)
 
     const sidebar = page.locator('.sidebar')
+    // U19 : « Comptes et cartes » est vide, il est dans « Autres types ».
+    await expandOtherTypes(page)
     await sidebar.getByRole('button', { name: /^Comptes et cartes/ }).click()
     await expect(page.locator('.item-row')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Aucun résultat' })).toBeVisible()
@@ -95,6 +98,7 @@ test.describe('coffre et éléments', () => {
 
   test('affiche « Aucun élément » pour une catégorie vide', async ({ page }) => {
     await createVault(page)
+    await expandOtherTypes(page)
     await page
       .locator('.sidebar')
       .getByRole('button', { name: /^Comptes et cartes/ })

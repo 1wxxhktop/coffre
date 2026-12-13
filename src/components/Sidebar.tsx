@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CalendarClock,
@@ -86,6 +86,35 @@ const FILTER_KEYS: Record<ItemFilter, MessageKey> = {
   trash: 'filter.trash',
 }
 
+// Types d’éléments regroupés sous « Autres types » quand ils sont vides
+// (U19) : les vues (tous, récents, expirés, favoris) et la corbeille
+// restent toujours directes.
+const TYPE_FILTERS: ItemFilter[] = [
+  'login',
+  'note',
+  'identity',
+  'bank-account',
+  'passkey',
+  'ssh-key',
+  'wifi',
+  'api-credential',
+  'software-license',
+  'document',
+  'recovery-codes',
+]
+
+// Préférence locale d’appareil, comme le thème ou les premiers pas :
+// aucun contenu du coffre, jamais synchronisée.
+const OTHER_TYPES_KEY = 'coffre:sidebar-other-types:expanded:v1'
+
+function otherTypesExpandedStored(): boolean {
+  try {
+    return localStorage.getItem(OTHER_TYPES_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 const FILTERS: Array<{ id: ItemFilter; icon: LucideIcon }> = [
   { id: 'all', icon: KeyRound },
   { id: 'recent', icon: History },
@@ -162,6 +191,24 @@ export function Sidebar({
     return active.filter((item) => item.type === id).length
   }
 
+  const [otherExpanded, setOtherExpanded] = useState<boolean>(() =>
+    otherTypesExpandedStored(),
+  )
+  const otherGroupId = useId()
+
+  const toggleOtherTypes = () => {
+    setOtherExpanded((previous) => {
+      const next = !previous
+      try {
+        if (next) localStorage.setItem(OTHER_TYPES_KEY, '1')
+        else localStorage.removeItem(OTHER_TYPES_KEY)
+      } catch {
+        // Le stockage des préférences peut être indisponible (mode privé).
+      }
+      return next
+    })
+  }
+
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose
@@ -219,6 +266,60 @@ export function Sidebar({
       }
     }
   }, [compact, open])
+
+  // U19 : un type sans élément entre dans « Autres types » ; dès son
+  // premier élément il en sort. Le type affiché est extrait du groupe le
+  // temps de son affichage, sans modifier la préférence mémorisée.
+  const isOtherEntry = (entry: { id: ItemFilter }, count: number) =>
+    TYPE_FILTERS.includes(entry.id) &&
+    count === 0 &&
+    (dashboardActive || filter !== entry.id)
+  const entriesWithCount = FILTERS.map((entry) => ({
+    entry,
+    count: countFor(entry.id),
+  }))
+  const otherEntries = entriesWithCount.filter(({ entry, count }) =>
+    isOtherEntry(entry, count),
+  )
+  const directEntries = entriesWithCount.filter(
+    ({ entry, count }) => !isOtherEntry(entry, count),
+  )
+  const trashEntry = directEntries.find(({ entry }) => entry.id === 'trash')
+  const directBeforeTrash = directEntries.filter(
+    ({ entry }) => entry.id !== 'trash',
+  )
+
+  const renderFilterItem = ({
+    entry,
+    count,
+  }: {
+    entry: (typeof FILTERS)[number]
+    count: number
+  }) => {
+    const Icon = entry.icon
+    return (
+      <button
+        key={entry.id}
+        type="button"
+        className={`sidebar__item ${
+          !dashboardActive && filter === entry.id ? 'is-active' : ''
+        } ${entry.id === 'trash' ? 'sidebar__item--trash' : ''}`}
+        aria-current={
+          !dashboardActive && filter === entry.id ? 'page' : undefined
+        }
+        aria-label={t(FILTER_KEYS[entry.id])}
+        title={t(FILTER_KEYS[entry.id])}
+        onClick={() => {
+          onFilterChange(entry.id)
+          onClose()
+        }}
+      >
+        <Icon size={17} />
+        <span>{t(FILTER_KEYS[entry.id])}</span>
+        {count > 0 && <span className="sidebar__count">{count}</span>}
+      </button>
+    )
+  }
 
   return (
     <>
@@ -366,32 +467,33 @@ export function Sidebar({
 
           <nav className="sidebar__nav" aria-label={t('sidebar.filters')}>
             <span className="sidebar__section-label">{t('sidebar.library')}</span>
-            {FILTERS.map((entry) => {
-              const Icon = entry.icon
-              const count = countFor(entry.id)
-              return (
+            {directBeforeTrash.map(renderFilterItem)}
+            {otherEntries.length > 0 && (
+              <>
                 <button
-                  key={entry.id}
                   type="button"
-                  className={`sidebar__item ${
-                    !dashboardActive && filter === entry.id ? 'is-active' : ''
-                  } ${entry.id === 'trash' ? 'sidebar__item--trash' : ''}`}
-                  aria-current={
-                    !dashboardActive && filter === entry.id ? 'page' : undefined
-                  }
-                  aria-label={t(FILTER_KEYS[entry.id])}
-                  title={t(FILTER_KEYS[entry.id])}
-                  onClick={() => {
-                    onFilterChange(entry.id)
-                    onClose()
-                  }}
+                  className="sidebar__item sidebar__other-toggle"
+                  data-other-types-toggle
+                  aria-expanded={otherExpanded}
+                  aria-controls={otherGroupId}
+                  aria-label={t('sidebar.otherTypes')}
+                  title={t('sidebar.otherTypes')}
+                  onClick={toggleOtherTypes}
                 >
-                  <Icon size={17} />
-                  <span>{t(FILTER_KEYS[entry.id])}</span>
-                  {count > 0 && <span className="sidebar__count">{count}</span>}
+                  <ChevronDown size={17} className="sidebar__other-chevron" aria-hidden="true" />
+                  <span>{t('sidebar.otherTypes')}</span>
                 </button>
-              )
-            })}
+                <div
+                  id={otherGroupId}
+                  className="sidebar__other-types"
+                  data-other-types-group
+                  hidden={!otherExpanded}
+                >
+                  {otherEntries.map(renderFilterItem)}
+                </div>
+              </>
+            )}
+            {trashEntry && renderFilterItem(trashEntry)}
           </nav>
 
         </div>

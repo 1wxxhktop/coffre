@@ -315,7 +315,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
 | U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19.0 | M | Livré | #213 ; non publié |
-| U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | #217 ; maquettes et note de conception à valider avant implémentation |
+| U19 | Accueil et barre latérale allégés | P1 | 0.19.0 | M | Livré | #217 ; arbitrages mainteneur appliqués sur les maquettes ; rail 64 px et palette ⌘K couverts par tests ; captures après réelles dans docs/screenshots/u19/ |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
@@ -403,39 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U19 — Accueil et barre latérale allégés
-
-**Pourquoi**
-
-L’accueil répète la barre latérale (compteurs par type) et affiche deux fois
-« Nouvel élément ». La barre latérale liste tous les types, même vides.
-
-**Conception**
-
-- **Accueil** d’un coffre rempli, dans cet ordre : recherche, comptes récents,
-  trois actions de sécurité au plus, puis l’état des sauvegardes et de la
-  synchronisation s’il demande une action.
-- Un seul bouton « Nouvel élément » par écran. Les compteurs à zéro
-  disparaissent.
-- **Barre latérale** : les types sans élément sont regroupés sous « Autres
-  types », repliés par défaut. Un type apparaît dès son premier élément. L’état
-  replié est une préférence locale.
-- Le type affiché reste visible même s’il est vide, pour ne jamais perdre sa
-  position.
-- La palette `⌘K` et le rail de 64 px donnent toujours accès à tous les types.
-
-**Critères d’acceptation**
-
-- En 1366 × 860, l’accueil montre la recherche, les récents et les actions de
-  sécurité sans défiler.
-- Aucun type d’élément ne devient inaccessible à la souris, au clavier ou sur
-  mobile.
-
-**Tests**
-
-Adapter `dashboard.spec.ts`, `Sidebar.test.ts`, `Dashboard.test.ts` et
-`e2e/helpers.ts` ; ajouter le passage d’un type de vide à non vide.
 
 ### Piste R — Remplissage
 
