@@ -144,4 +144,14 @@ describe('partage hors ligne', () => {
       openOfflineShare(JSON.stringify(parsed), share.keyWords),
     ).rejects.toThrow(OfflineShareError)
   })
+  it('refuse une expiration vide présente dans le fichier', async () => {
+    const expiresAt = new Date(Date.now() + 60_000).toISOString()
+    const share = await createOfflineShare(login(), expiresAt)
+    const parsed = JSON.parse(share.content) as { expiresAt?: string }
+    parsed.expiresAt = ''
+    await expect(
+      openOfflineShare(JSON.stringify(parsed), share.keyWords),
+    ).rejects.toThrow(OfflineShareError)
+  })
+
 })
