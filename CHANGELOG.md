@@ -3,13 +3,13 @@
 ## Non publié
 
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
-  son poids brut (839 183 → 366 614 o ; gzip 265 743 → 102 840 o). Les
+  son poids brut (839 183 → 367 326 o ; gzip 265 743 → 102 976 o). Les
   catalogues anglais et l’écran du coffre déverrouillé sont chargés à la
   demande depuis des chunks précachés par le service worker : le premier
   lancement en anglais charge son catalogue avant le premier rendu (aucun
   flash en français), un changement de langue garde l’ancienne langue
   affichée jusqu’à ce que la nouvelle soit prête, et le tout fonctionne
-  hors ligne. Les budgets de poids O11 sont abaissés d’autant (mesures
+  hors ligne ; si le chunk du coffre échoue à se charger, un écran de repli propose de recharger la page sans toucher aux données. Les budgets de poids O11 sont abaissés d’autant (mesures
   dans `docs/QA-FINAL.md` §8). Format `.coffre` inchangé.
 
 - Premier lancement en trois étapes (U18) : sur un coffre vide, l’accueil
