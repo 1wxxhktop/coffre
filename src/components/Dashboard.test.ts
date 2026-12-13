@@ -3,6 +3,14 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
+vi.mock('../state/SettingsProvider', () => ({
+  useSettings: () => ({ settings: { backupLastSuccessAt: null } }),
+}))
+
+vi.mock('../state/VaultProvider', () => ({
+  useVault: () => ({ file: null }),
+}))
+
 vi.mock('../state/I18nProvider', () => ({
   useI18n: () => ({
     tt: (text: string) => text,

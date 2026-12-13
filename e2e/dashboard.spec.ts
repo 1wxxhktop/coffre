@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addLogin, closeDialog, createVault } from './helpers'
+import { addLogin, closeDialog, createVault, openSettings } from './helpers'
 
 async function openDashboard(page: Page) {
   const sidebarButton = page.getByRole('button', { name: 'Tableau de bord' }).first()
@@ -103,3 +103,110 @@ test('le tableau de bord est accessible sur mobile et sans débordement', async 
   await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
   await expect(page.locator('.dashboard')).toHaveCount(0)
 })
+
+test('U18 coffre vide : premiers pas à la place des statistiques, import en un clic', async ({
+  page,
+}) => {
+  await createVault(page)
+
+  const steps = page.locator('[data-first-steps]')
+  await expect(steps).toBeVisible()
+  await expect(steps.getByRole('heading', { name: 'Premiers pas' })).toBeVisible()
+  const importer = page.locator('[data-first-step="importer"]')
+  const recuperation = page.locator('[data-first-step="recuperation"]')
+  await expect(importer).toContainText('Importer vos mots de passe')
+  await expect(importer).toHaveAttribute('data-state', 'a-faire')
+  await expect(importer).toContainText('À faire')
+  await expect(recuperation).toContainText('Prévoir la récupération')
+  await expect(recuperation).toHaveAttribute('data-state', 'a-faire')
+  // Harnais web : l’extension est indisponible, son étape est masquée.
+  await expect(page.locator('[data-first-step="extension"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Installer l’extension' })).toHaveCount(0)
+  // Aucun zéro, anneau ni score vide tant qu’il n’y a rien à mesurer.
+  await expect(page.locator('.dashboard__stats')).toHaveCount(0)
+  await expect(page.locator('.dashboard__health')).toHaveCount(0)
+  await expect(page.locator('.dashboard__grid')).toHaveCount(0)
+  await expect(page.locator('.dashboard')).not.toContainText('Aucune connexion analysée')
+
+  await importer.getByRole('button', { name: 'Importer', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Sauvegarde et import' })).toBeVisible()
+  await closeDialog(page)
+  // Retour à l'accueil après fermeture de la page d'import.
+  await expect(steps).toBeVisible()
+  await expect(page.locator('.dashboard')).toBeVisible()
+})
+
+test('U18 après le premier élément : étape 1 cochée, format réduit, statistiques restaurées', async ({
+  page,
+}) => {
+  await createVault(page)
+  await addLogin(page, 'GitHub', 'ada', 'abc123')
+  await closeDialog(page)
+  await openDashboard(page)
+
+  const steps = page.locator('[data-first-steps]')
+  await expect(steps).toBeVisible()
+  await expect(steps).toHaveClass(/dashboard-steps--reduced/)
+  const importer = page.locator('[data-first-step="importer"]')
+  await expect(importer).toHaveAttribute('data-state', 'fait')
+  await expect(importer).toContainText('Fait')
+  await expect(importer.getByRole('button')).toHaveCount(0)
+  await expect(importer.locator('.dashboard-steps__hint')).toBeHidden()
+  await expect(page.locator('.dashboard__stats')).toContainText('Éléments')
+  await expect(page.locator('.dashboard__health')).toContainText('/100')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Accueil' }).first().click()
+  await expect(page.locator('[data-first-steps]')).toBeVisible()
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth,
+  }))
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+})
+
+test('U18 masquer puis retrouver les premiers pas dans Réglages > Général', async ({
+  page,
+}) => {
+  await createVault(page)
+  await page
+    .locator('[data-first-steps]')
+    .getByRole('button', { name: 'Masquer' })
+    .click()
+  await expect(page.locator('[data-first-steps]')).toHaveCount(0)
+
+  const settings = await openSettings(page, 'Général')
+  const reafficher = settings.getByRole('button', {
+    name: 'Réafficher les premiers pas',
+  })
+  await expect(reafficher).toBeVisible()
+  await reafficher.click()
+  await expect(reafficher).toHaveCount(0)
+  await closeDialog(page)
+
+  await expect(page.locator('[data-first-steps]')).toBeVisible()
+})
+
+test('U18 clavier : actions des rangées focusables dans l’ordre du DOM, état en texte', async ({
+  page,
+}) => {
+  await createVault(page)
+  const card = page.locator('[data-first-steps]')
+  const actions = card.getByRole('button')
+  const labels = await actions.evaluateAll((buttons) =>
+    buttons.map((button) => button.textContent.trim()),
+  )
+  expect(labels).toEqual(['Masquer', 'Importer', 'Ajouter à la main', 'Prévoir la récupération'])
+  await expect(page.locator('[data-first-step="importer"]')).toContainText('À faire')
+
+  for (let index = 0; index < labels.length; index += 1) {
+    await actions.nth(index).focus()
+    await expect(actions.nth(index)).toBeFocused()
+    if (index + 1 < labels.length) {
+      await page.keyboard.press('Tab')
+      await expect(actions.nth(index + 1)).toBeFocused()
+    }
+  }
+})
+

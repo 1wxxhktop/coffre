@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   CalendarClock,
@@ -21,6 +22,20 @@ import {
 } from 'lucide-react'
 import { ItemIcon } from './ItemIcon'
 import { useI18n } from '../state/I18nProvider'
+import { useSettings } from '../state/SettingsProvider'
+import { useVault } from '../state/VaultProvider'
+import {
+  extensionInstallInfo,
+  hasExtensionPairing,
+} from '../lib/extensionInstall'
+import {
+  deriveFirstSteps,
+  FIRST_STEPS_VISIBILITY_EVENT,
+  firstStepsHidden,
+  setFirstStepsHidden,
+  type FirstStepId,
+} from '../lib/firstSteps'
+import { isDesktopRuntime, isMobileRuntime } from '../lib/platform'
 import { formatDate, formatDateTime } from '../lib/settings'
 import {
   expiryBadgeLabel,
@@ -65,7 +80,7 @@ interface DashboardProps {
   onOpenFilter: (filter: ItemFilter) => void
   onOpenVault: (vaultId: string) => void
   onAddVault: () => void
-  onOpenSettings: (page?: 'sync') => void
+  onOpenSettings: (page?: 'sync' | 'backup' | 'security') => void
 }
 
 interface WatchCategory {
@@ -99,6 +114,49 @@ export function Dashboard({
   onOpenSettings,
 }: DashboardProps) {
   const { tt } = useI18n()
+  const { settings } = useSettings()
+  const { file } = useVault()
+  const [extensionPaired, setExtensionPaired] = useState(false)
+  // Hors desktop Tauri (web, mobile), l'étape extension n'existe pas :
+  // disponibilité fausse dès le premier rendu, sans flash transitoire.
+  const [extensionAvailable, setExtensionAvailable] = useState<boolean | null>(() =>
+    isDesktopRuntime() ? null : false,
+  )
+  const [stepsHidden, setStepsHidden] = useState(() => firstStepsHidden())
+  const mobileRuntime = isMobileRuntime()
+
+  // État réel de l’extension : même sources qu’ExtensionOnboarding
+  // (copie gérée disponible + appairage existant). Sur le web et sur mobile,
+  // la disponibilité retombe à faux et l’étape disparaît.
+  useEffect(() => {
+    if (mobileRuntime) return
+    let cancelled = false
+    const refresh = () =>
+      Promise.all([extensionInstallInfo(), hasExtensionPairing()])
+        .then(([info, paired]) => {
+          if (cancelled) return
+          setExtensionAvailable(info.available)
+          setExtensionPaired(paired)
+        })
+        .catch(() => undefined)
+    void refresh()
+    const onPaired = () => {
+      void hasExtensionPairing()
+        .then((paired) => {
+          if (!cancelled) setExtensionPaired(paired)
+        })
+        .catch(() => undefined)
+    }
+    const onVisibility = () => setStepsHidden(firstStepsHidden())
+    window.addEventListener('coffre:bridge-paired', onPaired)
+    window.addEventListener(FIRST_STEPS_VISIBILITY_EVENT, onVisibility)
+    return () => {
+      cancelled = true
+      window.removeEventListener('coffre:bridge-paired', onPaired)
+      window.removeEventListener(FIRST_STEPS_VISIBILITY_EVENT, onVisibility)
+    }
+  }, [mobileRuntime])
+
   const activeItems = items.filter((item) => !item.deletedAt)
   const lowRecovery = lowRecoveryCodeItems(activeItems)
   const pendingConflicts = pendingConflictItems(items)
@@ -256,9 +314,52 @@ export function Dashboard({
     { id: 'trash', label: 'Corbeille', value: trashed, icon: Trash2, filter: 'trash' },
   ]
 
+  const isEmpty = activeItems.length === 0
+  const firstSteps = deriveFirstSteps({
+    activeItemCount: activeItems.length,
+    extensionPaired,
+    extensionAvailable,
+    isMobile: mobileRuntime,
+    backupLastSuccessAt: settings.backupLastSuccessAt,
+    hasRecoveryPhrase: Boolean(file?.recovery),
+  })
+  const stepsReduced = firstSteps.mode === 'reduced'
+  const firstStepsSubtitle = stepsReduced
+    ? firstSteps.remainingCount === 0
+      ? tt('Toutes les étapes sont faites.')
+      : firstSteps.remainingCount === 1
+        ? tt('Plus qu’une étape pour être prêt.')
+        : tt('Plus que {count} étapes pour être prêt.').replace(
+            '{count}',
+            String(firstSteps.remainingCount),
+          )
+    : `${tt('Pour bien démarrer.')} ${tt('{done} sur {total} étapes faites.')
+        .replace('{done}', String(firstSteps.doneCount))
+        .replace('{total}', String(firstSteps.steps.length))}`
+  const stepTexts: Record<FirstStepId, { title: string; hint: string }> = {
+    importer: {
+      title: tt('Importer vos mots de passe'),
+      hint: tt('ou ajoutez le premier à la main'),
+    },
+    extension: {
+      title: tt('Installer l’extension'),
+      hint: tt('pour remplir vos connexions dans le navigateur'),
+    },
+    recuperation: {
+      title: tt('Prévoir la récupération'),
+      hint: tt('sauvegarde .coffre ou phrase de récupération'),
+    },
+  }
+  const primaryActionClass = stepsReduced
+    ? 'link-button dashboard-steps__action'
+    : 'button button--primary button--sm'
+  const secondaryActionClass = stepsReduced
+    ? 'link-button dashboard-steps__action'
+    : 'button button--secondary button--sm'
+
   return (
     <div className="dashboard">
-      <section className="dashboard__hero">
+      <section className={`dashboard__hero${isEmpty ? ' dashboard__hero--single' : ''}`}>
         <div className="dashboard__hero-copy">
           <span className="eyebrow">{tt('Vue d’ensemble')}</span>
           <h2>
@@ -303,6 +404,7 @@ export function Dashboard({
           </div>
         </div>
 
+        {!isEmpty && (
         <div className={`dashboard__health dashboard__health--${scoreTone}`}>
           <div className="dashboard__ring-wrap">
             <svg viewBox="0 0 120 120" className="dashboard__ring" aria-hidden="true">
@@ -335,6 +437,7 @@ export function Dashboard({
             </button>
           </div>
         </div>
+        )}
       </section>
 
       {pendingConflicts.length > 0 && (
@@ -404,6 +507,106 @@ export function Dashboard({
         </div>
       )}
 
+      {!stepsHidden && (
+        <section
+          className={`dashboard-card dashboard-steps${stepsReduced ? ' dashboard-steps--reduced' : ''}`}
+          data-first-steps
+          aria-label={tt('Premiers pas')}
+        >
+          <header className="dashboard-card__head">
+            <div>
+              <h3>{tt('Premiers pas')}</h3>
+              <p>{firstStepsSubtitle}</p>
+            </div>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setFirstStepsHidden(true)
+                setStepsHidden(true)
+              }}
+            >
+              {tt('Masquer')}
+            </button>
+          </header>
+          <div className="dashboard-steps__list">
+            {firstSteps.steps.map((step, index) => (
+              <div
+                key={step.id}
+                className={`dashboard-steps__row${step.done ? ' is-done' : ''}`}
+                data-first-step={step.id}
+                data-state={step.done ? 'fait' : 'a-faire'}
+              >
+                <span className="dashboard-steps__icon" aria-hidden="true">
+                  {step.done ? '✓' : index + 1}
+                </span>
+                <span className="dashboard-steps__body">
+                  <strong>{stepTexts[step.id].title}</strong>
+                  <small className="dashboard-steps__hint">{stepTexts[step.id].hint}</small>
+                </span>
+                <span className="dashboard-steps__state">
+                  {step.done ? tt('Fait') : tt('À faire')}
+                </span>
+                {!step.done && step.id === 'importer' && (
+                  <span className="dashboard-steps__actions">
+                    <button
+                      type="button"
+                      className={primaryActionClass}
+                      onClick={() => onOpenSettings('backup')}
+                    >
+                      {tt('Importer')}
+                    </button>
+                    <button
+                      type="button"
+                      className={secondaryActionClass}
+                      onClick={onNewItem}
+                      disabled={readOnly}
+                    >
+                      {tt('Ajouter à la main')}
+                    </button>
+                  </span>
+                )}
+                {!step.done && step.id === 'extension' && (
+                  <span className="dashboard-steps__actions">
+                    <button
+                      type="button"
+                      className={secondaryActionClass + ' dashboard-steps__action--extension'}
+                      onClick={() =>
+                        window.dispatchEvent(new Event('coffre:extension-onboarding'))
+                      }
+                    >
+                      {tt('Installer l’extension')}
+                    </button>
+                  </span>
+                )}
+                {!step.done && step.id === 'recuperation' && (
+                  <span className="dashboard-steps__actions">
+                    <button
+                      type="button"
+                      className={secondaryActionClass}
+                      onClick={() => onOpenSettings('security')}
+                    >
+                      {tt('Prévoir la récupération')}
+                    </button>
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="dashboard-storage-note">
+            {stepsReduced
+              ? tt(
+                  'Ces étapes se cochent toutes seules dès qu’elles sont faites. Vous pourrez les retrouver dans les réglages.',
+                )
+              : tt(
+                  'Chaque étape se coche dès qu’elle est vraiment faite. Vous pourrez masquer ces étapes et les retrouver dans les réglages.',
+                )}
+          </p>
+        </section>
+      )}
+
+      {!isEmpty && (
+      <>
       <section
         className="dashboard__stats"
         aria-label={tt('Statistiques du coffre')}
@@ -696,6 +899,8 @@ export function Dashboard({
           </section>
         </div>
       </div>
+      </>
+      )}
     </div>
   )
 }
