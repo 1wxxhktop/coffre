@@ -202,7 +202,38 @@ l'écran ouvert après déverrouillage (`VaultApp.tsx` et ses imports
 statiques : accueil, barre latérale, ligne d'élément, palette,
 ponts). Les gros dialogues (`ItemDialog`, `SettingsDialog`…)
 sont déjà en `lazy()` et hors premier écran.
-### Vitesse (100 / 1 000 / 10 000 éléments)
+
+#### U26 — mesure après (13 décembre 2026, mêmes machine et commandes)
+
+Stratégie : le catalogue anglais des clés part dans `i18n-en.ts` et celui
+des textes sources dans `i18n-text-en.ts`, chargés par
+`loadLocale('en')` ; `main.tsx` attend ce chargement avant le premier
+rendu quand la langue enregistrée est l'anglais, et `I18nProvider` garde
+l'ancienne langue entièrement affichée tant que la nouvelle n'est pas
+prête (repli français cohérent en cas d'échec du chunk). L'écran ouvert
+après déverrouillage (`VaultApp` et son accueil, sa barre latérale, sa
+liste et ses ponts) passe en `lazy()` dans `App.tsx`, avec l'écran de
+chargement existant en repli. Les trois chunks (`VaultApp` 202,06 Ko,
+`i18n-en` 26,45 Ko, `i18n-text-en` 72,77 Ko au sens Vite) sont précachés
+par le service worker (38 entrées contre 34 avant) : aucun réseau n'est
+attendu, y compris hors ligne au premier lancement.
+
+| Métrique | Avant U26 | Après U26 | Écart |
+| --- | ---: | ---: | ---: |
+| Total premier écran, brut | 1 379 967 o | 1 081 803 o | −21,6 % |
+| Total premier écran, gzip | 409 691 o | 312 340 o | −23,8 % |
+| Fichier principal, brut | 839 183 o | 366 614 o | **−56,3 %** |
+| Fichier principal, gzip | 265 743 o | 102 840 o | **−61,3 %** |
+
+Le fichier principal perd donc plus du double de l'objectif de 25 %.
+Budgets O11 abaissés sur la mesure après (+ 3 %, arrondi au Ko
+supérieur) : 1 089 / 315 / 369 / 104 Ko contre 1 371 / 407 / 827 / 262 Ko
+avant — jamais relevés. Vérifié le 13 décembre 2026 : `bun run budget`
+vert sur le build après ; e2e headless `i18n` (changement FR→EN,
+écran de déverrouillage anglais, déverrouillage) et `dashboard` verts ;
+build de production servi en local avec la langue enregistrée en anglais
+dès le départ : `lang="en"`, titre anglais, aucun texte français visible
+au premier affichage ; suite unitaire complète verte (1 175 tests).### Vitesse (100 / 1 000 / 10 000 éléments)
 
 Commande : `bun run bench:report` (`scripts/bench-report.ts`, qui
 réutilise les APIs de `bench-vault.ts` et `bench-unlock.ts`).

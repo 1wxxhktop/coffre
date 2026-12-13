@@ -5,13 +5,15 @@
  * Mesure les fichiers JS/CSS sous /assets/ cités par dist/index.html
  * (script d'entrée, modulepreload et feuilles de style) et échoue si
  * l'un des seuils est dépassé. Les seuils valent la mesure du build réel
- * du 11 décembre 2026 (base 7324c1c) augmentée de 3 %, arrondie au Ko
- * supérieur :
+ * du 13 décembre 2026 (U26, base 2cf8c94) augmentée de 3 %, arrondie au
+ * Ko supérieur. U26 a abaissé les seuils O11 du 11 décembre 2026
+ * (1 371 / 407 / 827 / 262 Ko), jamais relevés : le catalogue anglais et
+ * l'écran déverrouillé sont sortis du fichier principal.
  *
- *   - total premier écran brut : 1 362 317 o -> budget 1 371 Ko
- *   - total premier écran gzip :   404 110 o -> budget   407 Ko
- *   - plus gros JS brut         :   822 051 o -> budget   827 Ko
- *   - plus gros JS gzip         :   260 276 o -> budget   262 Ko
+ *   - total premier écran brut : 1 081 803 o -> budget 1 089 Ko
+ *   - total premier écran gzip :   312 340 o -> budget   315 Ko
+ *   - plus gros JS brut         :   366 614 o -> budget   369 Ko
+ *   - plus gros JS gzip         :   102 840 o -> budget   104 Ko
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -32,10 +34,10 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1371,
-  totalGzip: 407,
-  principalBrut: 827,
-  principalGzip: 262,
+  totalBrut: 1089,
+  totalGzip: 315,
+  principalBrut: 369,
+  principalGzip: 104,
 }
 
 const KIB = 1024

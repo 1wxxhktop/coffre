@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AlertTriangle, LoaderCircle, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { AuthScreen } from './components/AuthScreen'
-import { VaultApp } from './components/VaultApp'
 import { Brand } from './components/Brand'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { NativeBridge } from './components/NativeBridge'
@@ -21,6 +20,14 @@ import { ToastProvider } from './state/ToastProvider'
 import { listLocalBackups, type LocalBackupInfo } from './lib/storage'
 import { pluralKey } from './lib/i18n'
 import { formatDateTime } from './lib/settings'
+
+// U26 : l'écran du coffre déverrouillé (accueil, liste, barre latérale,
+// ponts…) n'est chargé qu'après le déverrouillage. Le chunk est précaché
+// par le service worker : aucun réseau, et le premier écran (création /
+// déverrouillage) ne paie plus son poids.
+const VaultApp = lazy(() =>
+  import('./components/VaultApp').then((module) => ({ default: module.VaultApp })),
+)
 
 export default function App() {
   return (
@@ -59,7 +66,9 @@ function Root() {
   if (status === 'empty' || status === 'locked') return <AuthScreen />
   return (
     <>
-      <VaultApp />
+      <Suspense fallback={<Splash />}>
+        <VaultApp />
+      </Suspense>
       <AndroidUpdateOptIn />
     </>
   )

@@ -2,6 +2,15 @@
 
 ## Non publié
 
+- Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
+  son poids brut (839 183 → 366 614 o ; gzip 265 743 → 102 840 o). Les
+  catalogues anglais et l’écran du coffre déverrouillé sont chargés à la
+  demande depuis des chunks précachés par le service worker : le premier
+  lancement en anglais charge son catalogue avant le premier rendu (aucun
+  flash en français), un changement de langue garde l’ancienne langue
+  affichée jusqu’à ce que la nouvelle soit prête, et le tout fonctionne
+  hors ligne. Les budgets de poids O11 sont abaissés d’autant (mesures
+  dans `docs/QA-FINAL.md` §8). Format `.coffre` inchangé.
 - Extension (P19, constats EXT-02/07/08) : l’appairage natif est lié aux clés.
   Le code à six chiffres devient un SAS calculé depuis un transcript ordonné
   (version, rôles, kind, recover, deux clés publiques) que l’extension, le

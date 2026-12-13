@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
 import { loadSettings } from './lib/settings'
+import { loadLocale } from './lib/i18n'
 import { currentWindowChrome } from './lib/windowChrome'
 import { isMobileRuntime } from './lib/platform'
 
@@ -33,8 +34,21 @@ const initialTheme =
 document.documentElement.dataset.theme = initialTheme
 document.documentElement.style.colorScheme = initialTheme
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// U26 : quand la langue enregistrée est l'anglais, son catalogue (chunk
+// séparé, précaché hors ligne par le service worker) est chargé avant le
+// premier rendu pour ne montrer aucun flash en français. En cas d'échec,
+// l'application démarre en français plutôt que de rester bloquée.
+async function start(): Promise<void> {
+  try {
+    await loadLocale(initialSettings.language)
+  } catch {
+    // Repli : `I18nProvider` réessaiera et gardera le français en attendant.
+  }
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}
+
+void start()
