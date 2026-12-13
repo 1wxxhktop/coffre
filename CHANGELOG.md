@@ -11,8 +11,10 @@
   types, noms et tailles des pièces jointes), doublons choisis élément
   par élément (« Ignorer » par défaut, « Importer une copie » suffixée,
   jamais de remplacement), confirmation explicite par case avant toute
-  écriture, rapport regroupé par raison avec les champs ignorés nommés
-  élément par élément, puis rappel de supprimer le fichier exporté —
+  écriture, rapport regroupé par raison (doublons et pièces jointes
+  nommés élément par élément ; avertissements généraux du fichier
+  listés tels quels avec leur raison), puis rappel de supprimer le
+  fichier exporté —
   fermable, mais réaffiché à l’accueil tant qu’il n’est pas acquitté
   (état local seul). Le fichier lu et le mot de passe d’export ne sont
   jamais conservés ; l’abandon après lecture demande une courte

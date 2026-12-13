@@ -180,6 +180,27 @@ export function buildMigrationFinalDrafts(
   }
 }
 
+/**
+ * Signature de l'ensemble final confirmé : coffre de destination et
+ * brouillons après choix de doublons (titres — la copie suffixée change
+ * le titre —, types et index d'origine). Aucun champ secret n'entre dans
+ * la signature. Tout changement de choix ou de destination produit une
+ * autre signature et invalide la confirmation cochée pour l'ancienne.
+ */
+export function migrationConfirmationSignature(
+  vaultId: string,
+  final: Pick<MigrationFinalDrafts, 'drafts' | 'sourceIndexes'>,
+): string {
+  return JSON.stringify({
+    vaultId,
+    entries: final.drafts.map((draft, index) => [
+      final.sourceIndexes[index] ?? -1,
+      draft.type,
+      draft.title,
+    ]),
+  })
+}
+
 export interface MigrationDroppedAttachment {
   itemIndex: number
   title: string
@@ -237,9 +258,12 @@ export interface MigrationReportGroup {
 
 /**
  * Rapport de l'étape 6, regroupé par raison : doublons ignorés (choix de
- * l'étape 4), pièces jointes non reprises, puis avertissements des
- * parseurs et du coffre tels quels — ils nomment déjà l'élément ou le
- * champ ignoré quand le parseur le connaît. Les groupes vides sont omis.
+ * l'étape 4) et pièces jointes non reprises, nommés élément par élément,
+ * puis les avertissements généraux des parseurs et du coffre, listés tels
+ * quels avec leur raison : ce sont des messages agrégés (ex. passkeys
+ * Proton, pièces Enpass, corbeilles) que le parseur ne rattache pas à un
+ * élément précis ; ils sont donc présentés comme des avertissements du
+ * fichier, sans titre inventé. Les groupes vides sont omis.
  */
 export function buildMigrationReport(input: {
   skippedDuplicates: readonly MigrationPreviewEntry[]

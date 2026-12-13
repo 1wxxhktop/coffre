@@ -80,6 +80,7 @@ import {
   buildMigrationReport,
   clearPendingMigrationDeleteReminder,
   findMigrationDuplicateIndexes,
+  migrationConfirmationSignature,
   remapMigrationAttachments,
   setPendingMigrationDeleteReminder,
   type MigrationDuplicateChoice,
@@ -192,8 +193,9 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const [migrationStep, setMigrationStep] = useState(1)
   const [migrationManager, setMigrationManager] = useState<ImportSource | 'unknown' | null>(null)
   const [duplicateChoices, setDuplicateChoices] = useState<Record<number, MigrationDuplicateChoice>>({})
-  const [migrationConfirmed, setMigrationConfirmed] = useState(false)
+  const [confirmedSignature, setConfirmedSignature] = useState<string | null>(null)
   const [abandonConfirm, setAbandonConfirm] = useState(false)
+  const [abandonClosesAfterReset, setAbandonClosesAfterReset] = useState(false)
   const [migrationReport, setMigrationReport] = useState<{
     imported: number
     groups: MigrationReportGroup[]
@@ -295,6 +297,11 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
         : { attachments: [], dropped: [] },
     [sourceItems, migrationFinal],
   )
+  const migrationSignature = migrationFinal
+    ? migrationConfirmationSignature(activeSourceVaultId, migrationFinal)
+    : null
+  const migrationConfirmed =
+    migrationSignature !== null && confirmedSignature === migrationSignature
   const hasMigrationFile = Boolean(
     sourceFile || sourceText || sourceBytes || sourceItems || sourceNeedsBwPassword,
   )
@@ -302,8 +309,9 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     setMigrationStep(1)
     setMigrationManager(null)
     setDuplicateChoices({})
-    setMigrationConfirmed(false)
+    setConfirmedSignature(null)
     setAbandonConfirm(false)
+    setAbandonClosesAfterReset(false)
     setMigrationReport(null)
     setSourceFile(null)
     setSourceText('')
@@ -317,8 +325,27 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     setSourceVaultId(vaults[0]?.id ?? '')
   }
   const requestMigrationAbandon = () => {
+    setAbandonClosesAfterReset(false)
     if (hasMigrationFile) setAbandonConfirm(true)
     else resetMigrationWizard()
+  }
+  // Abandon explicite ou fermeture confirmée : même remise à zéro, sans
+  // aucune écriture. La fermeture referme ensuite le dialogue.
+  const confirmMigrationAbandon = () => {
+    const closes = abandonClosesAfterReset
+    resetMigrationWizard()
+    if (closes) onClose()
+  }
+  const handleSettingsClose = () => {
+    if (sourceBusy) return
+    if (hasMigrationFile && migrationStep < 6) {
+      setAbandonClosesAfterReset(true)
+      setPage('backup')
+      setMobilePageOpen(true)
+      setAbandonConfirm(true)
+      return
+    }
+    onClose()
   }
   const migrationStepTitles = [
     tt('Choisir votre ancien gestionnaire'),
@@ -620,7 +647,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     setSourceError(null)
     setMigrationReport(null)
     setDuplicateChoices({})
-    setMigrationConfirmed(false)
+    setConfirmedSignature(null)
     setAbandonConfirm(false)
     setSourceBwPassword('')
     setSourceNeedsBwPassword(false)
@@ -683,7 +710,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const changeSourceVault = async (vaultId: string) => {
     setSourceVaultId(vaultId)
     setDuplicateChoices({})
-    setMigrationConfirmed(false)
+    setConfirmedSignature(null)
     if (!sourceText && !sourceBytes) return
     if (sourceNeedsBwPassword) return
     try {
@@ -716,7 +743,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
       setSourceNeedsBwPassword(false)
       setSourceBwPassword('')
       setDuplicateChoices({})
-      setMigrationConfirmed(false)
+      setConfirmedSignature(null)
     } catch (caught) {
       setSourceError(
         caught instanceof Error
@@ -729,6 +756,11 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   }
 
   const runMigrationImport = async () => {
+    // Garde d'écriture : l'étape 5, la confirmation de l'ensemble final
+    // courant et l'absence d'import en cours sont revérifiées ici, en plus
+    // du bouton désactivé.
+    if (migrationStep !== 5 || sourceBusy) return
+    if (!migrationSignature || confirmedSignature !== migrationSignature) return
     if (!sourceItems || !migrationFinal || migrationFinal.drafts.length === 0) return
     setSourceBusy(true)
     setSourceError(null)
@@ -756,7 +788,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
       setSourceBwPassword('')
       setSourceNeedsBwPassword(false)
       setDuplicateChoices({})
-      setMigrationConfirmed(false)
+      setConfirmedSignature(null)
       setMigrationStep(6)
       toast(
         report.imported > 0
@@ -936,7 +968,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
         description={tt('Préférences locales, sécurité, sauvegardes et stockage.')}
         size="xl"
         fullscreen
-        onClose={onClose}
+        onClose={handleSettingsClose}
       >
         <div className={`settings ${mobilePageOpen ? 'settings--page-open' : ''}`}>
           <nav className="settings__nav" aria-label={tt('Sections des réglages')}>
@@ -1887,14 +1919,17 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                         <button
                           type="button"
                           className="button button--primary"
-                          onClick={() => setAbandonConfirm(false)}
+                          onClick={() => {
+                            setAbandonConfirm(false)
+                            setAbandonClosesAfterReset(false)
+                          }}
                         >
                           {tt('Continuer l’import')}
                         </button>
                         <button
                           type="button"
                           className="button button--danger"
-                          onClick={resetMigrationWizard}
+                          onClick={confirmMigrationAbandon}
                         >
                           {tt('Abandonner')}
                         </button>
@@ -2138,7 +2173,9 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                             <strong>
                               {tt('Rien n’est écrit dans le coffre à ce stade.')}
                             </strong>{' '}
-                            {tt('Vous pourrez abandonner à chaque étape.')}
+                            {tt(
+                              'Vous pourrez abandonner avant la confirmation (étapes 1 à 5).',
+                            )}
                           </p>
                         </>
                       ) : (
@@ -2291,7 +2328,9 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                               type="checkbox"
                               checked={migrationConfirmed}
                               onChange={(event) =>
-                                setMigrationConfirmed(event.target.checked)
+                                setConfirmedSignature(
+                                  event.target.checked ? migrationSignature : null,
+                                )
                               }
                               disabled={sourceBusy}
                             />
@@ -2340,7 +2379,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                                     ? tt('Doublons ignorés')
                                     : group.reason === 'attachment'
                                       ? tt('Pièces jointes non reprises')
-                                      : tt('Champs ou éléments non repris')}
+                                      : tt('Avertissements généraux du fichier')}
                                 </h4>
                                 <ul className="import-warnings">
                                   {group.entries.map((entry, index) => (
@@ -2350,7 +2389,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                                           ? tt('Doublon ignoré')
                                           : group.reason === 'attachment'
                                             ? tt('Pièce jointe non reprise')
-                                            : tt('Non repris')}
+                                            : tt('Avertissement')}
                                       </strong>
                                       {entry.title && <> — {entry.title}</>}
                                       {entry.identifier && <> ({entry.identifier})</>}
@@ -2500,7 +2539,10 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                         <button
                           type="button"
                           className="button button--secondary"
-                          onClick={resetMigrationWizard}
+                          onClick={() => {
+                            resetMigrationWizard()
+                            onClose()
+                          }}
                         >
                           {tt('Fermer plus tard')}
                         </button>

@@ -1614,8 +1614,8 @@ export const EN_TEXT: Record<string, string> = {
   'Pièces jointes : {list}': 'Attachments: {list}',
   'Rien n’est écrit dans le coffre à ce stade.':
     'Nothing is written to the vault at this stage.',
-  'Vous pourrez abandonner à chaque étape.':
-    'You can abandon at every step.',
+  'Vous pourrez abandonner avant la confirmation (étapes 1 à 5).':
+    'You can abandon before confirming (steps 1 to 5).',
   'Choisissez d’abord un fichier à l’étape 2.':
     'Choose a file at step 2 first.',
   'Aucun doublon détecté dans le coffre de destination.':
@@ -1649,10 +1649,10 @@ export const EN_TEXT: Record<string, string> = {
   'Aucun import terminé pour le moment.': 'No import completed yet.',
   'Doublons ignorés': 'Skipped duplicates',
   'Pièces jointes non reprises': 'Attachments not imported',
-  'Champs ou éléments non repris': 'Fields or items not imported',
+  'Avertissements généraux du fichier': 'General file warnings',
   'Doublon ignoré': 'Duplicate skipped',
   'Pièce jointe non reprise': 'Attachment not imported',
-  'Non repris': 'Not imported',
+  Avertissement: 'Warning',
   'Supprimez le fichier exporté.': 'Delete the exported file.',
   'C’est un fichier qui contient vos secrets en clair (ou protégé par un mot de passe dédié) : supprimez-le de vos Téléchargements, du Bureau et de la Corbeille.':
     'It is a file containing your secrets in plain text (or protected by a dedicated password): delete it from your Downloads, Desktop and Trash.',
