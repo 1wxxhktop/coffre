@@ -19,6 +19,28 @@ export const LIST_HEADER_HEIGHT_ESTIMATE = 26
 /** Marge rendue au-dessus et au-dessous de la zone visible, en pixels. */
 export const LIST_OVERSCAN_PX = 600
 
+/**
+ * Hauteur mesurée d’une entrée rendue, avec la signature de son contenu
+ * au moment de la mesure (titre courant pour une ligne). Si la signature
+ * a changé depuis (titre renommé, passé sur deux lignes…), la hauteur
+ * mesurée est périmée et l’estimation prend le relais jusqu’à une
+ * nouvelle mesure.
+ */
+export interface MeasuredEntryHeight {
+  height: number
+  signature: string
+}
+
+export function resolveMeasuredHeight(
+  measured: ReadonlyMap<string, MeasuredEntryHeight>,
+  key: string,
+  signature: string,
+  estimate: number,
+): number {
+  const known = measured.get(key)
+  return known && known.signature === signature ? known.height : estimate
+}
+
 export interface ListWindowRange {
   /** Indice de la première entrée rendue (inclus). */
   startIndex: number

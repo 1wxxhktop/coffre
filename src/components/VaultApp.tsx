@@ -68,7 +68,9 @@ import {
   LIST_HEADER_HEIGHT_ESTIMATE,
   LIST_ROW_HEIGHT_ESTIMATE,
   prefixOffsets,
+  resolveMeasuredHeight,
   windowForScroll,
+  type MeasuredEntryHeight,
 } from '../lib/listWindow'
 import { formatMonthYear } from '../lib/settings'
 import {
@@ -234,12 +236,22 @@ export function VaultApp() {
   // hauteurs mesurées des entrées déjà rendues, position à restaurer au
   // retour sur la liste et focus clavier en attente d’une ligne rendue.
   const [listScroll, setListScroll] = useState({ scope: '', top: 0, viewport: 0 })
-  const [measuredHeights, setMeasuredHeights] = useState<ReadonlyMap<string, number>>(
-    new Map(),
+  const [measuredHeights, setMeasuredHeights] = useState<
+    ReadonlyMap<string, MeasuredEntryHeight>
+  >(new Map())
+  const measuredHeightsRef = useRef<ReadonlyMap<string, MeasuredEntryHeight>>(
+    measuredHeights,
   )
-  const measuredHeightsRef = useRef<ReadonlyMap<string, number>>(measuredHeights)
   const savedScrollRef = useRef({ scope: '', top: 0 })
   const pendingFocusRef = useRef<string | null>(null)
+  // Dernière ligne focalisée (id + index dans la liste filtrée) et
+  // horodatage du dernier défilement manuel (molette/tactile) : si la
+  // ligne focalisée sort de la fenêtre pendant ce défilement, le focus
+  // suit la fenêtre au lieu d’être perdu avec le démontage de la ligne.
+  // Un horodatage (et non un booléen) survit aux rendus intermédiaires
+  // de l’animation de défilement, où la ligne est encore focalisée.
+  const lastFocusedRowRef = useRef<{ id: string; index: number } | null>(null)
+  const manualScrollRef = useRef(0)
   const scrollRafRef = useRef<number | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Élément à ouvrir directement en modification (copie d’un « Dupliquer »).
@@ -263,10 +275,15 @@ export function VaultApp() {
   const rawSelectedIds = activeSelection?.ids ?? EMPTY_SELECTION
   const selectedIds = useMemo(() => {
     if (rawSelectedIds.size === 0) return rawSelectedIds
+    // Élagage en O(n + m) : un seul passage sur les éléments construit
+    // l’ensemble des identifiants existants, au lieu d’un items.some
+    // par identifiant sélectionné (coût quadratique sur un gros coffre).
+    const existingIds = new Set<string>()
+    for (const item of items) {
+      if (!item.deletedAt) existingIds.add(item.id)
+    }
     const next = new Set(
-      [...rawSelectedIds].filter((id) =>
-        items.some((item) => item.id === id && !item.deletedAt),
-      ),
+      [...rawSelectedIds].filter((id) => existingIds.has(id)),
     )
     return next.size === rawSelectedIds.size ? rawSelectedIds : next
   }, [items, rawSelectedIds])
@@ -307,6 +324,15 @@ export function VaultApp() {
       syncListScroll()
     })
   }
+  // Défilement manuel (molette ou tactile) : un saut clavier estimé qui
+  // n’a pas encore rendu sa ligne cible ne doit pas voler le focus plus
+  // tard ; le focus perdu par démontage suit alors la fenêtre (effet
+  // plus bas). Un saut clavier passe par scrollTop, jamais par ces
+  // événements, donc pendingFocusRef y survit.
+  const onManualListScroll = () => {
+    pendingFocusRef.current = null
+    manualScrollRef.current = Date.now()
+  }
   const [sidebarOpen, setSidebarOpen] = useState(false)
   useEffect(() => {
     if (!drawerSidebar) setSidebarOpen(false)
@@ -317,6 +343,8 @@ export function VaultApp() {
   useEffect(() => {
     savedScrollRef.current = { scope: listScope, top: 0 }
     pendingFocusRef.current = null
+    lastFocusedRowRef.current = null
+    manualScrollRef.current = 0
     if (listPaneRef.current) listPaneRef.current.scrollTop = 0
     setListScroll((previous) =>
       previous.scope === listScope && previous.top === 0
@@ -900,13 +928,22 @@ export function VaultApp() {
   // filtrée complète (flèches et Début/Fin traversent toute la liste).
   type ListEntry =
     | { kind: 'header'; key: string; group: DateGroup<VaultItem> }
-    | { kind: 'row'; key: string; item: VaultItem; itemIndex: number }
+    | {
+        kind: 'row'
+        key: string
+        item: VaultItem
+        itemIndex: number
+        /** En-tête du groupe de la ligne ('' sans regroupement) : sert
+         * de clé stable au segment de lignes d’un début de fenêtre. */
+        groupKey: string
+      }
   const listEntries = useMemo(() => {
     const indexById = new Map(
       filteredItems.map((item, index) => [item.id, index] as const),
     )
     const entryIndexById = new Map<string, number>()
     const entries: ListEntry[] = []
+    let currentGroupKey = ''
     const pushRow = (item: VaultItem) => {
       entryIndexById.set(item.id, entries.length)
       entries.push({
@@ -914,11 +951,13 @@ export function VaultApp() {
         key: item.id,
         item,
         itemIndex: indexById.get(item.id) ?? -1,
+        groupKey: currentGroupKey,
       })
     }
     if (dateGroups) {
       for (const group of dateGroups) {
-        entries.push({ kind: 'header', key: 'header:' + group.key, group })
+        currentGroupKey = 'header:' + group.key
+        entries.push({ kind: 'header', key: currentGroupKey, group })
         for (const item of group.items) pushRow(item)
       }
     } else {
@@ -929,12 +968,18 @@ export function VaultApp() {
 
   const entryHeights = useMemo(
     () =>
-      listEntries.entries.map(
-        (entry) =>
-          measuredHeights.get(entry.key) ??
-          (entry.kind === 'header'
+      listEntries.entries.map((entry) =>
+        // La signature d’une ligne est son titre courant : après un
+        // renommage, la hauteur mesurée de l’ancien titre est périmée
+        // et l’estimation reprend jusqu’à la prochaine mesure.
+        resolveMeasuredHeight(
+          measuredHeights,
+          entry.key,
+          entry.kind === 'header' ? entry.key : entry.item.title,
+          entry.kind === 'header'
             ? LIST_HEADER_HEIGHT_ESTIMATE
-            : LIST_ROW_HEIGHT_ESTIMATE),
+            : LIST_ROW_HEIGHT_ESTIMATE,
+        ),
       ),
     [listEntries, measuredHeights],
   )
@@ -972,8 +1017,12 @@ export function VaultApp() {
       } else if (segments.length > 0) {
         segments[segments.length - 1].rows.push(entry)
       } else {
+        // Clé par groupe (stable pendant le défilement) plutôt que par
+        // première ligne rendue : sinon chaque décalage de fenêtre
+        // remonte les lignes du segment et tue le focus d’une ligne
+        // pourtant toujours rendue.
         segments.push({
-          key: 'rows:' + entry.key,
+          key: 'rows:' + entry.groupKey,
           header: null,
           headerIndex: -1,
           rows: [entry],
@@ -995,9 +1044,18 @@ export function VaultApp() {
       const key = el.dataset.itemId
       if (!key) return
       const height = el.getBoundingClientRect().height
-      const known = next.get(key) ?? LIST_ROW_HEIGHT_ESTIMATE
-      if (height > 0 && Math.abs(known - height) > 0.5) {
-        next.set(key, height)
+      // Signature = titre courant de la ligne : une mesure prise sous
+      // un ancien titre ne vaut pas pour le nouveau.
+      const entryIndex = listEntries.entryIndexById.get(key)
+      const entry = entryIndex === undefined ? undefined : listEntries.entries[entryIndex]
+      const signature = entry?.kind === 'row' ? entry.item.title : key
+      const known = next.get(key)
+      const knownHeight =
+        known && known.signature === signature
+          ? known.height
+          : LIST_ROW_HEIGHT_ESTIMATE
+      if (height > 0 && Math.abs(knownHeight - height) > 0.5) {
+        next.set(key, { height, signature })
         changed = true
       }
     })
@@ -1005,9 +1063,11 @@ export function VaultApp() {
       const key = el.dataset.listHeader
       if (!key) return
       const height = el.getBoundingClientRect().height
-      const known = next.get(key) ?? LIST_HEADER_HEIGHT_ESTIMATE
-      if (height > 0 && Math.abs(known - height) > 0.5) {
-        next.set(key, height)
+      const known = next.get(key)
+      const knownHeight =
+        known && known.signature === key ? known.height : LIST_HEADER_HEIGHT_ESTIMATE
+      if (height > 0 && Math.abs(knownHeight - height) > 0.5) {
+        next.set(key, { height, signature: key })
         changed = true
       }
     })
@@ -1029,6 +1089,64 @@ export function VaultApp() {
       pendingFocusRef.current = null
       el.focus({ preventScroll: true })
     }
+  })
+
+  // Focus perdu au démontage : pendant un défilement manuel (molette ou
+  // tactile), la ligne focalisée peut sortir de la fenêtre et être
+  // démontée ; le navigateur rend alors le focus au corps du document.
+  // On le repose sur la ligne rendue la plus proche de l’ancienne dans
+  // la liste filtrée complète (ou sur le conteneur si aucune ligne n’est
+  // rendue), pour que les flèches restent utilisables sans re-tabuler.
+  // Si le focus est ailleurs (tabulation, clic), on n’y touche pas.
+  useEffect(() => {
+    const last = lastFocusedRowRef.current
+    const manualAt = manualScrollRef.current
+    if (!last || manualAt === 0 || !listRef.current) return
+    // Fenêtre de fraîcheur du défilement manuel : les événements de
+    // molette/tactile la renouvellent pendant le geste ; passé ce délai
+    // sans nouveau geste, le repère expire au rendu suivant.
+    if (Date.now() - manualAt > 2_000) {
+      manualScrollRef.current = 0
+      return
+    }
+    const active = document.activeElement
+    // Une ligne est encore focalisée (rendus intermédiaires de
+    // l’animation, ou restauration déjà faite) : ne rien effacer, la
+    // ligne peut encore sortir de la fenêtre si le geste continue.
+    if (active instanceof HTMLElement && active.dataset.itemId) return
+    if (active && active !== document.body) {
+      manualScrollRef.current = 0
+      return
+    }
+    const rows = Array.from(
+      listRef.current.querySelectorAll<HTMLElement>('.item-row[data-item-id]'),
+    )
+    // La ligne focalisée est toujours rendue : le focus parti au corps
+    // du document vient d’ailleurs (clic dans le panneau…), pas d’un
+    // démontage — ne pas le voler.
+    if (rows.some((row) => row.dataset.itemId === last.id)) {
+      manualScrollRef.current = 0
+      return
+    }
+    if (rows.length === 0) {
+      listRef.current.focus({ preventScroll: true })
+      return
+    }
+    const currentIndex = listEntries.indexById.get(last.id) ?? last.index
+    let best = rows[0]
+    let bestDistance = Number.POSITIVE_INFINITY
+    for (const row of rows) {
+      const rowId = row.dataset.itemId
+      if (!rowId) continue
+      const rowIndex = listEntries.indexById.get(rowId)
+      if (rowIndex === undefined) continue
+      const distance = Math.abs(rowIndex - currentIndex)
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = row
+      }
+    }
+    best.focus({ preventScroll: true })
   })
 
   // La hauteur visible du panneau pilote la fenêtre (redimensionnement,
@@ -1532,13 +1650,34 @@ export function VaultApp() {
     setVaultToDelete(null)
   }
 
+  // Suivi de la dernière ligne focalisée (focusin propagé depuis les
+  // lignes) : sert de repère si cette ligne est démontée pendant un
+  // défilement manuel, et de base aux flèches depuis le conteneur.
+  const onListFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    const id = (event.target as HTMLElement).dataset.itemId
+    if (!id) return
+    const index = listEntries.indexById.get(id)
+    if (index !== undefined) {
+      lastFocusedRowRef.current = { id, index }
+    }
+  }
+
   // Flèches dans la liste : parcours rapide au clavier.
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
     if (filteredItems.length === 0) return
     const active = document.activeElement as HTMLElement | null
     const activeId = active?.dataset.itemId
-    const index = activeId ? (listEntries.indexById.get(activeId) ?? -1) : -1
+    // Depuis le conteneur (repli quand aucune ligne n’est rendue), les
+    // flèches repartent de la dernière ligne focalisée plutôt que du
+    // début de la liste.
+    const fallbackIndex =
+      !activeId && lastFocusedRowRef.current
+        ? (listEntries.indexById.get(lastFocusedRowRef.current.id) ?? -1)
+        : -1
+    const index = activeId
+      ? (listEntries.indexById.get(activeId) ?? -1)
+      : fallbackIndex
     let next = index
     if (event.key === 'ArrowDown')
       next = Math.min(filteredItems.length - 1, index + 1)
@@ -1957,6 +2096,8 @@ export function VaultApp() {
               className="list-pane"
               aria-label={t('vault.listLabel')}
               onScroll={onListPaneScroll}
+              onWheel={onManualListScroll}
+              onTouchMove={onManualListScroll}
             >
               <div className="mobile-list-tools">
                 <div className="content__bar">
@@ -2075,7 +2216,9 @@ export function VaultApp() {
                 <div
                   className="item-list"
                   ref={listRef}
+                  tabIndex={-1}
                   onKeyDown={onListKeyDown}
+                  onFocus={onListFocus}
                   aria-busy={searching || undefined}
                 >
                   <div
@@ -2101,7 +2244,34 @@ export function VaultApp() {
                           {dateGroupLabel(segment.header.group)}
                         </h2>
                       )}
-                      {segment.rows.map((entry) => renderItemRow(entry.item))}
+                      {/* Une liste par segment, hors de l’en-tête de
+                        date : sous « list », axe n’autorise que des
+                        « listitem » (aria-required-children) et exige
+                        « list » comme parent des listitem
+                        (aria-required-parent). Style en ligne pour la
+                        colonne et l’écart de 2 px entre lignes (même
+                        modèle que le fenêtrage), sans nouvelle classe :
+                        les specs comptent .item-group par segment. */}
+                      <div
+                        role="list"
+                        style={{ display: 'flex', flexDirection: 'column', gap: 2 }}
+                      >
+                        {segment.rows.map((entry) => (
+                          // Ligne rendue = listitem de cette liste :
+                          // aria-posinset/aria-setsize y sont valides et
+                          // exposent la taille de la liste filtrée
+                          // complète, pas seulement la fenêtre rendue.
+                          // Le bouton reste l’élément focusable.
+                          <div
+                            key={entry.item.id}
+                            role="listitem"
+                            aria-setsize={filteredItems.length}
+                            aria-posinset={entry.itemIndex + 1}
+                          >
+                            {renderItemRow(entry.item)}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                   <div

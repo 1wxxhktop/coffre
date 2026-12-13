@@ -3,6 +3,7 @@ import {
   LIST_ENTRY_GAP,
   entryTopOffset,
   prefixOffsets,
+  resolveMeasuredHeight,
   totalListHeight,
   windowForScroll,
 } from './listWindow'
@@ -112,5 +113,22 @@ describe('fenêtrage de liste (U27)', () => {
     })
     expect(range.endIndex).toBe(10_000)
     expect(range.endIndex - range.startIndex).toBeLessThan(100)
+  })
+
+  it('invalide une hauteur mesurée quand la signature (titre) a changé', () => {
+    const measured = new Map([
+      ['item-1', { height: 80, signature: 'Ancien titre' }],
+      ['header:today', { height: 30, signature: 'header:today' }],
+    ])
+    // Même titre : la hauteur réelle mesurée est conservée.
+    expect(resolveMeasuredHeight(measured, 'item-1', 'Ancien titre', 56.5)).toBe(80)
+    // Titre renommé : la hauteur mesurée est périmée, repli sur l’estimation.
+    expect(resolveMeasuredHeight(measured, 'item-1', 'Nouveau titre', 56.5)).toBe(56.5)
+    expect(
+      resolveMeasuredHeight(measured, 'item-1', 'Nouveau titre très long', 56.5),
+    ).toBe(56.5)
+    // En-tête à signature stable et entrée jamais rendue.
+    expect(resolveMeasuredHeight(measured, 'header:today', 'header:today', 26)).toBe(30)
+    expect(resolveMeasuredHeight(measured, 'item-2', 'Autre', 56.5)).toBe(56.5)
   })
 })

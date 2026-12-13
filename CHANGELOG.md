@@ -11,8 +11,12 @@
   sélectionner » vaut pour la liste filtrée complète), les flèches,
   Début/Fin et la restauration de la position au retour sur la liste
   sont conservés ; le bouton « Afficher les 200 éléments suivants »
-  disparaît, le défilement suffit. Format `.coffre` inchangé, aucune
-  dépendance ajoutée.
+  disparaît, le défilement suffit. Après un défilement à la molette ou
+  au tactile au-delà de la fenêtre, le focus clavier est reposé sur la
+  ligne rendue la plus proche au lieu d’être perdu, et la taille de la
+  liste filtrée complète est exposée au lecteur d’écran (position de
+  chaque ligne rendue dans l’ensemble). Format `.coffre` inchangé,
+  aucune dépendance ajoutée.
 
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
   son poids brut (839 183 → 367 326 o ; gzip 265 743 → 102 976 o). Les
