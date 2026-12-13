@@ -27,6 +27,7 @@ describe('S01 phase 2 — blobs WebDAV (orchestration TS)', () => {
       present: 1,
       missingLocal: ['b_absent'],
       failed: [],
+      listingFailed: false,
     })
 
     const report = await uploadWebDavBlobs(creds, 'vf_test', [
@@ -47,6 +48,7 @@ describe('S01 phase 2 — blobs WebDAV (orchestration TS)', () => {
       present: 1,
       missingLocal: ['b_absent'],
       failed: [],
+      listingFailed: false,
     })
   })
 
@@ -80,6 +82,7 @@ describe('S01 phase 2 — blobs WebDAV (orchestration TS)', () => {
       present: 0,
       missingLocal: [],
       failed: [],
+      listingFailed: false,
     })
     await expect(downloadWebDavBlobs(creds, 'vf_test', [])).resolves.toEqual({
       downloaded: 0,
@@ -88,6 +91,19 @@ describe('S01 phase 2 — blobs WebDAV (orchestration TS)', () => {
       failed: [],
     })
     expect(invokeMock).not.toHaveBeenCalled()
+  })
+
+  it('propage listingFailed quand le listing serveur a échoué', async () => {
+    invokeMock.mockResolvedValue({
+      uploaded: 1,
+      present: 0,
+      missingLocal: [],
+      failed: [],
+      listingFailed: true,
+    })
+    const report = await uploadWebDavBlobs(creds, 'vf_test', ['b_un'])
+    expect(report.listingFailed).toBe(true)
+    expect(report.uploaded).toBe(1)
   })
 
   it('convertit une erreur du transport en erreur de synchronisation', async () => {
