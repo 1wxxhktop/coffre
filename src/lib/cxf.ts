@@ -29,6 +29,15 @@ const CXF_MAJOR = 1
 const CXF_MINOR = 0
 
 /**
+ * Plafond de taille du document CXF, appliqué avant JSON.parse (P14,
+ * audit). 100 Mio caractères : même ordre de grandeur que les autres
+ * formats importés (KDBX et .1pux plafonnés à 100 Mio d’octets) et que
+ * le plafond du sélecteur de fichier d’import (100 Mo dans l’UI) ; en
+ * deçà, les collections des vrais exports restent lisibles.
+ */
+export const MAX_CXF_TEXT_LENGTH = 100 * 1024 * 1024
+
+/**
  * Extension propriétaire pour les types sans équivalent CXF natif. Le nom
  * respecte `EXPORTER_RP_ID/EXTENSION_NAME` ; les autres importateurs doivent
  * l’ignorer.
@@ -738,6 +747,9 @@ function cxfExpiry(value: string): string {
  * `passkey` ; la clé publique COSE est recalculée localement depuis PKCS#8.
  */
 export async function parseCxf(text: string, vaultId: string): Promise<ParsedImport> {
+  if (text.length > MAX_CXF_TEXT_LENGTH) {
+    throw new ImportError('Fichier CXF trop volumineux (100 Mo maximum).')
+  }
   let raw: unknown
   try {
     raw = JSON.parse(text)

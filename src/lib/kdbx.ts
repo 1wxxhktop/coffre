@@ -376,6 +376,27 @@ function kdfUuid(kdf: VariantDictionary): string {
   return uuid instanceof Uint8Array ? hex(uuid) : ''
 }
 
+/**
+ * Paramètre KDF entier fini dans [min, max], sinon KdbxError. Le
+ * VariantDictionary peut porter un type non numérique (chaîne forgée) :
+ * Number(...) vaudrait NaN, toutes les comparaisons de bornes seraient
+ * fausses et argon2 lèverait une erreur non typée (P14, audit).
+ */
+function checkedKdfInteger(
+  value: VariantValue | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+  message: string,
+): number {
+  const parsed =
+    value === undefined ? fallback : typeof value === 'number' ? value : Number.NaN
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new KdbxError(message)
+  }
+  return parsed
+}
+
 async function deriveTransformedKey(
   compositeKey: Uint8Array,
   kdf: VariantDictionary,
@@ -383,12 +404,15 @@ async function deriveTransformedKey(
   const uuid = kdfUuid(kdf)
   if (uuid === KDF_AES) {
     const seed = kdf.values.get('S')
-    const rounds = Number(kdf.values.get('R') ?? 0)
+    const rounds = checkedKdfInteger(
+      kdf.values.get('R'),
+      0,
+      1,
+      2_000_000,
+      'Nombre de tours AES-KDF hors limites',
+    )
     if (!(seed instanceof Uint8Array) || seed.length !== 32) {
       throw new KdbxError('Graine AES-KDF invalide')
-    }
-    if (rounds < 1 || rounds > 2_000_000) {
-      throw new KdbxError('Nombre de tours AES-KDF hors limites')
     }
     const aes = new ModeOfOperation.ecb(seed)
     let data: Uint8Array = compositeKey.slice()
@@ -399,22 +423,31 @@ async function deriveTransformedKey(
     throw new KdbxError('Paramètres KDF KDBX inconnus')
   }
   const salt = kdf.values.get('S')
-  const parallelism = Number(kdf.values.get('P') ?? 1)
-  const memoryKiB = Number(kdf.values.get('M') ?? 0)
-  const iterations = Number(kdf.values.get('I') ?? 0)
   if (!(salt instanceof Uint8Array) || salt.length < 8) {
     throw new KdbxError('Sel Argon2 invalide')
   }
-  if (
-    parallelism < KDF_LIMITS.minParallelism ||
-    parallelism > KDF_LIMITS.maxParallelism ||
-    memoryKiB < KDF_LIMITS.minMemoryKiB ||
-    memoryKiB > KDF_LIMITS.maxMemoryKiB ||
-    iterations < KDF_LIMITS.minIterations ||
-    iterations > KDF_LIMITS.maxIterations
-  ) {
-    throw new KdbxError('Paramètres Argon2 hors limites')
-  }
+  const boundsMessage = 'Paramètres Argon2 hors limites'
+  const parallelism = checkedKdfInteger(
+    kdf.values.get('P'),
+    1,
+    KDF_LIMITS.minParallelism,
+    KDF_LIMITS.maxParallelism,
+    boundsMessage,
+  )
+  const memoryKiB = checkedKdfInteger(
+    kdf.values.get('M'),
+    0,
+    KDF_LIMITS.minMemoryKiB,
+    KDF_LIMITS.maxMemoryKiB,
+    boundsMessage,
+  )
+  const iterations = checkedKdfInteger(
+    kdf.values.get('I'),
+    0,
+    KDF_LIMITS.minIterations,
+    KDF_LIMITS.maxIterations,
+    boundsMessage,
+  )
 
   const options = {
     password: compositeKey,
@@ -469,7 +502,14 @@ async function parseKeyFile(bytes: Uint8Array): Promise<Uint8Array> {
   }
   if (text.startsWith('<')) {
     const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: false })
-    const parsed = parser.parse(text) as Record<string, unknown>
+    let parsed: Record<string, unknown>
+    try {
+      parsed = parser.parse(text) as Record<string, unknown>
+    } catch {
+      // Même filet que le XML principal de readKdbx : une imbrication
+      // profonde ne doit pas laisser fuiter de RangeError (P14, audit).
+      throw new KdbxError('Fichier de clé XML invalide')
+    }
     const keyFile = parsed.KeyFile as Record<string, unknown> | undefined
     const key = keyFile?.Key as Record<string, unknown> | undefined
     const data = key?.Data as string | { '#text'?: string } | undefined

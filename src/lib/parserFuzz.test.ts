@@ -440,7 +440,7 @@ describe('fuzzing P14 — fichiers valides mutés', () => {
     await expect(readKdbx(header, KDBX_PASSWORD, 'v_fuzz')).rejects.toBeInstanceOf(KdbxError)
   }, 60_000)
 
-  it('KDBX valide muté : jamais que KdbxError, cœur atteint', async () => {
+  it('KDBX valide muté : jamais que KdbxError, rejet post-en-tête', async () => {
     const started = Date.now()
     const seed = await validKdbxBytes()
     expect(seed.length).toBeLessThan(MAX_MUTATED_BYTES)
@@ -466,9 +466,10 @@ describe('fuzzing P14 — fichiers valides mutés', () => {
     // aucune mutation aveugle ne doit produire d'éléments.
     expect(counters.accepted).toBe(0)
     expect(counters.typedErrors).toBe(160)
-    // Preuve d'atteinte du cœur : la plupart rejetées APRÈS l'en-tête.
+    // Rejet post-en-tête pour la plupart. Le cœur XML n'est pas éprouvé
+    // ici : il l'est séparément via parseKeePassXml (corpus XML ci-dessous).
     expect(counters.beyondHeader).toBeGreaterThanOrEqual(40)
-    corpusDurations.push({ name: 'KDBX binaire', ms: Date.now() - started })
+    corpusDurations.push({ name: 'KDBX binaire (rejet post-en-tête)', ms: Date.now() - started })
   }, 120_000)
 
   it('CXF valide muté (texte et sémantique) : jamais que ImportError', async () => {
@@ -525,6 +526,7 @@ describe('fuzzing P14 — fichiers valides mutés', () => {
     }
     for (let iteration = 0; iteration < 120; iteration += 1) {
       const mutated = zip1pux(mutateJsonObject(valid1puxData(), rng))
+      expect(mutated.length).toBeLessThanOrEqual(MAX_MUTATED_BYTES)
       try {
         const result = await parse1pux(mutated, 'v_fuzz')
         counters.accepted += 1
@@ -574,7 +576,9 @@ describe('fuzzing P14 — fichiers valides mutés', () => {
   }, 120_000)
 
   it('bornes P14 : corpus complet sous 60 s', () => {
-    expect(corpusDurations).toHaveLength(4)
+    // Ne conclut que si les quatre corpus ont tourné dans ce run :
+    // un run filtré (-t) ne doit ni échouer ni conclure à tort.
+    if (corpusDurations.length !== 4) return
     const total = corpusDurations.reduce((sum, entry) => sum + entry.ms, 0)
     expect(total).toBeLessThan(CORPUS_BUDGET_MS)
   })

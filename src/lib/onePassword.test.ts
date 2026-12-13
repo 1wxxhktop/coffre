@@ -794,4 +794,49 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
       Array.from(contenu),
     )
   })
+
+  it('refuse un export.data dont la taille déclarée ment (plafond sur octets réels)', async () => {
+    // Entrée réelle > 100 Mio (plafond existant) mais en-têtes local et
+    // central déclarant 10 octets : l'ancien filtre central laissait
+    // décompresser et parser intégralement avant tout refus.
+    const data = { ...sampleData(), padding: 'a'.repeat(101 * 1024 * 1024) }
+    const bytes = zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+    })
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    const decoder = new TextDecoder()
+    const entryNameAt = (nameAt: number, nameLength: number) =>
+      decoder.decode(bytes.subarray(nameAt, nameAt + nameLength))
+    for (let i = 0; i + 30 <= bytes.length; i += 1) {
+      const sig = view.getUint32(i, true)
+      if (sig === 0x04034b50) {
+        const nameLength = view.getUint16(i + 26, true)
+        const extraLength = view.getUint16(i + 28, true)
+        if (entryNameAt(i + 30, nameLength) === 'export.data') {
+          view.setUint32(i + 22, 10, true)
+          i += 30 + nameLength + extraLength - 1
+        }
+      } else if (sig === 0x02014b50 && i + 46 <= bytes.length) {
+        const nameLength = view.getUint16(i + 28, true)
+        const extraLength = view.getUint16(i + 30, true)
+        const commentLength = view.getUint16(i + 32, true)
+        if (entryNameAt(i + 46, nameLength) === 'export.data') {
+          view.setUint32(i + 24, 10, true)
+          i += 46 + nameLength + extraLength + commentLength - 1
+        }
+      }
+    }
+    let error: unknown
+    try {
+      await parse1pux(bytes, 'v_test')
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toBeInstanceOf(ImportError)
+    expect((error as Error).message).toMatch(/trop volumineuse/)
+    // Un export valide reste lu.
+    const ok = await parse1pux(archive(sampleData()), 'v_test')
+    expect(ok.items.length).toBeGreaterThan(0)
+  }, 120_000)
 })
