@@ -55,6 +55,9 @@ export const en: Record<MessageKey, string> = {
   'window.close': 'Close window',
 
   'app.splash.opening': 'Opening the local vault…',
+  'app.vaultLoadFailed.title': 'The vault screen could not be loaded',
+  'app.vaultLoadFailed.copy':
+    'Your local data is untouched. Reload the page to try again.',
   'app.error.title': 'Unable to open the local vault',
   'app.error.default': 'Local storage is unavailable in this browser.',
   'app.error.restoreTitle': 'Restore a local backup',

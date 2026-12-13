@@ -80,6 +80,9 @@ const fr = {
   'window.close': 'Fermer la fenêtre',
 
   'app.splash.opening': 'Ouverture du coffre local…',
+  'app.vaultLoadFailed.title': 'L’écran du coffre n’a pas pu se charger',
+  'app.vaultLoadFailed.copy':
+    'Les données locales sont intactes. Rechargez la page pour réessayer.',
   'app.error.title': 'Impossible d’ouvrir le coffre local',
   'app.error.default': 'Le stockage local est inaccessible dans ce navigateur.',
   'app.error.restoreTitle': 'Restaurer une sauvegarde locale',

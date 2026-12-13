@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, LoaderCircle, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { AuthScreen } from './components/AuthScreen'
 import { Brand } from './components/Brand'
@@ -28,6 +28,48 @@ import { formatDateTime } from './lib/settings'
 const VaultApp = lazy(() =>
   import('./components/VaultApp').then((module) => ({ default: module.VaultApp })),
 )
+
+// Si le chunk du coffre échoue à se charger (cache purgé ou désynchronisa-
+// tion après une mise à jour), Suspense seul laisserait un écran blanc :
+// ce boundary affiche un repli avec rechargement, sans toucher aux
+// données locales. Les catalogues de langue ont leur propre repli (FR).
+class VaultLoadBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  render(): ReactNode {
+    if (this.state.failed) return <VaultLoadFailed />
+    return this.props.children
+  }
+}
+
+function VaultLoadFailed() {
+  const { t } = useI18n()
+  return (
+    <div className="splash">
+      <Brand />
+      <div className="splash__loader">
+        <AlertTriangle size={18} />
+        {t('app.vaultLoadFailed.title')}
+      </div>
+      <p>{t('app.vaultLoadFailed.copy')}</p>
+      <button
+        type="button"
+        className="button button--primary"
+        onClick={() => window.location.reload()}
+      >
+        <RefreshCw size={16} />
+        {t('app.error.reload')}
+      </button>
+    </div>
+  )
+}
 
 export default function App() {
   return (
@@ -66,9 +108,11 @@ function Root() {
   if (status === 'empty' || status === 'locked') return <AuthScreen />
   return (
     <>
-      <Suspense fallback={<Splash />}>
-        <VaultApp />
-      </Suspense>
+      <VaultLoadBoundary>
+        <Suspense fallback={<Splash />}>
+          <VaultApp />
+        </Suspense>
+      </VaultLoadBoundary>
       <AndroidUpdateOptIn />
     </>
   )

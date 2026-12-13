@@ -39,11 +39,16 @@ document.documentElement.style.colorScheme = initialTheme
 // premier rendu pour ne montrer aucun flash en français. En cas d'échec,
 // l'application démarre en français plutôt que de rester bloquée.
 async function start(): Promise<void> {
+  let launchLanguage = initialSettings.language
   try {
-    await loadLocale(initialSettings.language)
+    await loadLocale(launchLanguage)
   } catch {
     // Repli : `I18nProvider` réessaiera et gardera le français en attendant.
+    launchLanguage = 'fr'
   }
+  // Attribut lang correct dès le premier rendu (lecteurs d'écran inclus),
+  // sans attendre l'effet de `I18nProvider`.
+  document.documentElement.lang = launchLanguage === 'en' ? 'en' : 'fr'
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
