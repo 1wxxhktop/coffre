@@ -1088,6 +1088,7 @@ function handleSubmit() {
       // texte). Le service worker retrouvera alors l'identifiant de la
       // première étape mémorisé pour cet onglet.
       username: fields.username?.value ?? '',
+      missingUsername: !fields.username || undefined,
       password: fields.password.value,
       url,
     })

@@ -355,6 +355,7 @@ interface ExtensionMessage {
   mode?: string
   /** Étape de connexion déclarée par le content script (A09). */
   step?: string
+  missingUsername?: boolean
   /** Preuve de visibilité de la surface intégrée (P16). */
   proofId?: string
   confirmed?: boolean
@@ -2303,13 +2304,17 @@ async function formSubmitted(
       // Seconde étape d'une connexion en deux étapes (A09) : l'écran du mot
       // de passe n'a pas de champ identifiant. On réunit le mot de passe
       // soumis à l'identifiant de première étape mémorisé pour cet onglet
-      // et ce site, en un seul compte. Sans identifiant mémorisé, aucune
-      // proposition n'est créée (comportement d'origine des pages à mot de
-      // passe seul).
+      // et ce site, en un seul compte. Sans identifiant mémorisé et sans
+      // champ identifiant du tout, aucune proposition n'est créée
+      // (comportement d'origine des pages à mot de passe seul) ; un champ
+      // présent mais vide garde le comportement d'origine ci-dessous.
       const stashed = await consumeFirstStepUsername(tabId as number, host)
-      if (!stashed) return { prompt: false }
-      pending.username = stashed
-      pending.label = stashed
+      if (stashed) {
+        pending.username = stashed
+        pending.label = stashed
+      } else if (message.missingUsername === true) {
+        return { prompt: false }
+      }
     }
     if (message.formKind === 'change-password') {
       const target = await changePasswordTarget(
@@ -3446,6 +3451,7 @@ async function onContextMenuClicked(
 const CONTENT_SCRIPT_MESSAGES = new Set<string>([
   'AUTOFILL_ON_LOAD',
   'CONTENT_CONTEXT',
+  'FIRST_STEP_USERNAME',
   'FORM_SUBMITTED',
   'GET_PENDING_BANNER',
   'MENU_PROOF_MINT',
