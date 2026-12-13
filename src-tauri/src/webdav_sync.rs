@@ -568,6 +568,8 @@ pub async fn webdav_blobs_download(
 
 #[cfg(test)]
 mod tests {
+    // Identifiant de harnais de test uniquement (serveur loopback).
+    const TEST_PASSWORD: &str = "secret"; // codeql[rust/hardcoded-credential]
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -648,7 +650,7 @@ mod tests {
                 <d:response><d:href>/dav/w_abc.coffre</d:href></d:response>\
                 </d:multistatus>";
             let (url, requests) = stub(1, move |_| http_head("207 Multi-Status", "", body));
-            let hrefs = webdav_propfind(url, "alice".into(), "secret".into())
+            let hrefs = webdav_propfind(url, "alice".into(), TEST_PASSWORD.into())
                 .await
                 .unwrap();
             assert_eq!(
@@ -669,7 +671,7 @@ mod tests {
                 "{request}"
             );
             assert!(
-                !request.contains("secret"),
+                !request.contains(TEST_PASSWORD),
                 "le mot de passe ne doit pas passer en clair : {request}"
             );
         });
@@ -932,7 +934,7 @@ mod tests {
             let rapport = upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_echange",
                 &["blob_A1".to_string()],
                 &appareil_a.0,
@@ -949,7 +951,7 @@ mod tests {
             let rapport = download_blobs(
                 &base,
                 "bob",
-                "secret",
+                TEST_PASSWORD,
                 "vf_echange",
                 &["blob_A1".to_string()],
                 &appareil_b.0,
@@ -978,7 +980,7 @@ mod tests {
             let rapport = upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_reprise",
                 &["blob_B1".to_string()],
                 &appareil_a.0,
@@ -994,7 +996,7 @@ mod tests {
             let rapport = upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_reprise",
                 &["blob_B1".to_string(), "blob_B2".to_string()],
                 &appareil_a.0,
@@ -1008,7 +1010,7 @@ mod tests {
             download_blobs(
                 &base,
                 "bob",
-                "secret",
+                TEST_PASSWORD,
                 "vf_reprise",
                 &["blob_B1".to_string(), "blob_B2".to_string()],
                 &appareil_b.0,
@@ -1037,7 +1039,7 @@ mod tests {
             upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_garde",
                 &["blob_C1".to_string()],
                 &appareil_a.0,
@@ -1050,14 +1052,14 @@ mod tests {
             // divergente n’est jamais écrasée par un téléchargement.
             let appareil_b = temp_blob_dir("b3");
             std::fs::write(appareil_b.0.join("blob_C1"), b"copie locale divergente").unwrap();
-            let rapport = upload_blobs(&base, "bob", "secret", "vf_garde", &[], &appareil_b.0)
+            let rapport = upload_blobs(&base, "bob", TEST_PASSWORD, "vf_garde", &[], &appareil_b.0)
                 .await
                 .unwrap();
             assert_eq!(rapport.uploaded, 0, "{rapport:?}");
             let rapport = download_blobs(
                 &base,
                 "bob",
-                "secret",
+                TEST_PASSWORD,
                 "vf_garde",
                 &["blob_C1".to_string()],
                 &appareil_b.0,
@@ -1075,7 +1077,7 @@ mod tests {
             let rapport = download_blobs(
                 &base,
                 "carol",
-                "secret",
+                TEST_PASSWORD,
                 "vf_garde",
                 &["blob_C1".to_string()],
                 &appareil_c.0,
@@ -1100,7 +1102,7 @@ mod tests {
             let etag = webdav_put(
                 url.clone(),
                 "alice".into(),
-                "secret".into(),
+                TEST_PASSWORD.into(),
                 "{\"v\":1}".into(),
                 None,
             )
@@ -1110,7 +1112,7 @@ mod tests {
             let erreur = webdav_put(
                 url.clone(),
                 "alice".into(),
-                "secret".into(),
+                TEST_PASSWORD.into(),
                 "{\"v\":2}".into(),
                 Some("\"etag-perime\"".into()),
             )
@@ -1118,7 +1120,7 @@ mod tests {
             .unwrap_err();
             assert!(erreur.starts_with(CONFLICT_PREFIX), "{erreur}");
 
-            let lu = webdav_get(url.clone(), "alice".into(), "secret".into())
+            let lu = webdav_get(url.clone(), "alice".into(), TEST_PASSWORD.into())
                 .await
                 .unwrap()
                 .unwrap();
@@ -1127,13 +1129,13 @@ mod tests {
             webdav_put(
                 url.clone(),
                 "alice".into(),
-                "secret".into(),
+                TEST_PASSWORD.into(),
                 "{\"v\":2}".into(),
                 Some(etag),
             )
             .await
             .unwrap();
-            let lu = webdav_get(url, "alice".into(), "secret".into())
+            let lu = webdav_get(url, "alice".into(), TEST_PASSWORD.into())
                 .await
                 .unwrap()
                 .unwrap();
@@ -1150,7 +1152,7 @@ mod tests {
             let rapport = download_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_absent",
                 &["blob_absent1".to_string()],
                 &appareil.0,
@@ -1179,7 +1181,7 @@ mod tests {
             let rapport = upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_fusion",
                 &["blob_initial".to_string()],
                 &appareil_a.0,
@@ -1201,7 +1203,7 @@ mod tests {
             let rapport = upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_fusion",
                 &["blob_initial".to_string(), "blob_orphelin".to_string()],
                 &appareil_a.0,
@@ -1226,13 +1228,13 @@ mod tests {
             webdav_put(
                 manifeste_url.clone(),
                 "alice".into(),
-                "secret".into(),
+                TEST_PASSWORD.into(),
                 "{\"references\":[\"blob_initial\",\"blob_orphelin\"]}".into(),
                 None,
             )
             .await
             .unwrap();
-            let lu = webdav_get(manifeste_url, "alice".into(), "secret".into())
+            let lu = webdav_get(manifeste_url, "alice".into(), TEST_PASSWORD.into())
                 .await
                 .unwrap()
                 .unwrap();
@@ -1243,7 +1245,7 @@ mod tests {
             let rapport = download_blobs(
                 &base,
                 "bob",
-                "secret",
+                TEST_PASSWORD,
                 "vf_fusion",
                 &["blob_initial".to_string(), "blob_orphelin".to_string()],
                 &appareil_b.0,
@@ -1281,7 +1283,7 @@ mod tests {
             let rapport = upload_blobs(
                 &base,
                 "alice",
-                "secret",
+                TEST_PASSWORD,
                 "vf_tropgros",
                 &["blob_trop_gros".to_string()],
                 &appareil.0,
