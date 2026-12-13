@@ -217,7 +217,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| S01 | Sync WebDAV | P1 | 0.19 | L | À faire | Phase 1 livrée (#183) ; phase 2 tranche 1 en PR #221 (blobs + reprise après coupure) ; reste : conflit avancé, disque plein, ancien appareil |
+| S01 | Sync WebDAV | P1 | 0.19.0 | L | Livré | #224 ; non publié. Phase 1 (#183) ; tranche 1 #221 (blobs + reprise après coupure) ; tranche 2 #224 (conflit avancé, disque plein, ancien appareil sur vrai serveur local) |
 | S02 | Sync S3-compatible | P1 | 0.19 | L | À faire | — |
 | S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
 | S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | — |
