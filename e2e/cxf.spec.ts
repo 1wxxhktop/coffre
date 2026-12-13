@@ -26,19 +26,28 @@ test('exporte en CXF puis réimporte le fichier', async ({ page }, testInfo) => 
   await closeDialog(page)
 
   settings = await openSettings(page, 'Sauvegarde et import')
-  const importSection = settings.locator('.settings-section').filter({
-    hasText: 'Importer depuis un autre gestionnaire',
-  })
-  await importSection
+  const wizard = settings.locator('[data-migration-wizard]')
+  await wizard.getByRole('radio', { name: /CXF/ }).check()
+  await wizard.getByRole('button', { name: 'Continuer' }).click()
+  await wizard
     .locator('input[type="file"][accept*=".cxf"]')
     .setInputFiles(exportPath)
 
-  await expect(importSection.getByText(/élément détecté/)).toBeVisible()
-  const skipDuplicates = importSection.getByRole('checkbox', {
-    name: /Ignorer les doublons/,
-  })
-  if (await skipDuplicates.isChecked()) await skipDuplicates.uncheck()
-  await importSection.getByRole('button', { name: /Importer 1 élément/ }).click()
+  await wizard.getByRole('button', { name: 'Voir l’aperçu' }).click()
+  await expect(wizard.getByText(/détectés/)).toBeVisible()
+  await wizard.getByRole('button', { name: 'Voir les doublons' }).click()
+  // L'élément existe déjà : choix « Importer une copie » par élément.
+  await wizard
+    .locator('[data-migration-duplicate]')
+    .getByRole('radio', { name: /Importer une copie/ })
+    .check()
+  await wizard.getByRole('button', { name: 'Continuer' }).click()
+  await wizard
+    .locator('.checkbox')
+    .filter({ hasText: 'Je confirme' })
+    .locator('input[type="checkbox"]')
+    .check()
+  await wizard.getByRole('button', { name: 'Importer définitivement' }).click()
   await expect(settings.getByText(/1 élément ajouté au coffre/)).toBeVisible()
   await closeDialog(page)
 

@@ -75,12 +75,23 @@ test('les en-têtes de date restent lisibles au défilement mobile', async ({ pa
         (_, index) => `${prefix} ${index},https://example.com/${index},ada,secret-${index},`,
       ),
     ].join('\n')
-    await settings.locator('input[type="file"][accept*=".csv"]').setInputFiles({
+    const wizard = settings.locator('[data-migration-wizard]')
+    await wizard.getByRole('radio', { name: /CSV générique/ }).check()
+    await wizard.getByRole('button', { name: 'Continuer' }).click()
+    await wizard.locator('input[type="file"][accept*=".csv"]').setInputFiles({
       name: 'lot.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from(csv),
     })
-    await settings.getByRole('button', { name: /Importer 8 éléments/ }).click()
+    await wizard.getByRole('button', { name: 'Voir l’aperçu' }).click()
+    await wizard.getByRole('button', { name: 'Voir les doublons' }).click()
+    await wizard.getByRole('button', { name: 'Continuer' }).click()
+    await wizard
+      .locator('.checkbox')
+      .filter({ hasText: 'Je confirme' })
+      .locator('input[type="checkbox"]')
+      .check()
+    await wizard.getByRole('button', { name: 'Importer définitivement' }).click()
     await expect(settings.getByText(/8 éléments ajoutés au coffre/)).toBeVisible({
       timeout: 45_000,
     })

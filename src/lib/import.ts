@@ -77,6 +77,26 @@ export function importSourceLabel(source: ImportSource): string {
   return SOURCE_LABELS[source]
 }
 
+/** Les 16 sources connues, dans l'ordre proposé par l'assistant de migration (U01). */
+export const IMPORT_SOURCES: ImportSource[] = [
+  'bitwarden',
+  'protonpass',
+  'enpass',
+  '1password',
+  'lastpass',
+  'chromium',
+  'firefox',
+  'safari',
+  'dashlane',
+  'keepass',
+  'nordpass',
+  'keeper',
+  'roboform',
+  'safeincloud',
+  'cxf',
+  'generic',
+]
+
 /**
  * Pièce jointe importée en mémoire, pas encore chiffrée par le coffre.
  * `itemIndex` désigne l’élément de `ParsedImport.items` qui la reçoit.
@@ -1533,30 +1553,6 @@ export function dedupeImport(
   }
 
   return { items, duplicates }
-}
-
-/**
- * Rattache les pièces jointes importées aux brouillons réellement importés
- * (après suppression éventuelle des doublons) : une pièce dont l'élément
- * source n'est plus dans la cible est comptée dans `dropped`, jamais perdue
- * en silence. Extraite de l'interface pour être testée directement.
- */
-export function remapImportedAttachments(
-  attachments: readonly ImportedAttachment[] | undefined,
-  sourceDrafts: readonly ItemDraft[],
-  targetDrafts: readonly ItemDraft[],
-): { attachments: ImportedAttachment[]; dropped: number } {
-  const remapped = (attachments ?? []).flatMap((attachment) => {
-    const sourceDraft = sourceDrafts[attachment.itemIndex]
-    const targetIndex = sourceDraft ? targetDrafts.indexOf(sourceDraft) : -1
-    return targetIndex >= 0
-      ? [{ ...attachment, itemIndex: targetIndex }]
-      : []
-  })
-  return {
-    attachments: remapped,
-    dropped: (attachments?.length ?? 0) - remapped.length,
-  }
 }
 
 /* ------------------------------------------------------------------ */

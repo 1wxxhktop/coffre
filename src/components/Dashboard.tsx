@@ -37,6 +37,11 @@ import type { ItemFilter } from '../lib/filters'
 import { usageTimestamp, type UsageMap } from '../lib/usage'
 import { BACKUP_ALERT_TEXTS, type BackupAlert } from '../lib/backup'
 import { lowRecoveryCodeItems } from '../lib/recoveryCodes'
+import {
+  MIGRATION_REMINDER_EVENT,
+  clearPendingMigrationDeleteReminder,
+  hasPendingMigrationDeleteReminder,
+} from '../lib/migration'
 import { pendingConflictItems } from '../lib/syncConflicts'
 import {
   itemSubtitle,
@@ -98,7 +103,23 @@ export function Dashboard({
     isDesktopRuntime() ? null : false,
   )
   const [stepsHidden, setStepsHidden] = useState(() => firstStepsHidden())
+  const [migrationDeletePending, setMigrationDeletePending] = useState(() =>
+    hasPendingMigrationDeleteReminder(),
+  )
   const mobileRuntime = isMobileRuntime()
+
+  // Rappel de suppression du fichier exporté (U01, étape 7) : réaffiché
+  // ici tant qu'il n'est pas acquitté, même si l'assistant a été fermé.
+  useEffect(() => {
+    const onReminder = () =>
+      setMigrationDeletePending(hasPendingMigrationDeleteReminder())
+    window.addEventListener(MIGRATION_REMINDER_EVENT, onReminder)
+    window.addEventListener('storage', onReminder)
+    return () => {
+      window.removeEventListener(MIGRATION_REMINDER_EVENT, onReminder)
+      window.removeEventListener('storage', onReminder)
+    }
+  }, [])
 
   // État réel de l’extension : même sources qu’ExtensionOnboarding
   // (copie gérée disponible + appairage existant). Sur le web et sur mobile,
@@ -354,6 +375,31 @@ export function Dashboard({
 
   return (
     <div className="dashboard">
+      {migrationDeletePending && (
+        <div
+          className="dashboard-backup-alert"
+          role="status"
+          data-migration-delete-reminder
+        >
+          <AlertTriangle size={18} />
+          <div className="dashboard-backup-alert__body">
+            <strong>{tt('Supprimer le fichier exporté')}</strong>
+            <p>
+              {tt(
+                'Après votre import, supprimez le fichier exporté de vos Téléchargements, du Bureau et de la Corbeille : il contient vos secrets.',
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            onClick={() => clearPendingMigrationDeleteReminder()}
+          >
+            {tt('J’ai supprimé le fichier exporté')}
+          </button>
+        </div>
+      )}
+
       {isEmpty && (
         <section className="dashboard__hero dashboard__hero--single">
           <div className="dashboard__hero-copy">

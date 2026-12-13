@@ -1516,4 +1516,156 @@ export const EN_TEXT: Record<string, string> = {
     "Resize the sidebar column at the focused separator",
   "Fermer le dialogue, le menu ou désélectionner":
     "Close the dialog or menu, or clear the selection",
+  Retour: 'Back',
+  Continuer: 'Continue',
+  'Importation…': 'Importing…',
+  // Assistant de migration (U01)
+  ' (copie)': ' (copy)',
+  'Assistant de migration': 'Migration assistant',
+  'De l’ancien gestionnaire au coffre, sans rien écrire avant votre confirmation explicite.':
+    'From your old manager to your vault, writing nothing before your explicit confirmation.',
+  Étapes: 'Steps',
+  'Abandonner l’import ?': 'Abandon this import?',
+  'Le fichier lu et le mot de passe d’export ne sont pas conservés : rien n’est écrit dans le coffre.':
+    'The read file and export password are not kept: nothing is written to the vault.',
+  'Continuer l’import': 'Continue the import',
+  Abandonner: 'Abandon',
+  'Choisir votre ancien gestionnaire': 'Choose your previous manager',
+  'Voir comment exporter': 'See how to export',
+  'Aperçu avant écriture': 'Preview before writing',
+  Doublons: 'Duplicates',
+  'Import après confirmation': 'Import after confirmation',
+  'Ce qui n’a pas été repris': 'What was not imported',
+  'Supprimer le fichier exporté': 'Delete the exported file',
+  'JSON — export protégé par mot de passe dédié recommandé':
+    'JSON — password-protected export recommended',
+  JSON: 'JSON',
+  'JSON / CSV': 'JSON / CSV',
+  '.1pux (pièces jointes) / CSV': '.1pux (attachments) / CSV',
+  CSV: 'CSV',
+  'XML — la base KDBX suit le flux séparé, plus bas':
+    'XML — the KDBX database uses the separate flow, below',
+  'JSON CXF — passkeys, flux dédié': 'CXF JSON — passkeys, dedicated flow',
+  'CSV — colonnes détectées': 'CSV — columns detected',
+  Connexion: 'Login',
+  Note: 'Note',
+  Carte: 'Card',
+  'Compte et carte': 'Account and card',
+  Passkey: 'Passkey',
+  'Clé SSH': 'SSH key',
+  'Wi-Fi': 'Wi-Fi',
+  'Identifiant d’API': 'API credential',
+  'Licence logicielle': 'Software license',
+  Document: 'Document',
+  'Dans Bitwarden, ouvrez les réglages du coffre, puis « Exporter ». Choisissez ensuite le fichier ci-dessous.':
+    'In Bitwarden, open the vault settings, then “Export”. Then choose the file below.',
+  'Dans Proton Pass, ouvrez les réglages, puis « Exporter » pour obtenir un fichier JSON.':
+    'In Proton Pass, open the settings, then “Export” to get a JSON file.',
+  'Dans Enpass, exportez vos données en JSON (ou en CSV) depuis les réglages.':
+    'In Enpass, export your data as JSON (or CSV) from the settings.',
+  'Dans 1Password, exportez votre coffre au format .1pux : les pièces jointes sont incluses et seront listées dans l’aperçu.':
+    'In 1Password, export your vault in .1pux format: attachments are included and will be listed in the preview.',
+  'Dans LastPass, ouvrez le tableau de bord, puis « Exporter » pour obtenir un fichier CSV.':
+    'In LastPass, open the dashboard, then “Export” to get a CSV file.',
+  'Dans Chrome, Edge ou Brave, ouvrez le gestionnaire de mots de passe, puis exportez les mots de passe en CSV.':
+    'In Chrome, Edge or Brave, open the password manager, then export your passwords as CSV.',
+  'Dans Firefox, ouvrez « Identifiants et mots de passe », puis le menu pour exporter en CSV.':
+    'In Firefox, open “Logins and passwords”, then the menu to export as CSV.',
+  'Dans Safari, exportez vos mots de passe depuis les réglages Safari, dans un fichier CSV.':
+    'In Safari, export your passwords from the Safari settings, as a CSV file.',
+  'Dans Dashlane, exportez vos données en JSON (ou en CSV) depuis les réglages.':
+    'In Dashlane, export your data as JSON (or CSV) from the settings.',
+  'Exportez la base en XML depuis KeePass ou KeePassXC. La base KDBX s’importe avec le flux séparé, plus bas dans cette page.':
+    'Export the database as XML from KeePass or KeePassXC. The KDBX database is imported with the separate flow, lower on this page.',
+  'Dans NordPass, ouvrez les réglages, puis exportez vos éléments en CSV.':
+    'In NordPass, open the settings, then export your items as CSV.',
+  'Dans Keeper, exportez vos éléments en CSV depuis le coffre.':
+    'In Keeper, export your items as CSV from the vault.',
+  'Dans RoboForm, exportez vos éléments en CSV depuis les options.':
+    'In RoboForm, export your items as CSV from the options.',
+  'Dans SafeInCloud, exportez vos éléments en CSV depuis les réglages.':
+    'In SafeInCloud, export your items as CSV from the settings.',
+  'Exportez un fichier CXF (passkeys) depuis l’autre gestionnaire, puis choisissez-le ci-dessous.':
+    'Export a CXF file (passkeys) from your other manager, then choose it below.',
+  'Choisissez le fichier CSV exporté : les colonnes courantes sont détectées automatiquement.':
+    'Choose the exported CSV file: common columns are detected automatically.',
+  'Choisissez le fichier exporté (JSON, CSV, XML, CXF ou .1pux) : Coffre détectera son format à la lecture.':
+    'Choose the exported file (JSON, CSV, XML, CXF or .1pux): Coffre will detect its format when reading it.',
+  'XML KeePass': 'KeePass XML',
+  'Choisissez d’où vient votre fichier. Si vous ne savez pas, choisissez « Je ne sais pas / autre CSV » : le format sera détecté à la lecture.':
+    'Choose where your file comes from. If you don’t know, choose “I don’t know / other CSV”: the format will be detected when reading.',
+  'Je ne sais pas / autre CSV': 'I don’t know / other CSV',
+  'le format sera détecté après lecture du fichier':
+    'the format will be detected after reading the file',
+  'Préférer l’export protégé': 'Prefer the protected export',
+  'Exportez le JSON protégé par un mot de passe dédié : Coffre le déchiffre ici, en mémoire seulement, avec ce mot de passe seul. Évitez l’export lié au compte Bitwarden, que Coffre ne peut pas lire.':
+    'Export the JSON protected by a dedicated password: Coffre decrypts it here, in memory only, with that password alone. Avoid the Bitwarden account-linked export, which Coffre cannot read.',
+  'Un export CSV est en clair : gardez le fichier le moins longtemps possible et supprimez-le à la fin (étape 7).':
+    'A CSV export is in plain text: keep the file for as short a time as possible and delete it at the end (step 7).',
+  'Choisir le fichier exporté': 'Choose the exported file',
+  'Le fichier est lu ici, en mémoire seulement : ni conservé, ni envoyé.':
+    'The file is read here, in memory only: neither kept nor sent.',
+  '{count} éléments détectés · {format} {source}':
+    '{count} items detected · {format} {source}',
+  ' · 1 doublon': ' · 1 duplicate',
+  ' · {count} doublons': ' · {count} duplicates',
+  '{count} pièces jointes détectées': '{count} attachments detected',
+  '(sans titre)': '(untitled)',
+  'Pièces jointes : {list}': 'Attachments: {list}',
+  'Rien n’est écrit dans le coffre à ce stade.':
+    'Nothing is written to the vault at this stage.',
+  'Vous pourrez abandonner avant la confirmation (étapes 1 à 5).':
+    'You can abandon before confirming (steps 1 to 5).',
+  'Choisissez d’abord un fichier à l’étape 2.':
+    'Choose a file at step 2 first.',
+  'Aucun doublon détecté dans le coffre de destination.':
+    'No duplicate detected in the destination vault.',
+  '{count} éléments seront importés.': '{count} items will be imported.',
+  'Ces éléments existent déjà dans le coffre de destination. Le choix par défaut est « Ignorer ».':
+    'These items already exist in the destination vault. The default choice is “Skip”.',
+  Ignorer: 'Skip',
+  '(défaut)': '(default)',
+  'Importer une copie': 'Import a copy',
+  'Nom dans le coffre : {title}': 'Name in the vault: {title}',
+  'Aucun élément n’est remplacé : « Importer une copie » crée un élément distinct, avec le nom suffixé ci-dessus.':
+    'Nothing is replaced: “Import a copy” creates a separate item, with the suffixed name above.',
+  'Lisez d’abord un fichier à l’étape 2.': 'Read a file at step 2 first.',
+  'éléments seront ajoutés à {vault}': 'items will be added to {vault}',
+  ' · 1 doublon ignoré': ' · 1 duplicate skipped',
+  ' · {count} doublons ignorés': ' · {count} duplicates skipped',
+  ' · 1 copie importée': ' · 1 copy imported',
+  ' · {count} copies importées': ' · {count} copies imported',
+  ' · {count} pièces jointes avec leurs éléments':
+    ' · {count} attachments with their items',
+  'Tous les éléments de ce fichier sont déjà présents et ignorés. Revenez à l’étape précédente pour importer une copie, ou abandonnez.':
+    'Every item in this file is already present and skipped. Go back to the previous step to import a copy, or abandon.',
+  'Je confirme': 'I confirm',
+  'importer ces éléments dans ce coffre. Cette confirmation explicite est l’étape d’écriture : avant elle, tout abandon ne change rien.':
+    'importing these items into this vault. This explicit confirmation is the writing step: before it, abandoning changes nothing.',
+  '1 élément ajouté au coffre.': '1 item added to the vault.',
+  '{count} éléments ajoutés au coffre.': '{count} items added to the vault.',
+  'Tout a été repris : aucun élément, champ ni pièce jointe n’a été ignoré.':
+    'Everything was imported: no item, field or attachment was skipped.',
+  'Aucun import terminé pour le moment.': 'No import completed yet.',
+  'Doublons ignorés': 'Skipped duplicates',
+  'Pièces jointes non reprises': 'Attachments not imported',
+  'Avertissements généraux du fichier': 'General file warnings',
+  'Doublon ignoré': 'Duplicate skipped',
+  'Pièce jointe non reprise': 'Attachment not imported',
+  Avertissement: 'Warning',
+  'Supprimez le fichier exporté.': 'Delete the exported file.',
+  'C’est un fichier qui contient vos secrets en clair (ou protégé par un mot de passe dédié) : supprimez-le de vos Téléchargements, du Bureau et de la Corbeille.':
+    'It is a file containing your secrets in plain text (or protected by a dedicated password): delete it from your Downloads, Desktop and Trash.',
+  'Ne le laissez pas dans un dossier synchronisé.':
+    'Do not leave it in a synced folder.',
+  'Si vous fermez cet assistant avant de l’avoir supprimé, ce rappel réapparaîtra sur l’accueil jusqu’à ce que vous l’acquittiez.':
+    'If you close this assistant before deleting it, this reminder will reappear on the home screen until you acknowledge it.',
+  'Abandonner — rien n’est écrit': 'Abandon — nothing is written',
+  'Voir l’aperçu': 'See the preview',
+  'Voir les doublons': 'See duplicates',
+  'Importer définitivement': 'Import for good',
+  'Fermer plus tard': 'Close for now',
+  'J’ai supprimé le fichier exporté': 'I deleted the exported file',
+  'Après votre import, supprimez le fichier exporté de vos Téléchargements, du Bureau et de la Corbeille : il contient vos secrets.':
+    'After your import, delete the exported file from your Downloads, Desktop and Trash: it contains your secrets.',
 }
