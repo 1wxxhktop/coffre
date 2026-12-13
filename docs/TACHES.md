@@ -341,7 +341,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
 | E05 | Import direct 1Password | P1 | 0.19 | M | À faire | `.1pux` livré ; restent les pièces jointes |
-| E06 | Import direct Bitwarden | P1 | 0.19 | M | À faire | Export en clair livré ; reste l’export chiffré |
+| E06 | Import direct Bitwarden | P1 | 0.19.0 | M | Livré | #216 ; non publié. Reste l’export lié au compte, illisible par conception (message clair dans l’interface) |
 | E07 | Import direct Dashlane | P1 | 0.19 | M | À faire | — |
 | E08 | Import direct Proton/Nord | P2 | 0.19 | M | À faire | — |
 | E09 | Partage de lien | P2 | 0.19 | M | À faire | — |
@@ -609,18 +609,6 @@ O11 est abaissé d’autant. Si l’objectif n’est pas tenable, l’expliquer.
 verrouillage. Sinon, fermer la tâche.
 
 ### Piste I — Arriver depuis un concurrent
-
-#### E06 — Import Bitwarden chiffré
-
-**Pourquoi.** Coffre demande un export **non chiffré**, qui laisse tous les mots
-de passe en clair sur le disque.
-
-**À faire** : lire l’export protégé par mot de passe, à partir du format publié,
-avec des bornes sur les paramètres de dérivation. L’export lié au compte
-Bitwarden ne peut pas être lu : le dire clairement.
-
-**Terminé quand** de vrais exports fictifs sont testés, avec mauvais mot de
-passe, fichier modifié et paramètres extrêmes.
 
 #### E05 — Import 1Password avec pièces jointes
 

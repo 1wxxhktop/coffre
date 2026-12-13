@@ -18,6 +18,22 @@
   chaque ligne rendue dans l’ensemble). Format `.coffre` inchangé,
   aucune dépendance ajoutée.
 
+- Import Bitwarden chiffré (E06) : l’export JSON Bitwarden protégé par un
+  mot de passe dédié est lu directement dans « Importer depuis un autre
+  gestionnaire ». Le mot de passe est demandé à ce moment-là, distinct du
+  mot de passe maître du coffre, et le déchiffrement (PBKDF2-SHA256 ou
+  Argon2id selon le fichier, clés étirées par HKDF-Expand, AES-256-CBC +
+  HMAC-SHA-256) a lieu en mémoire seulement : aucun réseau, aucune donnée
+  journalisée. Les paramètres de dérivation lus dans le fichier sont
+  bornés avant tout calcul coûteux (itérations, mémoire, parallélisme,
+  sel et longueurs) : un fichier piégé ne déclenche pas de dérivation
+  géante, et un mauvais mot de passe ou un contenu modifié (MAC) est
+  refusé. L’export chiffré lié au compte Bitwarden (clé du compte ou
+  d’une organisation) ne peut pas être lu : l’interface le dit
+  clairement et invite à exporter le JSON protégé par un mot de passe
+  dédié. Format `.coffre` inchangé.
+
+
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
   son poids brut (839 183 → 367 326 o ; gzip 265 743 → 102 976 o). Les
   catalogues anglais et l’écran du coffre déverrouillé sont chargés à la
