@@ -167,6 +167,7 @@ export function ItemRow({
   return (
     <button
       type="button"
+      data-item-id={item.id}
       className={`item-row item-row--${item.type} ${
         item.deletedAt ? 'item-row--trash' : ''
       } ${selected ? 'is-selected' : ''}`}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connexion (formulaire tardif)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 28rem; }
+    form { display: grid; gap: 0.75rem; }
+    label { font-weight: 600; }
+    input, button { padding: 0.6rem; font: inherit; }
+  </style>
+</head>
+<body>
+<!-- A17 : aucun formulaire au chargement ; il est injecté après un délai,
+     comme une vue de SPA rendue après navigation. La détection doit suivre
+     la mutation du DOM (MutationObserver du content script). -->
+<main id="root">
+  <h1>Connexion</h1>
+  <p>Chargement…</p>
+</main>
+<script>
+  window.setTimeout(() => {
+    document.querySelector('#root').innerHTML =
+      '<h1>Connexion</h1>' +
+      '<form action="/session" method="post">' +
+      '<label for="late-user">Adresse e-mail</label>' +
+      '<input id="late-user" name="email" type="email" autocomplete="username" data-corpus-ref="late-user" />' +
+      '<label for="late-pass">Mot de passe</label>' +
+      '<input id="late-pass" name="password" type="password" autocomplete="current-password" data-corpus-ref="late-pass" />' +
+      '<button>Se connecter</button></form>'
+  }, 900)
+</script>
+</body>
+</html>

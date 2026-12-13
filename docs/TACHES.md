@@ -197,7 +197,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19 | S | À faire | — |
-| A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19 | M | À faire | — |
+| A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19 | S | À faire | Menu livré ; restent copier et code 2FA |
 | A03 | Publication Chrome Web Store | P0 | — | S | Bloqué | Paquet prêt. Compte payant à décider par le mainteneur |
@@ -317,7 +317,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19.0 | M | Livré | #213 ; non publié |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
-| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M | À faire | — |
+| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
 | U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | — |
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
@@ -464,20 +464,6 @@ code, pas en reproduisant une attaque.
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
 
-#### A17 — Remplissage testé dans un vrai navigateur
-
-**Pourquoi.** Le corpus tourne dans JSDOM, qui ne calcule pas l’affichage. Les
-iframes et les formulaires créés après coup n’y sont pas.
-
-**À faire**
-- Rejouer un échantillon du corpus dans Chromium avec l’extension chargée.
-- Ajouter iframe de même origine, iframe d’une autre origine, formulaire
-  injecté tard et champ masqué puis affiché.
-- Vérifier la **valeur reçue par la page**, pas seulement la détection.
-- Publier le taux dans [QA-FINAL.md](QA-FINAL.md), séparé de celui de JSDOM.
-
-**Terminé quand** la suite tourne avec `full-ci` et échoue si le taux baisse.
-
 #### A16 — Menu de champ utilisable au clavier
 
 **Pourquoi.** `menu.ts` et `content.ts` n’ont aucune gestion des flèches.
@@ -526,16 +512,6 @@ focus. La suppression définitive garde sa confirmation.
 
 **Terminé quand** l’annulation rend exactement les éléments supprimés, même si
 la synchronisation est passée entre-temps.
-
-#### U21 — Copier au clavier et aide des raccourcis
-
-**À faire** : sur l’élément sélectionné, raccourcis pour copier l’identifiant,
-le mot de passe et le code 2FA, et ouvrir le site ; une touche `?` affiche tous
-les raccourcis ; chacun est rappelé dans le menu correspondant. Aucune
-collision avec la copie d’un texte sélectionné ni avec la saisie.
-
-**Terminé quand** trouver un compte et copier son mot de passe se fait sans
-souris, avec l’effacement du presse-papiers habituel.
 
 #### U22 — Recherche qui tolère les fautes
 
