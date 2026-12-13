@@ -21,9 +21,6 @@ export async function newItemButton(page: Page): Promise<Locator> {
   const candidates = [
     page.locator('.mobile-tab-create'),
     page
-      .locator('.dashboard__quick-actions')
-      .getByRole('button', { name: 'Nouvel élément' }),
-    page
       .locator('.empty__actions')
       .getByRole('button', { name: 'Ajouter un élément' }),
     page.locator('.topbar').getByRole('button', { name: 'Nouvel élément' }),
@@ -32,6 +29,16 @@ export async function newItemButton(page: Page): Promise<Locator> {
     if (await candidate.isVisible()) return candidate
   }
   return candidates[candidates.length - 1]
+}
+
+/** Déplie « Autres types » dans la barre latérale s’il est replié (U19). */
+export async function expandOtherTypes(page: Page): Promise<void> {
+  const toggle = page.locator('[data-other-types-toggle]')
+  if ((await toggle.count()) === 0) return
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click()
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 }
 
 /** Affiche la liste « Tous les éléments », quel que soit le palier responsive. */

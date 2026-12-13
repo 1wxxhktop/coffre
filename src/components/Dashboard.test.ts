@@ -95,18 +95,20 @@ describe('Dashboard — conflits de synchronisation à examiner', () => {
     document.body.innerHTML = ''
   })
 
-  function render(items: LoginItem[]) {
+  function render(
+    items: LoginItem[],
+    report: SecurityReport = securityReport(),
+    syncPending = false,
+  ) {
     act(() => {
       root.render(
         createElement(Dashboard, {
-          vaults: [],
           items,
           usage: {},
-          securityReport: securityReport(),
-          expiryEvents: [],
+          securityReport: report,
           backupAlert: null,
           readOnly: false,
-          syncPending: false,
+          syncPending,
           lastSavedAt: null,
           onNewItem: vi.fn(),
           onGeneratePassword: vi.fn(),
@@ -114,8 +116,6 @@ describe('Dashboard — conflits de synchronisation à examiner', () => {
           onOpenItem: vi.fn(),
           onOpenCategory: vi.fn(),
           onOpenFilter: vi.fn(),
-          onOpenVault: vi.fn(),
-          onAddVault: vi.fn(),
           onOpenSettings,
         }),
       )
@@ -145,6 +145,77 @@ describe('Dashboard — conflits de synchronisation à examiner', () => {
     expect(document.body.textContent ?? '').toContain(
       'Un élément présente un conflit de synchronisation à examiner dans vos coffres.',
     )
+  })
+
+  it('U19 coffre rempli : récents puis trois actions de sécurité, sans stats ni premiers pas', () => {
+    const weak = loginItem({ id: 'i_weak', title: 'Faible' })
+    const no2fa = loginItem({ id: 'i_no2fa', title: 'Sans 2FA' })
+    const passkey = loginItem({ id: 'i_passkey', title: 'Passkey' })
+    const old = loginItem({ id: 'i_old', title: 'Ancien' })
+    const report = securityReport()
+    report.weak = [weak]
+    report.no2fa = [no2fa]
+    report.passkeyAvailable = [passkey]
+    report.old = [old]
+    render([weak, no2fa, passkey, old], report)
+
+    expect(document.querySelector('.dashboard__stats')).toBeNull()
+    expect(document.querySelector('.dashboard__quick-actions')).toBeNull()
+    expect(document.querySelector('[data-first-steps]')).toBeNull()
+    expect(document.body.textContent ?? '').not.toContain('Points d’attention')
+
+    const recents = document.querySelector('[data-dashboard-recents]')
+    const actions = document.querySelector('[data-security-actions]')
+    expect(recents).not.toBeNull()
+    expect(actions).not.toBeNull()
+    // Ordre DOM : récents avant actions de sécurité.
+    const following =
+      recents && actions
+        ? recents.compareDocumentPosition(actions) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        : 0
+    expect(following).toBeTruthy()
+
+    const labels = [...document.querySelectorAll('[data-security-actions] .dashboard-watch__row strong')].map(
+      (el) => el.textContent?.trim(),
+    )
+    // Trois premières catégories non vides, dans l’ordre des points
+    // d’attention ; la quatrième (« Non modifiés depuis un an ») est coupée.
+    expect(labels).toEqual([
+      'Mots de passe faibles',
+      'Sans double authentification',
+      'Passkey disponible',
+    ])
+    const counters = [...document.querySelectorAll('[data-security-actions] .dashboard-watch__count')].map(
+      (el) => el.textContent?.trim(),
+    )
+    expect(counters).toEqual(['1', '1', '1'])
+    expect(document.body.textContent ?? '').toContain('Actions de sécurité')
+    expect(document.body.textContent ?? '').toContain(
+      'Les signaux qui demandent votre attention, par priorité.',
+    )
+    expect(document.body.textContent ?? '').toContain('Voir le bilan de sécurité')
+  })
+
+  it('U19 masque le bloc sécurité quand aucune catégorie n’est non vide', () => {
+    render([loginItem({ id: 'i_1' })])
+    expect(document.querySelector('[data-security-actions]')).toBeNull()
+    expect(document.querySelector('[data-dashboard-recents]')).not.toBeNull()
+  })
+
+  it('U19 affiche Stockage seulement quand la synchronisation demande une action', () => {
+    render([loginItem({ id: 'i_1' })], securityReport(), false)
+    expect(document.body.textContent ?? '').not.toContain('Synchronisation en attente')
+    render([loginItem({ id: 'i_1' })], securityReport(), true)
+    expect(document.body.textContent ?? '').toContain('Synchronisation en attente')
+  })
+
+  it('U19 coffre vide : premiers pas complets conservés, aucun bloc rempli', () => {
+    render([])
+    expect(document.querySelector('[data-first-steps]')).not.toBeNull()
+    expect(document.querySelector('.dashboard__stats')).toBeNull()
+    expect(document.querySelector('[data-dashboard-recents]')).toBeNull()
+    expect(document.querySelector('[data-security-actions]')).toBeNull()
   })
 
   it('n’affiche rien sans conflit, y compris en corbeille', () => {

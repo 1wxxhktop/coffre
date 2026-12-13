@@ -6,12 +6,19 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpDown,
+  BadgeCheck,
   CalendarClock,
   Check,
+  Code2,
+  FileCheck2,
+  FileText,
+  Fingerprint,
   FolderOpen,
   History,
   Keyboard,
   KeyRound,
+  KeySquare,
+  Landmark,
   LayoutDashboard,
   ListChecks,
   LockKeyhole,
@@ -23,7 +30,9 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  UserRound,
   Wand2,
+  Wifi,
   X,
 } from 'lucide-react'
 import { Sidebar } from './Sidebar'
@@ -1133,14 +1142,6 @@ export function VaultApp() {
     setFilter(next)
   }
 
-  const openDashboardVault = (vaultId: string) => {
-    setView('vault')
-    setSecurityCategory(null)
-    setSearch('')
-    setFilter('all')
-    setVaultFilter(vaultId)
-  }
-
   // U21 : source unique de l’aide (?), alignée sur les gestionnaires réels
   // (VaultApp, liste, palette, menus, modales et fiche détail pour ⌘D).
   const shortcutSections: { title: string; rows: { keys: string[]; label: string }[] }[] = [
@@ -1239,6 +1240,36 @@ export function VaultApp() {
       icon: <History size={16} />,
       run: () => openDashboardFilter('recent'),
     },
+    // U19 : chaque type est accessible au clavier via la palette,
+    // y compris les types vides regroupés dans « Autres types ».
+    ...(
+      [
+        { filter: 'login', icon: <KeyRound size={16} /> },
+        { filter: 'note', icon: <FileText size={16} /> },
+        { filter: 'identity', icon: <UserRound size={16} /> },
+        { filter: 'bank-account', icon: <Landmark size={16} /> },
+        { filter: 'passkey', icon: <Fingerprint size={16} /> },
+        { filter: 'ssh-key', icon: <KeySquare size={16} /> },
+        { filter: 'wifi', icon: <Wifi size={16} /> },
+        { filter: 'api-credential', icon: <Code2 size={16} /> },
+        { filter: 'software-license', icon: <BadgeCheck size={16} /> },
+        { filter: 'document', icon: <FileCheck2 size={16} /> },
+        { filter: 'recovery-codes', icon: <ListChecks size={16} /> },
+      ] as const
+    ).map((entry) => {
+      const label = t(FILTER_MESSAGE_KEYS[entry.filter])
+      return {
+        id: 'filter-' + entry.filter,
+        label,
+        // Correctif U19 : ne jamais exposer l’identifiant interne du filtre
+        // (« bank-account ») à la recherche palette — un fragment de nom
+        // d’élément (« banq ») matcherait l’action de type au lieu du seul
+        // élément. Seuls les mots du libellé localisé sont cherchables.
+        keywords: 'type filtre liste ' + label,
+        icon: entry.icon,
+        run: () => openDashboardFilter(entry.filter),
+      }
+    }),
     {
       id: 'trash',
       label: tt('Corbeille'),
@@ -1497,22 +1528,25 @@ export function VaultApp() {
             </div>
 
             <div className="topbar__actions">
-              {!dashboardActive && (
-                <label className="search">
+              <label className="search">
                 <Search size={17} />
                 <input
                   ref={searchRef}
                   type="search"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    // U19 : sur l’accueil, la frappe bascule vers la liste
+                    // filtrée avec le même état partagé.
+                    if (dashboardActive) setView('vault')
+                  }}
                   placeholder={t('vault.search')}
                   aria-label={t('vault.searchLabel')}
                 />
-                  <span className="search__hint" aria-hidden="true">
-                    {searchShortcut}
-                  </span>
-                </label>
-              )}
+                <span className="search__hint" aria-hidden="true">
+                  {searchShortcut}
+                </span>
+              </label>
               {!dashboardActive && (
                 <Menu
                   label={t('vault.listOptions')}
@@ -1687,11 +1721,9 @@ export function VaultApp() {
             className="content content--dashboard"
           >
             <Dashboard
-              vaults={vaults}
               items={items}
               usage={usage}
               securityReport={securityReport}
-              expiryEvents={expiryEvents}
               backupAlert={dashboardBackupAlert}
               readOnly={readOnly}
               newItemShortcut={newItemShortcut}
@@ -1701,8 +1733,6 @@ export function VaultApp() {
               onOpenItem={openDashboardItem}
               onOpenCategory={openSecurityCategory}
               onOpenFilter={openDashboardFilter}
-              onOpenVault={openDashboardVault}
-              onAddVault={() => setVaultForm({ mode: 'create' })}
               syncPending={syncPending}
               lastSavedAt={file?.updatedAt ?? null}
               onOpenSettings={(page) => {

@@ -3,7 +3,7 @@ import { createVault, showItems } from './helpers'
 
 test('génère, retrouve dans l’historique et crée une connexion', async ({ page }) => {
   await createVault(page)
-  await page.getByRole('button', { name: 'Générer un mot de passe' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Générateur', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'Générateur' })).toBeVisible()
   const password = (await dialog.locator('.generator__output code').textContent()) ?? ''
@@ -29,14 +29,14 @@ test('génère, retrouve dans l’historique et crée une connexion', async ({ p
 
   // L’entrée a été consommée : l’historique est vide.
   await page.getByRole('button', { name: 'Tableau de bord' }).click()
-  await page.getByRole('button', { name: 'Générer un mot de passe' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Générateur', exact: true }).click()
   await page.getByRole('button', { name: 'Historique', exact: true }).click()
   await expect(dialog.getByText('Aucun mot de passe généré récemment.')).toBeVisible()
 })
 
 test('désactiver la conservation efface l’historique', async ({ page }) => {
   await createVault(page)
-  await page.getByRole('button', { name: 'Générer un mot de passe' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Générateur', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Copier', exact: true }).click()
   await dialog.getByRole('button', { name: 'Historique', exact: true }).click()
