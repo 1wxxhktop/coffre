@@ -677,6 +677,9 @@
   "menu_searchLabel": {
     "message": "Search for a login"
   },
+  "menu_resultsLabel": {
+    "message": "Matching logins"
+  },
   "menu_save": {
     "message": "Save to Coffre"
   },

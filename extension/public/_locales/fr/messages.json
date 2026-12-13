@@ -677,6 +677,9 @@
   "menu_searchLabel": {
     "message": "Rechercher un identifiant"
   },
+  "menu_resultsLabel": {
+    "message": "Résultats des identifiants"
+  },
   "menu_save": {
     "message": "Enregistrer dans Coffre"
   },

@@ -29,6 +29,7 @@ import {
 } from './detect'
 import { hostFromUrl, hostMatches } from '../src/lib/extensionProtocol'
 import { submitLoginForm } from './loginSubmit'
+import { fieldMenuEntry } from './menuKeyboard'
 import { loadSettings } from './settings'
 import { isSiteExcluded } from './siteExclusions'
 
@@ -1009,6 +1010,24 @@ async function loadContentSettings(): Promise<void> {
   }
 }
 
+function handleFieldMenuKeydown(event: KeyboardEvent): void {
+  if (!menu || menu.mode === 'save') return
+  const target = event.target
+  if (!(target instanceof HTMLInputElement)) return
+  if (
+    !fieldMenuEntry(event, target === menu.anchor, inlineMenuEnabled, fillBlocked())
+  ) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  menu.iframe.contentWindow?.postMessage(
+    { type: 'coffre-menu-keyboard-enter', token: menu.token },
+    MENU_ORIGIN,
+  )
+  menu.iframe.focus()
+}
+
 function handleFocus(event: FocusEvent) {
   const target = event.target
   if (!(target instanceof HTMLInputElement)) return
@@ -1439,13 +1458,19 @@ window.addEventListener('message', (event) => {
     type?: string
     width?: number
     height?: number
+    returnFocus?: boolean
   }
   if (data?.type === 'coffre-menu-resize') {
     setMenuSize(Number(data.width), Number(data.height))
   }
   if (data?.type === 'coffre-menu-close') {
+    const anchor = menu.anchor
+    const returnFocus = data.returnFocus === true
     dismissedUntil = Date.now() + 5_000
     removeMenu()
+    if (returnFocus && anchor.isConnected) {
+      anchor.focus({ preventScroll: true })
+    }
   }
 })
 
@@ -1558,6 +1583,7 @@ window.addEventListener('message', (event) => {
 })
 
 document.addEventListener('focusin', handleFocus, true)
+document.addEventListener('keydown', handleFieldMenuKeydown, true)
 document.addEventListener('submit', handleSubmit, true)
 window.addEventListener('scroll', positionMenu, true)
 window.addEventListener('resize', positionMenu)

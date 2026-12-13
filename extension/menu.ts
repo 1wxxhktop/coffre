@@ -15,6 +15,7 @@ import {
 } from './details'
 import { localizeDocument, t } from './i18n'
 import { mountLogos } from './logo'
+import { nextMenuIndex } from './menuKeyboard'
 import { loadTheme } from './theme'
 
 const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome
@@ -105,6 +106,9 @@ let pendingPhishing:
   | { assessment: PhishingAssessment; action: 'fill' | 'save'; itemId?: string }
   | null = null
 let strongPassword = ''
+let resultEntries: ExtensionAutofillSummary[] = []
+let activeIndex = -1
+let keyboardEntryPending = false
 let kind: ExtensionAutofillKind =
   params.get('kind') === 'card' ||
   params.get('kind') === 'identity' ||
@@ -307,8 +311,14 @@ function resize(width: number, height: number) {
   window.parent.postMessage({ type: 'coffre-menu-resize', width, height }, '*')
 }
 
-function close() {
-  window.parent.postMessage({ type: 'coffre-menu-close' }, '*')
+function close(returnFocus = false) {
+  window.parent.postMessage(
+    {
+      type: 'coffre-menu-close',
+      ...(returnFocus ? { returnFocus: true } : {}),
+    },
+    '*',
+  )
 }
 
 function expand() {
@@ -499,6 +509,27 @@ async function toggleDetails(
   }
 }
 
+function optionElements(): HTMLElement[] {
+  return Array.from(results.querySelectorAll<HTMLElement>('[role="option"]'))
+}
+
+/** Même motif que le popup : option focusable, sélection annoncée, focus suit. */
+function setActive(index: number, focus = false): void {
+  const options = optionElements()
+  activeIndex = index >= 0 && index < options.length ? index : -1
+  options.forEach((element, position) => {
+    const active = position === activeIndex
+    element.tabIndex = active ? 0 : -1
+    element.setAttribute('aria-selected', String(active))
+    element.classList.toggle('result--active', active)
+  })
+  const current = options[activeIndex]
+  if (current) {
+    current.scrollIntoView?.({ block: 'nearest' })
+    if (focus) current.focus({ preventScroll: true })
+  }
+}
+
 function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
   hideConfirmFill()
   results.replaceChildren()
@@ -519,10 +550,21 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     return a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' })
   })
 
-  for (const entry of ordered) {
+  resultEntries = ordered
+  activeIndex = -1
+
+  for (const [index, entry] of ordered.entries()) {
     const item = document.createElement('li')
     item.className = 'result'
     item.dataset.expanded = 'false'
+    item.setAttribute('role', 'option')
+    item.setAttribute('aria-selected', 'false')
+    item.setAttribute('tabindex', '-1')
+    item.setAttribute(
+      'aria-label',
+      `${entry.title} — ${summaryText(entry)}`,
+    )
+    item.addEventListener('focusin', () => setActive(index))
 
     const head = document.createElement('div')
     head.className = 'result__head'
@@ -579,6 +621,7 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     const fillButton = document.createElement('button')
     fillButton.type = 'button'
     fillButton.className = 'button button--primary result__fill'
+    fillButton.tabIndex = -1
     fillButton.textContent = t('menu_fill')
     fillButton.title = `${t('menu_fill')} — ${entry.title}`
     fillButton.setAttribute('aria-label', `${t('menu_fill')} — ${entry.title}`)
@@ -588,6 +631,18 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     item.append(head)
     if (details) item.append(details)
     results.append(item)
+  }
+
+  if (resultEntries.length > 0) {
+    setActive(-1)
+    const first = optionElements()[0]
+    if (first) first.tabIndex = 0
+    if (keyboardEntryPending) {
+      keyboardEntryPending = false
+      setActive(0, true)
+    }
+  } else {
+    keyboardEntryPending = false
   }
 }
 
@@ -762,7 +817,127 @@ function openPanel(): void {
   void load('')
 }
 
+function handleMenuKeydown(event: KeyboardEvent): void {
+  if (panel.hidden) return
+  // Composition IME (saisie en japonais, chinois, coréen…) : le menu
+  // n'intercepte rien — ni flèches, ni Entrée, ni Échap — la composition
+  // appartient au champ qui la reçoit.
+  if (event.isComposing) return
+  // Entrée maintenue (répétition automatique) : empêchée, sans remplissage.
+  // Elle ne peut ni réémettre fill() sur une option ni activer par
+  // répétition le bouton de confirmation focalisé d'une carte/identité ;
+  // seul un appui Entrée distinct confirme. Les flèches répétées restent
+  // autorisées plus bas pour la navigation.
+  if (event.key === 'Enter' && event.repeat) {
+    event.preventDefault()
+    return
+  }
+  const target = event.target
+  const inSearch = target === searchInput
+  const inResults =
+    target instanceof HTMLElement &&
+    Boolean(target.closest('[role="option"]'))
+
+  if (event.key === 'Escape') {
+    if (confirmBox) {
+      event.preventDefault()
+      hideConfirmFill()
+      const options = optionElements()
+      if (activeIndex >= 0 && options[activeIndex]) {
+        options[activeIndex].focus({ preventScroll: true })
+      } else {
+        searchInput.focus()
+      }
+      return
+    }
+    if (!phishing.hidden) {
+      event.preventDefault()
+      void cancelPhishing()
+      return
+    }
+    event.preventDefault()
+    close(true)
+    return
+  }
+
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+
+  if (
+    (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+    (inSearch || inResults) &&
+    !(event.shiftKey && inSearch)
+  ) {
+    const options = optionElements()
+    if (options.length === 0) return
+    event.preventDefault()
+    const next = nextMenuIndex(event.key, activeIndex, options.length)
+    if (next !== null) setActive(next, true)
+    return
+  }
+
+  if (inResults && (event.key === 'Home' || event.key === 'End')) {
+    const options = optionElements()
+    if (options.length === 0) return
+    event.preventDefault()
+    const next = nextMenuIndex(event.key, activeIndex, options.length)
+    if (next !== null) setActive(next, true)
+    return
+  }
+
+  if (event.key === 'Enter' && (inResults || (inSearch && activeIndex >= 0))) {
+    // Entrée sur un contrôle interactif descendant de l'option (bouton
+    // d'expansion, bouton « Remplir », lien des détails…) : le comportement
+    // natif de ce contrôle prime — ni remplissage par l'option, ni
+    // preventDefault. Entrée sur l'option elle-même (ou la recherche avec
+    // une sélection) remplit comme un clic.
+    const option =
+      target instanceof HTMLElement
+        ? target.closest('[role="option"]')
+        : null
+    if (option && target instanceof HTMLElement) {
+      const interactive = target.closest('button, a')
+      if (
+        target !== option &&
+        interactive &&
+        option.contains(interactive)
+      ) {
+        return
+      }
+    }
+    const entry = resultEntries[activeIndex]
+    if (entry) {
+      event.preventDefault()
+      void fill(entry)
+    }
+  }
+}
+
 function init() {
+  document.addEventListener('keydown', handleMenuKeydown)
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || query.mode === 'save') return
+    const data = event.data as { type?: string; token?: string }
+    if (data?.type !== 'coffre-menu-keyboard-enter') return
+    // La source seule est forgeable par un script de la page parente.
+    // La protection est l'égalité du jeton imprévisible joint au message
+    // ciblé : jeton de cette surface (posé dans l'URL du menu, enregistré
+    // pour cet onglet), illisible par la page — iframe d'origine extension
+    // en shadow DOM fermé, origine croisée. Tout message sans ce jeton
+    // exact est ignoré.
+    if (!MENU_TOKEN || data.token !== MENU_TOKEN) return
+    if (panel.hidden) {
+      keyboardEntryPending = true
+      openPanel()
+      return
+    }
+    const options = optionElements()
+    if (options.length > 0) {
+      setActive(activeIndex >= 0 ? activeIndex : 0, true)
+    } else {
+      keyboardEntryPending = true
+      searchInput.focus()
+    }
+  })
   hostLabel.textContent = query.topHost && query.topHost !== query.host
     ? `${query.host} · ${query.topHost}`
     : query.host || t('menu_unknownSite')
@@ -797,7 +972,7 @@ function init() {
     if (query.mode === 'open') openPanel()
   }
 
-  closeButton.addEventListener('click', close)
+  closeButton.addEventListener('click', () => close())
   saveButton.addEventListener('click', () => void save())
   ignoreButton.addEventListener('click', () => void ignore())
   phishingCancel.addEventListener('click', () => void cancelPhishing())

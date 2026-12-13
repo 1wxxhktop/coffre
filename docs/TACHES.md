@@ -196,7 +196,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
 | A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
-| A16 | Menu de champ utilisable au clavier | P1 | 0.19 | S | À faire | — |
+| A16 | Menu de champ utilisable au clavier | P1 | 0.19.0 | S | Livré | #215 ; non publié |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19 | S | À faire | Menu livré ; restent copier et code 2FA |
@@ -430,18 +430,6 @@ code, pas en reproduisant une attaque.
 **Terminé quand** aucun secret ne quitte le service worker dans les cas testés,
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
-
-#### A16 — Menu de champ utilisable au clavier
-
-**Pourquoi.** `menu.ts` et `content.ts` n’ont aucune gestion des flèches.
-
-**À faire** : flèche bas depuis le champ pour entrer dans le menu, flèches pour
-choisir, Entrée pour remplir, Échap pour revenir au champ. Ne jamais voler une
-touche utilisée par la page quand le menu est fermé. Annoncer la sélection aux
-lecteurs d’écran.
-
-**Terminé quand** une connexion complète se fait sans souris. Dépend de P16 :
-les mêmes contrôles s’appliquent à un choix fait au clavier.
 
 #### A18 — Passkey et méthode habituelle d’abord
 
