@@ -507,7 +507,8 @@ export function VaultApp() {
       const dialogOpen = Boolean(document.querySelector('.modal-overlay'))
       const target = event.target as HTMLElement | null
       const typing =
-        target?.matches('input, textarea, select, [contenteditable]') ?? false
+        (typeof target?.matches === 'function' &&
+          target.matches('input, textarea, select, [contenteditable]'))
 
       if (
         (event.metaKey || event.ctrlKey) &&
