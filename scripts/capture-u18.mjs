@@ -4,30 +4,18 @@ import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Captures U18 (phase maquettes uniquement, gate UI de docs/TACHES.md §3) :
-// tableau de bord d'un coffre VIDE, bureau 1366x860 et mobile 390x844,
-// thèmes clair et sombre.
-//
-// Avant : harnais Playwright réel du dépôt, aucun DOM modifié —
-//   coffre créé dans l'UI, relevés prouvant les zéros, l'anneau sans
-//   valeur et l'absence de proposition d'import.
-//
-// Après : MAQUETTES par manipulation DOM temporaire (page.evaluate),
-//   aucun fichier src/ modifié. Le script réutilise les classes et
-//   cartes existantes (.dashboard-card, .dashboard-watch__row,
-//   .dashboard-watch__icon/body/count, .button) et n'ajoute qu'un
-//   <style> temporaire scopé .u18-steps, retiré entre les variantes.
-//   Les états cochés sont dérivés d'un état « réel simulé » passé au
-//   script (voir les appels injectMock), jamais d'un clic sur l'étape :
-//   - apres-*.png : coffre réellement vide, aucun état coché ;
-//   - apres-coches-*.png : mêmes étapes, états simulés à vrai pour
-//     montrer le rendu coché (extension associée + sauvegarde faites,
-//     simulées — le harnais web ne peut pas les produire) ;
-//   - apres-premier-element-*.png : premier élément créé pour de vrai
-//     dans l'UI, étape 1 cochée d'après le compteur réel lu dans le
-//     DOM, étapes 2-3 « à faire » (état simulé faux), format réduit.
-//
-// Usage : node scripts/capture-u18.mjs avant|apres|tout
+// Captures U18 apres implementation : tableau de bord reel d'un coffre
+// vide puis apres le premier element, bureau 1366x860 et mobile 390x844,
+// themes clair et sombre, via le harnais Playwright du depot.
+// Aucune manipulation du DOM dans le chemin apres : les etapes lues sont
+// celles rendues par l'UI implementee, et leurs etats viennent des etats
+// reels du harnais (elements presents ou non). Sur le harnais web,
+// l'extension est indisponible : l'etape correspondante est masquee et
+// les captures montrent donc deux etapes.
+// Les captures avant-* (code d'avant U18) et apres-coches-* (maquettes
+// simulees de la PR #213, que le harnais web ne peut pas produire
+// reellement) sont conservees telles quelles dans le depot.
+// Usage : node scripts/capture-u18.mjs [apres|tout]
 // Aucune capture headed : Chromium headless uniquement.
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -35,9 +23,9 @@ const PORT = 4318
 const BASE = 'http://127.0.0.1:' + PORT
 const OUT = path.join(ROOT, 'docs/screenshots/u18')
 const PASSWORD = 'phrase de passe de test solide'
-const MODE = process.argv[2] ?? 'tout'
-if (!['avant', 'apres', 'tout'].includes(MODE)) {
-  throw new Error('mode attendu : avant, apres ou tout (recu : ' + MODE + ')')
+const MODE = process.argv[2] ?? 'apres'
+if (!['apres', 'tout'].includes(MODE)) {
+  throw new Error('mode attendu : apres ou tout (les captures avant sont historiques)')
 }
 const FORMATS = [
   { label: '1366x860', width: 1366, height: 860 },
@@ -61,7 +49,7 @@ server.stderr.on('data', (d) => { serverLog += d })
 async function waitServer() {
   const deadline = Date.now() + 90_000
   while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw new Error('Vite arrêté tôt : ' + serverLog.slice(-2000))
+    if (server.exitCode !== null) throw new Error('Vite arrete tot : ' + serverLog.slice(-2000))
     try {
       const res = await fetch(BASE + '/')
       if (res.ok) return
@@ -142,272 +130,70 @@ async function openDashboard(page) {
   await page.locator('.dashboard').waitFor()
 }
 
-async function proofAvant(page, tag, format) {
-  const info = await page.evaluate(() => {
+async function releveEtapes(page) {
+  return page.evaluate(() => {
     const visible = (el) => {
       if (!el) return false
       const r = el.getBoundingClientRect()
       const s = getComputedStyle(el)
       return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0
     }
-    const anneau = document.querySelector('.dashboard__ring-value')
-    return {
-      viewport: { width: innerWidth, height: innerHeight },
-      titreHero: document.querySelector('.dashboard__hero h2')?.textContent.trim(),
-      statistiques: [...document.querySelectorAll('.dashboard-stat')].map((b) => ({
-        valeur: b.querySelector('strong')?.textContent.trim(),
-        libelle: b.textContent.trim().replace(/\s+/g, ' '),
-      })),
-      anneauLabel: document.querySelector('.dashboard__ring-label')?.textContent.trim().replace(/\s+/g, ' '),
-      santeTexte: document.querySelector('.dashboard__health-copy')?.textContent.trim().replace(/\s+/g, ' '),
-      anneauOffset: anneau?.getAttribute('stroke-dashoffset'),
-      anneauVisible: visible(document.querySelector('.dashboard__health')),
-      statsVisible: visible(document.querySelector('.dashboard__stats')),
-      boutons: [...document.querySelectorAll('.dashboard button')].map((b) =>
-        b.textContent.trim().replace(/\s+/g, ' ').slice(0, 60),
-      ),
-      propositionImport: [...document.querySelectorAll('.dashboard button, .dashboard a')].some((b) =>
-        /importer/i.test(b.textContent),
-      ),
-      etapesPresentes: Boolean(document.querySelector('[data-u18]')),
-    }
-  })
-  console.log('PREUVE avant', tag, JSON.stringify(info))
-  assertEgal(info.viewport, { width: format.width, height: format.height }, 'viewport avant ' + tag)
-  assertEgal(info.propositionImport, false, 'absence import avant ' + tag)
-  assertEgal(info.etapesPresentes, false, 'absence étapes avant ' + tag)
-  assertEgal(info.statsVisible, true, 'stats visibles avant ' + tag)
-  assertEgal(info.anneauVisible, true, 'anneau visible avant ' + tag)
-  assertEgal(info.statistiques.map((s) => s.valeur), ['0', '0', '0', '0', '0', '0'], 'zéros avant ' + tag)
-  return info
-}
-
-async function proofApres(page, tag, format, attendu) {
-  const info = await page.evaluate(() => {
-    const visible = (el) => {
-      if (!el) return false
-      const r = el.getBoundingClientRect()
-      const s = getComputedStyle(el)
-      return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0
-    }
-    const rect = (el) => {
-      if (!el) return null
-      const r = el.getBoundingClientRect()
-      return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }
-    }
+    const section = document.querySelector('[data-first-steps]')
     return {
       viewport: { width: innerWidth, height: innerHeight },
       debordement: document.documentElement.scrollWidth > innerWidth + 1,
-      etapesSection: rect(document.querySelector('[data-u18="steps"]')),
-      etapesVisible: visible(document.querySelector('[data-u18="steps"]')),
-      hautStatsAvantInjection: window.__u18StatsTop ?? null,
-      etapesAvantStats: (() => { const s = document.querySelector('[data-u18="steps"]'); const st = document.querySelector('.dashboard__stats'); return Boolean(s && st && (s.compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING)) })(),
-      statsSection: rect(document.querySelector('.dashboard__stats')),
-      statsVisible: visible(document.querySelector('.dashboard__stats')),
-      santeVisible: visible(document.querySelector('.dashboard__health')),
-      grilleVisible: visible(document.querySelector('.dashboard__grid')),
-      etapes: [...document.querySelectorAll('[data-u18-step]')].map((el) => ({
-        id: el.getAttribute('data-u18-step'),
+      sectionPresente: Boolean(section),
+      sectionVisible: visible(section),
+      reduit: Boolean(section?.classList.contains('dashboard-steps--reduced')),
+      heroUneColonne: Boolean(
+        document.querySelector('.dashboard__hero')?.classList.contains('dashboard__hero--single'),
+      ),
+      statsPresentes: document.querySelectorAll('.dashboard__stats').length,
+      santePresente: document.querySelectorAll('.dashboard__health').length,
+      grillePresente: document.querySelectorAll('.dashboard__grid').length,
+      etapes: [...document.querySelectorAll('[data-first-step]')].map((el) => ({
+        id: el.getAttribute('data-first-step'),
         etat: el.getAttribute('data-state'),
         titre: el.querySelector('strong')?.textContent.trim(),
         visible: visible(el),
         bas: Math.round(el.getBoundingClientRect().bottom),
         actions: [...el.querySelectorAll('button')].map((b) => b.textContent.trim()),
+        aideVisible: visible(el.querySelector('.dashboard-steps__hint')),
       })),
-      masquerVisible: visible(document.querySelector('[data-u18-action="masquer"]')),
-      statistiquesReelles: [...document.querySelectorAll('.dashboard-stat strong')].map((el) => el.textContent.trim()),
+      masquerVisible: visible(
+        [...document.querySelectorAll('[data-first-steps] button')].find(
+          (b) => b.textContent.trim() === 'Masquer',
+        ),
+      ),
     }
   })
-  console.log('PREUVE après', tag, JSON.stringify(info))
-  assertEgal(info.viewport, { width: format.width, height: format.height }, 'viewport après ' + tag)
-  assertEgal(info.debordement, false, 'débordement horizontal après ' + tag)
-  assertEgal(info.etapesVisible, true, 'étapes visibles après ' + tag)
-  assertEgal(info.etapes.map((e) => e.id), ['importer', 'extension', 'recuperation'], 'ordre étapes ' + tag)
-  assertEgal(info.etapes.map((e) => e.etat), attendu.etats, 'états étapes ' + tag)
-  assertEgal(info.etapes.map((e) => e.visible), [true, true, true], 'visibilité étapes ' + tag)
+}
+
+function verifieEtapes(info, tag, format, attendu) {
+  console.log('PREUVE après réel', tag, JSON.stringify(info))
+  assertEgal(info.viewport, { width: format.width, height: format.height }, 'viewport ' + tag)
+  assertEgal(info.debordement, false, 'débordement horizontal ' + tag)
+  assertEgal(info.sectionVisible, true, 'carte premiers pas visible ' + tag)
+  assertEgal(info.reduit, attendu.reduit, 'format réduit ' + tag)
+  assertEgal(info.etapes.map((e) => e.id), attendu.ids, 'étapes ' + tag)
+  assertEgal(info.etapes.map((e) => e.etat), attendu.etats, 'états ' + tag)
+  assertEgal(info.etapes.map((e) => e.visible), attendu.ids.map(() => true), 'visibilité ' + tag)
   assertEgal(info.masquerVisible, true, 'bouton Masquer ' + tag)
+  assertEgal(info.statsPresentes, attendu.stats, 'stats présentes ' + tag)
+  assertEgal(info.santePresente, attendu.stats, 'anneau présent ' + tag)
+  assertEgal(info.grillePresente, attendu.stats, 'grille présente ' + tag)
+  assertEgal(info.heroUneColonne, attendu.heroUneColonne, 'hero une colonne ' + tag)
+  assertEgal(
+    info.etapes.map((e) => e.aideVisible),
+    attendu.ids.map(() => !attendu.reduit),
+    'aides visibles seulement en format complet ' + tag,
+  )
   const limiteBas = format.width < 768 ? format.height - 76 : format.height
   for (const e of info.etapes) {
-    if (!(e.bas <= limiteBas)) throw new Error('étape hors viewport utile ' + tag + ' : ' + e.id + ' bas=' + e.bas + ' limite=' + limiteBas)
-  }
-  assertEgal(info.statsVisible, attendu.statsVisible, 'stats visibles ' + tag)
-  assertEgal(info.santeVisible, attendu.santeVisible, 'santé visible ' + tag)
-  assertEgal(info.grilleVisible, attendu.grilleVisible, 'grille visible ' + tag)
-  if (attendu.placeStats) {
-    // Même emplacement DOM que les statistiques (section insérée juste
-    // avant elle) ; en mobile, masquer l'anneau remonte l'ensemble.
-    assertEgal(info.etapesAvantStats, true, 'étapes à la place des stats (ordre DOM) ' + tag)
-  }
-  if (attendu.statsAuDessusDesStats) {
-    if (!(info.etapesSection.bottom <= info.statsSection.top + 4)) {
-      throw new Error('format réduit pas au-dessus des stats ' + tag)
+    if (!(e.bas <= limiteBas)) {
+      throw new Error('étape hors viewport utile ' + tag + ' : ' + e.id + ' bas=' + e.bas + ' limite=' + limiteBas)
     }
   }
-  return info
-}
-
-const CSS_MOCK = [
-  '.u18-steps .dashboard-watch__row{cursor:default;flex-wrap:wrap;row-gap:var(--space-2)}',
-  '.u18-steps .dashboard-watch__body strong,.u18-steps .dashboard-watch__body small{white-space:normal;overflow:visible;text-overflow:clip}',
-  '.u18-step__icon{font-weight:700}',
-  '.u18-step.is-done .u18-step__icon{background:var(--state-ok-soft);color:var(--state-ok-text,var(--success));border:1px solid var(--state-ok-line)}',
-  '.u18-step.is-done .u18-step__state{background:var(--state-ok-soft);color:var(--state-ok-text,var(--success))}',
-  '.u18-step__state{min-width:64px}',
-  '.u18-step__actions{display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center}',
-  '.u18-steps--reduced .u18-step__hint{display:none}',
-  '.u18-steps--reduced .dashboard-watch__row{padding-top:var(--space-1);padding-bottom:var(--space-1)}',
-  '.dashboard__hero.u18-hero-single{grid-template-columns:1fr}',
-  '@media (max-width:639px){.u18-steps .dashboard-card__head{flex-direction:row;align-items:flex-start}.u18-step__actions{width:100%}.u18-step__actions .button{flex:1 1 auto}.u18-steps--reduced .u18-step__actions{width:100%;justify-content:flex-end}.u18-steps--reduced .u18-step__actions .button{flex:none;background:transparent;border-color:transparent;padding:2px 6px}}',
-].join('\n')
-
-async function removeMock(page) {
-  await page.evaluate(() => {
-    document.querySelectorAll('[data-u18]').forEach((el) => el.remove())
-    document.getElementById('u18-mock-style')?.remove()
-    const stats = document.querySelector('.dashboard__stats')
-    const sante = document.querySelector('.dashboard__health')
-    const grille = document.querySelector('.dashboard__grid')
-    const hero = document.querySelector('.dashboard__hero')
-    if (stats) stats.style.display = ''
-    if (sante) sante.style.display = ''
-    if (grille) grille.style.display = ''
-    hero?.classList.remove('u18-hero-single')
-    delete window.__u18StatsTop
-  })
-}
-
-// etats : tableau [importer, extension, recuperation] de booléens issus
-// de l'état réel (ou simulé, voir l'en-tête) — jamais d'un clic.
-async function injectMock(page, { reduit, etats, sousTitre }) {
-  await page.evaluate(
-    (payload) => {
-      const { reduit, etats, sousTitre, css } = payload
-      document.querySelectorAll('[data-u18]').forEach((el) => el.remove())
-      document.getElementById('u18-mock-style')?.remove()
-      const style = document.createElement('style')
-      style.id = 'u18-mock-style'
-      style.textContent = css
-      document.head.appendChild(style)
-
-      const stats = document.querySelector('.dashboard__stats')
-      const sante = document.querySelector('.dashboard__health')
-      const grille = document.querySelector('.dashboard__grid')
-      const hero = document.querySelector('.dashboard__hero')
-      if (!stats) throw new Error('section statistiques introuvable')
-      window.__u18StatsTop = Math.round(stats.getBoundingClientRect().top)
-
-      const defs = [
-        {
-          id: 'importer',
-          numero: '1',
-          titre: 'Importer vos mots de passe',
-          hint: 'ou ajoutez le premier à la main',
-          actions: [
-            ['Importer', 'button--primary'],
-            ['Ajouter à la main', 'button--secondary'],
-          ],
-        },
-        {
-          id: 'extension',
-          numero: '2',
-          titre: 'Installer l’extension',
-          hint: 'pour remplir vos connexions dans le navigateur',
-          actions: [['Installer l’extension', 'button--secondary']],
-        },
-        {
-          id: 'recuperation',
-          numero: '3',
-          titre: 'Prévoir la récupération',
-          hint: 'sauvegarde .coffre ou phrase de récupération',
-          actions: [['Prévoir la récupération', 'button--secondary']],
-        },
-      ]
-
-      const section = document.createElement('section')
-      section.className = 'dashboard-card u18-steps' + (reduit ? ' u18-steps--reduced' : '')
-      section.setAttribute('data-u18', 'steps')
-      section.setAttribute('aria-label', 'Premiers pas')
-
-      const head = document.createElement('header')
-      head.className = 'dashboard-card__head'
-      const headText = document.createElement('div')
-      const h3 = document.createElement('h3')
-      h3.textContent = 'Premiers pas'
-      const p = document.createElement('p')
-      p.textContent = sousTitre
-      headText.append(h3, p)
-      const masquer = document.createElement('button')
-      masquer.type = 'button'
-      masquer.className = 'link-button'
-      masquer.setAttribute('data-u18-action', 'masquer')
-      masquer.textContent = 'Masquer'
-      head.append(headText, masquer)
-      section.appendChild(head)
-
-      const list = document.createElement('div')
-      list.className = 'dashboard-watch'
-      defs.forEach((def, i) => {
-        const fait = etats[i]
-        const row = document.createElement('div')
-        row.className = 'dashboard-watch__row u18-step' + (fait ? ' is-done' : '')
-        row.setAttribute('data-u18-step', def.id)
-        row.setAttribute('data-state', fait ? 'fait' : 'a-faire')
-
-        const icon = document.createElement('span')
-        icon.className = 'dashboard-watch__icon u18-step__icon'
-        icon.textContent = fait ? '✓' : def.numero
-
-        const body = document.createElement('span')
-        body.className = 'dashboard-watch__body'
-        const strong = document.createElement('strong')
-        strong.textContent = def.titre
-        const small = document.createElement('small')
-        small.className = 'u18-step__hint'
-        small.textContent = def.hint
-        body.append(strong, small)
-
-        const state = document.createElement('span')
-        state.className = 'dashboard-watch__count u18-step__state'
-        state.textContent = fait ? 'Fait' : 'À faire'
-
-        const actions = document.createElement('span')
-        actions.className = 'u18-step__actions'
-        for (const [label, cls] of fait ? [] : def.actions) {
-          const b = document.createElement('button')
-          b.type = 'button'
-          b.className = 'button button--sm ' + cls
-          b.setAttribute('data-u18-action', def.id)
-          b.textContent = label
-          actions.appendChild(b)
-        }
-        row.append(icon, body, state, actions)
-        list.appendChild(row)
-      })
-      section.appendChild(list)
-
-      const note = document.createElement('p')
-      note.className = 'dashboard-storage-note'
-      note.textContent = reduit
-        ? 'Ces étapes se cochent toutes seules dès qu’elles sont faites. Vous pourrez les retrouver dans les réglages.'
-        : 'Chaque étape se coche dès qu’elle est vraiment faite. Vous pourrez masquer ces étapes et les retrouver dans les réglages.'
-      section.appendChild(note)
-
-      if (!reduit) {
-        // Proposition à valider : coffre vide = aucun zéro ni score vide.
-        stats.style.display = 'none'
-        if (sante) sante.style.display = 'none'
-        if (grille) grille.style.display = 'none'
-        hero?.classList.add('u18-hero-single')
-      } else {
-        stats.style.display = ''
-        if (sante) sante.style.display = ''
-        if (grille) grille.style.display = ''
-        hero?.classList.remove('u18-hero-single')
-      }
-      stats.before(section)
-    },
-    { reduit, etats, sousTitre, css: CSS_MOCK },
-  )
 }
 
 const browser = await chromium.launch()
@@ -427,71 +213,39 @@ try {
       try {
         await createVault(page)
         await page.waitForTimeout(400)
+        await page.locator('[data-first-steps]').waitFor()
 
-        if (MODE === 'avant' || MODE === 'tout') {
-          await proofAvant(page, tag, format)
-          await shot(page, 'avant-' + format.label + '-' + theme.label + '.png', format)
-        }
+        // Coffre reellement vide : harnais web = etape extension masquee.
+        verifieEtapes(await releveEtapes(page), 'vide ' + tag, format, {
+          reduit: false,
+          ids: ['importer', 'recuperation'],
+          etats: ['a-faire', 'a-faire'],
+          stats: 0,
+          heroUneColonne: true,
+        })
+        await shot(page, 'apres-' + format.label + '-' + theme.label + '.png', format)
 
-        if (MODE === 'apres' || MODE === 'tout') {
-          await injectMock(page, {
-            reduit: false,
-            etats: [false, false, false],
-            sousTitre: 'Trois étapes pour bien démarrer. 0 faite sur 3.',
-          })
-          await proofApres(page, 'après vide ' + tag, format, {
-            etats: ['a-faire', 'a-faire', 'a-faire'],
-            statsVisible: false,
-            santeVisible: false,
-            grilleVisible: false,
-            placeStats: true,
-          })
-          await shot(page, 'apres-' + format.label + '-' + theme.label + '.png', format)
-          await removeMock(page)
+        await addLogin(page, 'GitHub', 'studio26', 'TresLongMotDePasseUnique!42xyz-2026')
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(300)
+        await openDashboard(page)
+        await page.waitForTimeout(400)
+        await page.locator('[data-first-steps]').waitFor()
 
-          console.log('PREUVE états simulés (cochés)', tag, JSON.stringify({ elements: true, extensionAssociee: true, sauvegardeOuPhrase: true }))
-          await injectMock(page, {
-            reduit: false,
-            etats: [true, true, true],
-            sousTitre: 'Trois étapes pour bien démarrer. 3 faite sur 3.',
-          })
-          await proofApres(page, 'après cochés simulés ' + tag, format, {
-            etats: ['fait', 'fait', 'fait'],
-            statsVisible: false,
-            santeVisible: false,
-            grilleVisible: false,
-            placeStats: true,
-          })
-          await shot(page, 'apres-coches-' + format.label + '-' + theme.label + '.png', format)
-          await removeMock(page)
-
-          await addLogin(page, 'GitHub', 'studio26', 'TresLongMotDePasseUnique!42xyz-2026')
-          await page.keyboard.press('Escape')
-          await page.waitForTimeout(300)
-          await openDashboard(page)
-          await page.waitForTimeout(400)
-          const nbElementsReel = await page.evaluate(() => {
-            const stats = [...document.querySelectorAll('.dashboard-stat')]
-            const el = stats.find((b) => b.textContent.includes('Éléments'))
-            return Number(el?.querySelector('strong')?.textContent.trim() ?? 'NaN')
-          })
-          console.log('PREUVE premier élément réel', tag, JSON.stringify({ elements: nbElementsReel }))
-          assertEgal(nbElementsReel, 1, 'élément réel créé ' + tag)
-          await injectMock(page, {
-            reduit: true,
-            etats: [nbElementsReel > 0, false, false],
-            sousTitre: 'Plus que 2 étapes pour être prêt.',
-          })
-          await proofApres(page, 'après premier élément ' + tag, format, {
-            etats: ['fait', 'a-faire', 'a-faire'],
-            statsVisible: true,
-            santeVisible: true,
-            grilleVisible: true,
-            statsAuDessusDesStats: true,
-          })
-          await shot(page, 'apres-premier-element-' + format.label + '-' + theme.label + '.png', format)
-          await removeMock(page)
-        }
+        // Premier element cree pour de vrai : etape 1 cochee d'apres
+        // l'etat reel, statistiques restaurees, format reduit.
+        verifieEtapes(await releveEtapes(page), 'premier élément ' + tag, format, {
+          reduit: true,
+          ids: ['importer', 'recuperation'],
+          etats: ['fait', 'a-faire'],
+          stats: 1,
+          heroUneColonne: false,
+        })
+        await shot(
+          page,
+          'apres-premier-element-' + format.label + '-' + theme.label + '.png',
+          format,
+        )
       } finally {
         await context.close()
       }
@@ -502,4 +256,4 @@ try {
   server.kill('SIGTERM')
   setTimeout(() => { try { server.kill('SIGKILL') } catch {} }, 1500)
 }
-console.log('termine', MODE)
+console.log('termine apres reel')
