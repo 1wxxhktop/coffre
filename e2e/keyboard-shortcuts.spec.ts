@@ -49,7 +49,7 @@ test.describe('U21 — copier au clavier', () => {
       'Alpha',
       'ada.alpha',
       'mot-de-passe-alpha',
-      'https://exemple.com/alpha',
+      'https://example.com/alpha',
     )
     await panel.getByRole('button', { name: 'Modifier' }).click()
     await expandMoreOptions(panel)
@@ -116,7 +116,8 @@ test.describe('U21 — copier au clavier', () => {
     const popupPromise = page.waitForEvent('popup', { timeout: 10_000 })
     await page.keyboard.press('o')
     const popup = await popupPromise
-    expect(popup.url()).toContain('exemple.com/alpha')
+    await popup.waitForURL(/example\.com\/alpha/, { timeout: 10_000 })
+    expect(popup.url()).toContain('example.com/alpha')
     await popup.close()
 
     const openPanel = page.locator('.item-panel')
@@ -168,8 +169,11 @@ test.describe('U21 — copier au clavier', () => {
     ]) {
       await expect(help, label).toContainText(label)
     }
+    const kbdTexts = (await help.locator('kbd').allTextContents()).map((text) =>
+      text.trim(),
+    )
     for (const key of ['i', 'p', 't', 'o', '?']) {
-      await expect(help.locator('kbd', { hasText: new RegExp('^' + key + '$') })).toBeVisible()
+      expect(kbdTexts, `touche ${key}`).toContain(key)
     }
 
     await page.keyboard.press('Escape')
@@ -186,7 +190,7 @@ test.describe('U21 — copier au clavier', () => {
       'Alpha',
       'ada.alpha',
       'mot-de-passe-alpha',
-      'https://exemple.com/alpha',
+      'https://example.com/alpha',
     )
     await addLogin(page, 'Beta', 'grace.beta', 'mot-de-passe-beta')
     await page.keyboard.press('Escape')

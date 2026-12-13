@@ -1670,10 +1670,14 @@ export function ItemDialog({
             className="button button--primary"
             onClick={() => void copyValue(current.password, 'Mot de passe')}
             aria-label={tt('Copier le mot de passe')}
-            title={tt('Copier le mot de passe')}
+            aria-keyshortcuts="p"
+            title={tt('Copier le mot de passe (p)')}
           >
             <Copy size={16} />
             {label(tt('Copier le mot de passe'), tt('Copier'))}
+            <kbd className="button__shortcut" aria-hidden="true">
+              p
+            </kbd>
           </button>
           {loginSiteUrl && (
             <button
@@ -1681,10 +1685,14 @@ export function ItemDialog({
               className="button button--secondary"
               onClick={() => void openExternal(loginSiteUrl)}
               aria-label={tt('Ouvrir le site')}
-              title={tt('Ouvrir le site')}
+              aria-keyshortcuts="o"
+              title={tt('Ouvrir le site (o)')}
             >
               <ExternalLink size={16} />
               {label(tt('Ouvrir le site'), tt('Ouvrir'))}
+              <kbd className="button__shortcut" aria-hidden="true">
+                o
+              </kbd>
             </button>
           )}
           {isTauriRuntime() && (
@@ -3595,12 +3603,14 @@ function ItemDetails({
           <DetailRow
             label="Identifiant"
             value={item.username}
+            shortcut="i"
             onCopy={() => void copyValue(item.username, 'Identifiant')}
             copied={copied === 'Identifiant'}
           />
           <SecretRow
             label="Mot de passe"
             value={item.password}
+            shortcut="p"
             revealed={revealed.has('password')}
             onToggle={() => toggleReveal('password')}
             onCopy={() => void copyValue(item.password, 'Mot de passe')}
@@ -4393,12 +4403,14 @@ function DetailRow({
   value,
   onCopy,
   copied,
+  shortcut,
   mono = false,
 }: {
   label: string
   value: string
   onCopy?: () => void
   copied?: boolean
+  shortcut?: string
   mono?: boolean
 }) {
   const copyable = Boolean(value && onCopy)
@@ -4418,6 +4430,8 @@ function DetailRow({
               className="icon-button icon-button--sm"
               onClick={onCopy}
               aria-label={`Copier ${label}`}
+              aria-keyshortcuts={shortcut}
+              title={shortcut ? `Copier ${label} (${shortcut})` : undefined}
             >
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
@@ -4453,6 +4467,7 @@ function SecretRow({
   onToggle,
   onCopy,
   copied,
+  shortcut,
   mono = false,
 }: {
   label: string
@@ -4461,6 +4476,7 @@ function SecretRow({
   onToggle: () => void
   onCopy: () => void
   copied?: boolean
+  shortcut?: string
   mono?: boolean
 }) {
   return (
@@ -4489,6 +4505,8 @@ function SecretRow({
               className="icon-button icon-button--sm"
               onClick={onCopy}
               aria-label={`Copier ${label}`}
+              aria-keyshortcuts={shortcut}
+              title={shortcut ? `Copier ${label} (${shortcut})` : undefined}
             >
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>

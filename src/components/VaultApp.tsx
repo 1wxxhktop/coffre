@@ -10,6 +10,7 @@ import {
   Check,
   FolderOpen,
   History,
+  Keyboard,
   KeyRound,
   LayoutDashboard,
   ListChecks,
@@ -44,6 +45,7 @@ import { AutoTypePicker } from './AutoTypePicker'
 import { SshAgentBridge } from './SshAgentBridge'
 import { VaultFormDialog } from './VaultFormDialog'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Modal } from './Modal'
 import { DialogLoading, PanelLoading } from './DialogFallback'
 import { ExtensionBridge } from './ExtensionBridge'
 import { useVault } from '../state/VaultProvider'
@@ -87,7 +89,10 @@ import {
   searchQueryWords,
   shouldSearchCloseMatches,
 } from '../lib/vaultSearch'
-import { isTauriRuntime } from '../lib/external'
+import { isTauriRuntime, openExternal } from '../lib/external'
+import { copySensitive } from '../lib/clipboard'
+import { safeExternalUrl } from '../lib/url'
+import { generateTotp, parseTotpUri } from '../lib/totp'
 import { backupAlert } from '../lib/backup'
 import { getTravelMode } from '../lib/travelMode'
 import { TRAY_GENERATOR_EVENT, TRAY_LOCK_EVENT } from '../lib/systemIntegration'
@@ -175,6 +180,8 @@ export function VaultApp() {
   const shortcutPrefix = macPlatform ? '⌘' : 'Ctrl+'
   const searchShortcut = `${shortcutPrefix}K`
   const newItemShortcut = `${shortcutPrefix}N`
+  const duplicateShortcut = `${shortcutPrefix}D`
+  const settingsShortcut = `${shortcutPrefix},`
   // Les poignées de colonnes et le suivi de largeur commencent à 1024 px.
   // Entre 768 et 1140 px, la barre latérale reste un rail d’icônes ; sous
   // 768 px, elle devient un tiroir et un seul panneau reste affiché.
@@ -274,6 +281,7 @@ export function VaultApp() {
   const [showEmptyTrash, setShowEmptyTrash] = useState(false)
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [paletteItemId, setPaletteItemId] = useState<string | null>(null)
   const breachRevision = useMemo(
     () =>
@@ -540,6 +548,92 @@ export function VaultApp() {
         return
       }
 
+      // U21 : copier / ouvrir l’élément sélectionné, et aide (?).
+      // Aucun raccourci pendant une saisie, une sélection de texte, un menu
+      // ouvert ou le mode de sélection multiple ; la fiche en édition (champs
+      // présents dans le panneau) est aussi épargnée.
+      if (!dialogOpen && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const textSelection = window.getSelection()
+        const hasTextSelection = Boolean(
+          textSelection && !textSelection.isCollapsed && textSelection.toString(),
+        )
+        const menuOpen = Boolean(document.querySelector('.menu__panel'))
+
+        if (event.key === '?' && !hasTextSelection && !menuOpen) {
+          event.preventDefault()
+          setShortcutsOpen(true)
+          return
+        }
+
+        if (!event.shiftKey && !hasTextSelection && !menuOpen) {
+          const key = event.key.toLowerCase()
+          if (key === 'i' || key === 'p' || key === 't' || key === 'o') {
+            if (selectionMode) return
+            if (
+              Array.from(
+                document.querySelectorAll(
+                  '.item-panel input, .item-panel textarea, .item-panel select',
+                ),
+              ).some(
+                (field) =>
+                  (field as HTMLInputElement).type !== 'file' &&
+                  (field as HTMLInputElement).type !== 'hidden' &&
+                  field.getClientRects().length > 0,
+              )
+            ) {
+              return
+            }
+            const focusedRow = target?.closest<HTMLElement>('.item-row')
+            const candidateId = focusedRow?.dataset.itemId ?? selectedId
+            const item = candidateId
+              ? items.find((entry) => entry.id === candidateId)
+              : undefined
+            if (!item || item.type !== 'login') return
+            event.preventDefault()
+
+            const copyShortcutValue = async (value: string, label: string) => {
+              if (!value) return
+              const success = await copySensitive(
+                value,
+                settings.clipboardClearSeconds,
+                () => toast(tt('Presse-papiers effacé'), 'info'),
+              )
+              if (!success) {
+                toast(tt('Impossible de copier'), 'error')
+                return
+              }
+              markUsed(item.id)
+              const suffix =
+                settings.clipboardClearSeconds > 0
+                  ? ` · effacement dans ${settings.clipboardClearSeconds} s`
+                  : ''
+              toast(`${label} copié${suffix}`, 'success')
+            }
+
+            if (key === 'i') {
+              void copyShortcutValue(item.username, 'Identifiant')
+            } else if (key === 'p') {
+              void copyShortcutValue(item.password, 'Mot de passe')
+            } else if (key === 't') {
+              if (item.totp.trim()) {
+                void (async () => {
+                  try {
+                    const code = await generateTotp(parseTotpUri(item.totp))
+                    await copyShortcutValue(code, 'Code TOTP')
+                  } catch {
+                    // Clé 2FA illisible : aucun effet de bord.
+                  }
+                })()
+              }
+            } else {
+              const url = item.urls.map((entry) => safeExternalUrl(entry)).find(Boolean)
+              if (url) void openExternal(url)
+            }
+            return
+          }
+        }
+      }
+
       if (!dialogOpen && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
         if (
           event.key.toLowerCase() === 'n' &&
@@ -555,7 +649,18 @@ export function VaultApp() {
 
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [createType, filter, readOnly])
+  }, [
+    createType,
+    filter,
+    readOnly,
+    items,
+    selectedId,
+    selectionMode,
+    settings.clipboardClearSeconds,
+    markUsed,
+    toast,
+    tt,
+  ])
 
   const activeVault = vaults.find((vault) => vault.id === activeVaultFilter)
   const scopedItems = useMemo(() => {
@@ -1033,6 +1138,50 @@ export function VaultApp() {
     setVaultFilter(vaultId)
   }
 
+  // U21 : source unique de l’aide (?), alignée sur les gestionnaires réels
+  // (VaultApp, liste, palette, menus, modales et fiche détail pour ⌘D).
+  const shortcutSections: { title: string; rows: { keys: string[]; label: string }[] }[] = [
+    {
+      title: tt('Élément sélectionné'),
+      rows: [
+        { keys: ['i'], label: tt('Copier l’identifiant') },
+        { keys: ['p'], label: tt('Copier le mot de passe') },
+        { keys: ['t'], label: tt('Copier le code 2FA') },
+        { keys: ['o'], label: tt('Ouvrir le site') },
+        {
+          keys: [duplicateShortcut],
+          label: tt('Dupliquer l’élément affiché dans le détail'),
+        },
+      ],
+    },
+    {
+      title: tt('Dans l’application'),
+      rows: [
+        { keys: [searchShortcut], label: tt('Ouvrir la palette de commandes') },
+        { keys: [newItemShortcut, 'n'], label: tt('Nouvel élément') },
+        { keys: [settingsShortcut], label: tt('Ouvrir les réglages') },
+        { keys: ['?'], label: tt('Afficher cette aide') },
+      ],
+    },
+    {
+      title: tt('Liste'),
+      rows: [
+        { keys: ['↑', '↓'], label: tt('Parcourir la liste') },
+        { keys: ['Home', 'End'], label: tt('Aller au premier ou au dernier élément') },
+        { keys: ['Entrée'], label: tt('Ouvrir l’élément') },
+      ],
+    },
+    {
+      title: tt('Palettes, menus et dialogues'),
+      rows: [
+        { keys: ['↑', '↓'], label: tt('Choisir dans la palette ou un menu') },
+        { keys: ['Entrée'], label: tt('Valider dans la palette') },
+        { keys: ['Tab', '⇧+Tab'], label: tt('Déplacer le focus dans le dialogue ouvert') },
+        { keys: ['Échap'], label: tt('Fermer le dialogue, le menu ou désélectionner') },
+      ],
+    },
+  ]
+
   const paletteCommands: PaletteCommand[] = [
     ...(readOnly
       ? []
@@ -1115,6 +1264,14 @@ export function VaultApp() {
       keywords: 'settings preferences options',
       icon: <Settings size={16} />,
       run: () => setSettingsOpen(true),
+    },
+    {
+      id: 'shortcuts',
+      label: tt('Raccourcis clavier'),
+      keywords: 'raccourcis clavier aide ? shortcuts keyboard',
+      shortcut: '?',
+      icon: <Keyboard size={16} />,
+      run: () => setShortcutsOpen(true),
     },
     {
       id: 'lock',
@@ -2174,6 +2331,36 @@ export function VaultApp() {
           onClose={() => setShowBulkTrash(false)}
           onConfirm={trashSelected}
         />
+      )}
+
+      {shortcutsOpen && (
+        <Modal
+          title={tt('Raccourcis clavier')}
+          description={tt(
+            'Ils s’appliquent dans l’application, hors saisie de texte et hors sélection de texte.',
+          )}
+          onClose={() => setShortcutsOpen(false)}
+        >
+          <div className="shortcuts-help">
+            {shortcutSections.map((section) => (
+              <div key={section.title} className="shortcuts-help__section">
+                <h3 className="shortcuts-help__title">{section.title}</h3>
+                {section.rows.map((row) => (
+                  <div key={row.label} className="shortcuts-help__row">
+                    <span>{row.label}</span>
+                    <span className="shortcuts-help__keys">
+                      {row.keys.map((key) => (
+                        <kbd key={key} className="shortcuts-help__kbd">
+                          {key}
+                        </kbd>
+                      ))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </Modal>
       )}
 
       <SshAgentBridge />

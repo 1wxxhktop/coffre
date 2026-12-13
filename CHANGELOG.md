@@ -84,6 +84,14 @@
   (écart dans le bruit, chemin exact inchangé) ; le scénario de fautes
   ajouté à `bench:vault` mesure à part le seul repli tolérant
   (2 344 ms pour 20 requêtes fautives sur 100 000 éléments).
+- Copier au clavier (U21) : sur l’élément sélectionné ou la ligne parcourue
+  au clavier, `i` copie l’identifiant, `p` le mot de passe et `t` le code
+  2FA (mêmes chemins de copie que la fiche, avec l’effacement automatique
+  réglé), `o` ouvre le premier site sûr ; `?` affiche l’aide de tous les
+  raccourcis et chacun est rappelé sur la commande correspondante de la fiche.
+  Aucun raccourci pendant une saisie, une sélection de texte, un menu ouvert
+  ou la sélection multiple ; sans code 2FA ni site, la touche reste sans
+  effet. Format inchangé.
 - Quatre défauts visibles corrigés (U14) : le bouton « Verrouiller » de la
   barre latérale passe sur sa propre ligne en pleine largeur et ne déborde
   plus en français ni en anglais ; le monogramme d’un élément prend

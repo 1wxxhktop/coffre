@@ -112,6 +112,8 @@ export function TotpCode({ uri, compact = false, onCopied }: TotpCodeProps) {
         className="icon-button"
         onClick={() => void copyCode()}
         aria-label={tt('Copier le code TOTP')}
+        aria-keyshortcuts="t"
+        title={`${tt('Copier le code TOTP')} (t)`}
       >
         {copied ? <Check size={17} /> : <Copy size={17} />}
       </button>
