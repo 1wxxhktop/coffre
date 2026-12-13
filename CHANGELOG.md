@@ -28,9 +28,13 @@
   Disque plein simulé (lecture seule/quota côté serveur, dossier local
   impossible) : échecs nommés par blob, coffre local intact, convergence
   complète au passage suivant après libération d’espace. Un appareil
-  sans support des blobs (phase 1) ne dégrade que les pièces en
-  avertissements et ne touche à aucun blob ; un appareil à jour les
-  récupère ensuite intacts. Format `.coffre` et protocole de
+  simulé sans support des blobs au niveau transport (re-PUT verbatim du
+  manifeste lu, pas un binaire historique réel) ne dégrade que les
+  pièces en avertissements et ne touche à aucun blob ; un appareil à
+  jour les récupère ensuite intacts. Correctif d’audit : listing
+  PROPFIND en échec et versions archivées illisibles signalés nommément,
+  divergence d’un même blobId détectée à l’ouverture, preuve de
+  composition par VaultProvider. Format `.coffre` et protocole de
   synchronisation inchangés. Coupure entre requêtes : tranche 1 (#221).
 
 - Revue d’attaque interne P18 (13 décembre 2026,
