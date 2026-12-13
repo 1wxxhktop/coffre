@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "case": "negative-login-first-step",
+  "case": "negative-first-step-checkout-invite",
   "category": "negative",
   "environments": [
     "jsdom"

@@ -1536,6 +1536,386 @@ try {
   )
   assert.equal(bannerCleared.pending, null)
 
+  // A09 : connexion en deux étapes, en navigateur réel. À la première
+  // étape, seul l'identifiant est rempli et le mot de passe ne doit pas se
+  // trouver dans la page ; à la seconde, le compte choisi est présenté en
+  // premier (même onglet, même site). Le parcours est exercé sans
+  // rechargement (SPA) puis avec rechargement (POST), et l'enregistrement
+  // réunit l'identifiant de la première étape et le mot de passe de la
+  // seconde en un seul compte.
+  console.log('A09 : connexion en deux étapes…')
+  const a09TabForMarker = async (marker) => {
+    const tabsNow = await extensionPage.evaluate(() => chrome.tabs.query({}))
+    const tab = tabsNow.find((candidate) => candidate.url?.includes(marker))
+    assert.ok(tab?.id, 'onglet A09 introuvable pour ' + marker)
+    return tab
+  }
+  const a09ContextFill = async (marker) => {
+    const tab = await a09TabForMarker(marker)
+    return extensionPage.evaluate(
+      ({ tabId, fillItemId }) =>
+        chrome.runtime.sendMessage({
+          type: 'RUN_CONTEXT_MENU',
+          menuItemId: 'fill-login:' + fillItemId,
+          tabId,
+          frameId: 0,
+        }),
+      { tabId: tab.id, fillItemId: itemId },
+    )
+  }
+  const a09AssertPasswordAbsent = async (a09Page, label) => {
+    const leak = await a09Page.evaluate(() => ({
+      passwordInputs: document.querySelectorAll('input[type="password"]').length,
+      values: Array.from(document.querySelectorAll('input')).map(
+        (entry) => entry.value,
+      ),
+      html: document.documentElement.innerHTML,
+    }))
+    assert.equal(
+      leak.passwordInputs,
+      0,
+      label + ' : un champ mot de passe existe à la première étape',
+    )
+    assert.equal(
+      leak.values.includes('s3cret!'),
+      false,
+      label + ' : le mot de passe du coffre est présent dans la première page',
+    )
+    assert.equal(
+      leak.html.includes('s3cret!'),
+      false,
+      label + ' : le mot de passe du coffre est présent dans la première page',
+    )
+  }
+  const a09AssertRecentFirst = async (label, marker) => {
+    const a09Tab = await a09TabForMarker(marker)
+    const a09Token = 'b'.repeat(32)
+    await extensionPage.evaluate(
+      async ({ token, tabId, menuHost, pageUrl }) => {
+        await chrome.runtime.sendMessage({
+          type: 'MENU_REGISTER',
+          token,
+          tabId,
+          frameId: 0,
+          host: menuHost,
+          topHost: menuHost,
+          url: pageUrl,
+          kind: 'login',
+          mode: 'open',
+        })
+      },
+      {
+        token: a09Token,
+        tabId: a09Tab.id,
+        menuHost: host,
+        pageUrl: a09Tab.url ?? '',
+      },
+    )
+    const a09Menu = await context.newPage()
+    await a09Menu.goto(
+      'chrome-extension://' +
+        extensionId +
+        '/menu.html?tab=' +
+        a09Tab.id +
+        '&frame=0&host=' +
+        host +
+        '&top=' +
+        host +
+        '&kind=login&mode=open&token=' +
+        a09Token,
+    )
+    await a09Menu.locator('.result__title').first().waitFor({ timeout: 10_000 })
+    const a09Search = await a09Menu.evaluate(
+      async ({ token, tabId, menuHost }) =>
+        chrome.runtime.sendMessage({
+          type: 'MENU_SEARCH',
+          token,
+          tabId,
+          frameId: 0,
+          host: menuHost,
+          query: '',
+          kind: 'login',
+        }),
+      { token: a09Token, tabId: a09Tab.id, menuHost: host },
+    )
+    assert.equal(
+      a09Search.recentId,
+      itemId,
+      label + ' : le compte choisi à la première étape n’est pas présenté en premier',
+    )
+    assert.equal(
+      await a09Menu.locator('.result__title').first().innerText(),
+      'Example',
+      label + ' : le premier résultat n’est pas le compte choisi',
+    )
+    await a09Menu.close()
+  }
+
+  // A09 sans rechargement (SPA) : première étape, puis seconde étape dans
+  // le même document.
+  const a09Spa = await context.newPage()
+  await a09Spa.goto(new URL('/login-step1-spa', TARGET_URL).toString())
+  await a09Spa.locator('#step-username').waitFor()
+  const a09SpaFill1 = await a09ContextFill('/login-step1-spa')
+  assert.equal(
+    a09SpaFill1.ok,
+    true,
+    'A09 SPA : remplissage de première étape refusé',
+  )
+  await a09Spa.waitForFunction(
+    () => document.querySelector('#step-username')?.value === 'ada',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09AssertPasswordAbsent(a09Spa, 'A09 SPA première étape')
+  await a09Spa.getByRole('button', { name: 'Suivant' }).click()
+  await a09Spa.locator('#step-password').waitFor({ timeout: 10_000 })
+  assert.equal(await a09Spa.locator('#step-shown-user').innerText(), 'ada')
+  assert.equal(await a09Spa.locator('#step-password').inputValue(), '')
+  assert.equal(await a09Spa.evaluate(() => window.__coffreReceivedStep1), 'ada')
+  await a09AssertRecentFirst('A09 SPA seconde étape', '/login-step1-spa')
+  const a09SpaFill2 = await a09ContextFill('/login-step1-spa')
+  assert.equal(a09SpaFill2.ok, true, 'A09 SPA : remplissage de seconde étape refusé')
+  await a09Spa.waitForFunction(
+    () => document.querySelector('#step-password')?.value === 's3cret!',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09Spa.getByRole('button', { name: 'Se connecter' }).click()
+  await a09Spa.waitForFunction(
+    () => window.__coffreReceivedStep2 === 's3cret!',
+    null,
+    { timeout: 10_000 },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  const a09SpaTab = await a09TabForMarker('/login-step1-spa')
+  const a09SamePending = await extensionPage.evaluate(
+    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+    a09SpaTab.id,
+  )
+  assert.equal(
+    a09SamePending.pending,
+    null,
+    'A09 SPA : proposition en double pour des identifiants déjà enregistrés',
+  )
+  await a09Spa.close()
+
+  // A09 avec rechargement : la première étape poste l'identifiant, la
+  // seconde étape est une page neuve dans le même onglet.
+  const a09Reload = await context.newPage()
+  await a09Reload.goto(new URL('/login-step1-reload', TARGET_URL).toString())
+  await a09Reload.locator('#reload-username').waitFor()
+  const a09ReloadFill1 = await a09ContextFill('/login-step1-reload')
+  assert.equal(
+    a09ReloadFill1.ok,
+    true,
+    'A09 rechargement : remplissage de première étape refusé',
+  )
+  await a09Reload.waitForFunction(
+    () => document.querySelector('#reload-username')?.value === 'ada',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09AssertPasswordAbsent(a09Reload, 'A09 rechargement première étape')
+  await a09Reload.getByRole('button', { name: 'Suivant' }).click()
+  await a09Reload.locator('#step-password').waitFor({ timeout: 10_000 })
+  assert.equal(await a09Reload.locator('#step-shown-user').innerText(), 'ada')
+  assert.equal(await a09Reload.locator('#step-password').inputValue(), '')
+  await a09AssertRecentFirst(
+    'A09 rechargement seconde étape',
+    '/login-step2-reload',
+  )
+  const a09ReloadFill2 = await a09ContextFill('/login-step2-reload')
+  assert.equal(
+    a09ReloadFill2.ok,
+    true,
+    'A09 rechargement : remplissage de seconde étape refusé',
+  )
+  await a09Reload.waitForFunction(
+    () => document.querySelector('#step-password')?.value === 's3cret!',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09Reload.close()
+
+  // A09 enregistrement avec rechargement : même enchaînement que le segment
+  // SPA d'enregistrement ci-dessous, mais la première étape est postée (vrai
+  // rechargement, nouveau document, même onglet). L'identifiant saisi par
+  // l'utilisateur doit survivre au rechargement et être réuni au mot de
+  // passe de la seconde étape dans un seul compte du coffre.
+  const a09ReloadSave = await context.newPage()
+  await a09ReloadSave.goto(new URL('/login-step1-reload', TARGET_URL).toString())
+  await a09ReloadSave.locator('#reload-username').waitFor()
+  await a09ReloadSave.locator('#reload-username').fill('sophie@example.com')
+  await a09ReloadSave.getByRole('button', { name: 'Suivant' }).click()
+  await a09ReloadSave.locator('#step-password').waitFor({ timeout: 10_000 })
+  assert.equal(
+    await a09ReloadSave.locator('#step-shown-user').innerText(),
+    'sophie@example.com',
+  )
+  await a09ReloadSave.locator('#step-password').fill('mot-de-passe-sophie!')
+  await a09ReloadSave.getByRole('button', { name: 'Se connecter' }).click()
+  await a09ReloadSave.waitForFunction(
+    () => window.__coffreReceivedStep2 === 'mot-de-passe-sophie!',
+    null,
+    { timeout: 10_000 },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+  const a09ReloadSaveTab = await a09TabForMarker('/login-step2-reload')
+  const a09ReloadPending = await extensionPage.evaluate(
+    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+    a09ReloadSaveTab.id,
+  )
+  assert.equal(
+    a09ReloadPending.pending?.username,
+    'sophie@example.com',
+    'A09 rechargement enregistrement : l’identifiant de première étape n’est pas réuni au mot de passe',
+  )
+  assert.ok(a09ReloadPending.pending?.id, 'A09 rechargement enregistrement : proposition absente')
+  const a09ReloadStored = await extensionPage.evaluate(async () => {
+    const key = 'coffre.pendingSaves.v1'
+    const values = await chrome.storage.session.get(key)
+    return values[key]
+  })
+  const a09ReloadEntry = (Array.isArray(a09ReloadStored) ? a09ReloadStored : []).find(
+    (entry) => entry.username === 'sophie@example.com',
+  )
+  assert.ok(
+    a09ReloadEntry,
+    'A09 rechargement enregistrement : aucun compte réuni dans la session',
+  )
+  assert.equal(a09ReloadEntry.password, 'mot-de-passe-sophie!')
+  const a09ReloadBanner = await context.newPage()
+  await a09ReloadBanner.goto(
+    'chrome-extension://' +
+      extensionId +
+      '/save-banner.html?offer=' +
+      encodeURIComponent(a09ReloadPending.pending.id),
+  )
+  await a09ReloadBanner.waitForFunction(
+    () => document.querySelector('#banner-username')?.value === 'sophie@example.com',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09ReloadBanner.locator('#banner-save').click()
+  await a09ReloadBanner
+    .locator('#banner-message')
+    .filter({ hasText: /Enregistré|Saved/ })
+    .waitFor({ timeout: 10_000 })
+  await a09ReloadBanner.close()
+  const a09ReloadSearch = await extensionPage.evaluate(
+    ({ query }) => chrome.runtime.sendMessage({ type: 'SEARCH', query }),
+    { query: 'sophie@example.com' },
+  )
+  const a09ReloadSaved = a09ReloadSearch.items?.find(
+    (entry) => entry.username === 'sophie@example.com',
+  )
+  assert.ok(a09ReloadSaved, 'A09 rechargement enregistrement : le compte réuni est absent du coffre')
+  const a09ReloadDetails = await extensionPage.evaluate(
+    ({ id, detailsHost, url }) =>
+      chrome.runtime.sendMessage({
+        type: 'DETAILS',
+        itemId: id,
+        host: detailsHost,
+        url,
+      }),
+    {
+      id: a09ReloadSaved.id,
+      detailsHost: new URL(TARGET_URL).hostname,
+      url: TARGET_URL,
+    },
+  )
+  assert.equal(a09ReloadDetails.details?.password, 'mot-de-passe-sophie!')
+  await a09ReloadSave.close()
+
+  // A09 enregistrement : l'utilisateur saisit lui-même un nouvel
+  // identifiant à la première étape, puis un mot de passe à la seconde.
+  // La proposition doit réunir les deux en un seul compte.
+  const a09Save = await context.newPage()
+  await a09Save.goto(new URL('/login-step1-spa', TARGET_URL).toString())
+  await a09Save.locator('#step-username').fill('marc@example.com')
+  await a09Save.getByRole('button', { name: 'Suivant' }).click()
+  await a09Save.locator('#step-password').waitFor({ timeout: 10_000 })
+  assert.equal(
+    await a09Save.locator('#step-shown-user').innerText(),
+    'marc@example.com',
+  )
+  await a09Save.locator('#step-password').fill('mot-de-passe-marc!')
+  await a09Save.getByRole('button', { name: 'Se connecter' }).click()
+  await a09Save.waitForFunction(
+    () => window.__coffreReceivedStep2 === 'mot-de-passe-marc!',
+    null,
+    { timeout: 10_000 },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+  const a09SaveTab = await a09TabForMarker('/login-step1-spa')
+  const a09Pending = await extensionPage.evaluate(
+    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+    a09SaveTab.id,
+  )
+  assert.equal(
+    a09Pending.pending?.username,
+    'marc@example.com',
+    'A09 enregistrement : l’identifiant de première étape n’est pas réuni au mot de passe',
+  )
+  assert.ok(a09Pending.pending?.id, 'A09 enregistrement : proposition absente')
+  const a09Stored = await extensionPage.evaluate(async () => {
+    const key = 'coffre.pendingSaves.v1'
+    const values = await chrome.storage.session.get(key)
+    return values[key]
+  })
+  const a09Entry = (Array.isArray(a09Stored) ? a09Stored : []).find(
+    (entry) => entry.username === 'marc@example.com',
+  )
+  assert.ok(
+    a09Entry,
+    'A09 enregistrement : aucun compte réuni dans la session',
+  )
+  assert.equal(a09Entry.password, 'mot-de-passe-marc!')
+  const a09Banner = await context.newPage()
+  await a09Banner.goto(
+    'chrome-extension://' +
+      extensionId +
+      '/save-banner.html?offer=' +
+      encodeURIComponent(a09Pending.pending.id),
+  )
+  await a09Banner.waitForFunction(
+    () => document.querySelector('#banner-username')?.value === 'marc@example.com',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09Banner.locator('#banner-save').click()
+  await a09Banner
+    .locator('#banner-message')
+    .filter({ hasText: /Enregistré|Saved/ })
+    .waitFor({ timeout: 10_000 })
+  await a09Banner.close()
+  const a09Search = await extensionPage.evaluate(
+    ({ query }) => chrome.runtime.sendMessage({ type: 'SEARCH', query }),
+    { query: 'marc@example.com' },
+  )
+  const a09Saved = a09Search.items?.find(
+    (entry) => entry.username === 'marc@example.com',
+  )
+  assert.ok(a09Saved, 'A09 enregistrement : le compte réuni est absent du coffre')
+  const a09Details = await extensionPage.evaluate(
+    ({ id, detailsHost, url }) =>
+      chrome.runtime.sendMessage({
+        type: 'DETAILS',
+        itemId: id,
+        host: detailsHost,
+        url,
+      }),
+    {
+      id: a09Saved.id,
+      detailsHost: new URL(TARGET_URL).hostname,
+      url: TARGET_URL,
+    },
+  )
+  assert.equal(a09Details.details?.password, 'mot-de-passe-marc!')
+  await a09Save.close()
+  await extensionPage.bringToFront()
+
   const passkeyURL = new URL('/passkey', TARGET_URL)
   if (passkeyURL.hostname === '127.0.0.1') passkeyURL.hostname = 'localhost'
   if (passkeyURL.protocol === 'https:' || passkeyURL.hostname === 'localhost') {

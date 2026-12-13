@@ -195,7 +195,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| A09 | Remplissage des formulaires multi-étapes | P0 | 0.19 | M | À faire | — |
+| A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19 | S | À faire | — |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19 | M | À faire | — |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
@@ -313,7 +313,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
-| U17 | Alertes plus calmes | P1 | 0.19 | S | À faire | — |
+| U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | #213 ; maquettes à valider (phase maquettes uniquement) |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
@@ -403,37 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U17 — Alertes plus calmes
-
-**Pourquoi**
-
-Dans le coffre de test, 9 comptes sur 10 portaient le même badge orange. Quand
-tout alerte, plus rien n’alerte. Sur une fiche, la faiblesse du mot de passe est
-dite trois fois : jauge, bandeau et bloc « Sécurité ».
-
-**Conception**
-
-- **Liste** (`ItemRow.tsx`) : badge seulement pour `breached`, `weak` et
-  `reused`. Les autres catégories restent dans la fiche, le bilan de sécurité et
-  les listes filtrées ouvertes depuis ce bilan.
-- Le niveau se distingue par la forme ou le texte, pas par la seule couleur.
-- **Fiche** : un problème de mot de passe est dit **une fois**, sous le mot de
-  passe, avec **une** action principale. Le bloc « Sécurité » garde les
-  informations non répétées (ancienneté, réutilisation, fuites, 2FA).
-- « Sans 2FA » devient une suggestion neutre, pas une alerte orange.
-- Le score et le contenu du bilan de sécurité ne changent pas.
-
-**Critères d’acceptation**
-
-- Un compte au mot de passe solide mais sans 2FA n’a pas de badge dans la liste.
-- Un compte compromis, faible ou réutilisé en a un, lisible sans la couleur.
-- Le nombre de problèmes du bilan est identique avant et après.
-
-**Tests**
-
-Vitest pour le choix des badges ; e2e dans `security-dashboard.spec.ts` et
-`comfort.spec.ts` ; axe dans les deux thèmes.
 
 #### U18 — Premier lancement en trois étapes
 
@@ -530,30 +499,6 @@ code, pas en reproduisant une attaque.
 **Terminé quand** aucun secret ne quitte le service worker dans les cas testés,
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
-
-#### A09 — Connexion en deux étapes
-
-**Pourquoi.** Beaucoup de grands sites demandent l’identifiant, puis le mot de
-passe sur l’écran suivant. `detectLoginFields` abandonne sans champ de mot de
-passe, et le corpus classe ce cas parmi les pages à ignorer
-(`negative-login-first-step.html`). Android le gère déjà lorsque le champ est
-marqué comme identifiant.
-
-**À faire**
-- Reconnaître la première étape avec la même prudence qu’Android :
-  `autocomplete="username"`, ou plusieurs indices concordants. Un champ e-mail
-  seul de newsletter ne propose rien.
-- Remplir l’identifiant seul, sans envoyer le mot de passe à la page.
-- À la seconde étape, présenter en premier le compte choisi, pour le même
-  onglet et le même site, pendant quelques minutes au plus.
-- À l’enregistrement, réunir identifiant et mot de passe en un seul compte.
-
-**Fichiers** : `extension/detect.ts`, `content.ts`, `background.ts`,
-`loginSubmit.ts`, `e2e/corpus/`.
-
-**Terminé quand** la page du corpus devient un cas positif, qu’au moins six
-variantes sont ajoutées (dont trois pièges), que le taux par catégorie ne baisse
-pas, et qu’un test réel couvre les deux étapes, avec et sans rechargement.
 
 #### A17 — Remplissage testé dans un vrai navigateur
 
