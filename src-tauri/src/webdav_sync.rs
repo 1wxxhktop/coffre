@@ -211,6 +211,11 @@ pub struct WebDavBlobUploadReport {
     pub present: u32,
     pub missing_local: Vec<String>,
     pub failed: Vec<String>,
+    /// Le PROPFIND listant les blobs déjà présents a échoué (panne
+    /// serveur, 5xx) : les PUT idempotents ont été tentés sans cette
+    /// liste, jamais en aveugle silencieux (un 404 reste un ensemble
+    /// vide légitime, sans ce drapeau).
+    pub listing_failed: bool,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -295,9 +300,10 @@ fn unique_ids(ids: &[String]) -> Vec<&str> {
 /// et rien n’est jamais supprimé. Une interruption entre deux blobs, ou
 /// entre les blobs et le manifeste, se termine au passage suivant : seuls
 /// les manquants sont téléversés. Les échecs par blob sont rapportés sans
-/// interrompre les autres ; la création des collections et la lecture de
-/// l’existant sont en meilleur effort (disque plein serveur : chaque PUT
-/// échoue alors nommé par blob, jamais d’abandon global).
+/// interrompre les autres ; la création des collections est en meilleur
+/// effort et un listing de l’existant en échec est signalé par
+/// listing_failed, sans abandon global (disque plein serveur : chaque
+/// PUT échoue alors nommé par blob, jamais de réécriture).
 pub(crate) async fn upload_blobs(
     base: &reqwest::Url,
     username: &str,
@@ -317,17 +323,24 @@ pub(crate) async fn upload_blobs(
     let prefix = format!("{base_str}/Coffre/{file_id}");
     let blobs_url = format!("{prefix}/blobs/");
     let client = blob_client()?;
-    // Création des collections et listing en meilleur effort : un échec
-    // (disque plein ou quota côté serveur, lecture seule) ne doit pas
-    // abandonner l'ensemble. Chaque PUT échouera alors nommé par blob
-    // (ou réussira si la collection existait déjà), et le passage
-    // suivant réessaiera.
+    // Création des collections en meilleur effort : un échec (disque
+    // plein ou quota côté serveur, lecture seule) ne doit pas abandonner
+    // l'ensemble. Chaque PUT échouera alors nommé par blob (ou réussira
+    // si la collection existait déjà), et le passage suivant réessaiera.
     let _ = ensure_collection(&client, &format!("{base_str}/Coffre/"), &auth).await;
     let _ = ensure_collection(&client, &format!("{prefix}/"), &auth).await;
     let _ = ensure_collection(&client, &blobs_url, &auth).await;
-    let existing = listed_blob_ids(&client, &blobs_url, &auth)
-        .await
-        .unwrap_or_default();
+    // Listing en échec : signalé nommément (listing_failed) plutôt
+    // qu'un ensemble vide silencieux qui rapporterait de faux
+    // missing_local. Les PUT restent tentés : If-None-Match les rend
+    // idempotents, un 412 signifie alors « déjà présent ».
+    let existing = match listed_blob_ids(&client, &blobs_url, &auth).await {
+        Ok(existing) => existing,
+        Err(_) => {
+            report.listing_failed = true;
+            std::collections::HashSet::new()
+        }
+    };
 
     for id in unique {
         if !crate::blob_store::valid_id(id) {
@@ -690,6 +703,71 @@ mod tests {
                 !request.contains(TEST_PASSWORD),
                 "le mot de passe ne doit pas passer en clair : {request}"
             );
+        });
+    }
+
+    #[test]
+    fn upload_signale_un_listing_en_echec_et_poursuit_les_put_idempotents() {
+        tauri::async_runtime::block_on(async {
+            let dir = temp_blob_dir("listing-echec");
+            std::fs::write(dir.0.join("blob_un"), [1u8, 2, 3]).unwrap();
+            // MKCOL x3 (201), PROPFIND en panne (500), puis le PUT (201).
+            let (url, requests) = stub(5, |request| {
+                if request.starts_with("PROPFIND") {
+                    http_head("500 Internal Server Error", "", "")
+                } else {
+                    http_head("201 Created", "", "")
+                }
+            });
+            let base = validate_url(&url).unwrap();
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_listing",
+                &["blob_un".to_string()],
+                &dir.0,
+            )
+            .await
+            .expect("un listing en échec ne doit pas abandonner le téléversement");
+            assert!(rapport.listing_failed, "{rapport:?}");
+            assert_eq!(rapport.uploaded, 1, "{rapport:?}");
+            assert_eq!(rapport.failed, Vec::<String>::new(), "{rapport:?}");
+            assert_eq!(rapport.missing_local, Vec::<String>::new(), "{rapport:?}");
+            {
+                let recorded = requests.lock().unwrap();
+                assert!(
+                    recorded.iter().any(|r| r.starts_with("PUT")),
+                    "le PUT idempotent doit être tenté : {recorded:?}"
+                );
+            }
+
+            // Listing nominal listant déjà le blob : présent, aucun PUT,
+            // listing_failed reste faux.
+            let body = "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">\
+                <d:response><d:href>/dav/Coffre/vf_listing/blobs/blob_un</d:href></d:response>\
+                </d:multistatus>";
+            let (url, _requests) = stub(4, move |request| {
+                if request.starts_with("PROPFIND") {
+                    http_head("207 Multi-Status", "", body)
+                } else {
+                    http_head("201 Created", "", "")
+                }
+            });
+            let base = validate_url(&url).unwrap();
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_listing",
+                &["blob_un".to_string()],
+                &dir.0,
+            )
+            .await
+            .unwrap();
+            assert!(!rapport.listing_failed, "{rapport:?}");
+            assert_eq!(rapport.present, 1, "{rapport:?}");
+            assert_eq!(rapport.uploaded, 0, "{rapport:?}");
         });
     }
 
@@ -1591,9 +1669,12 @@ mod tests {
                 blob_bytes(52)
             );
 
-            // Fenêtre documentée (tranche 1) : manifeste publié malgré
-            // l'échec de téléversement ; l'autre appareil voit la référence
-            // avant les pièces, signalées missingRemote sans fichier partiel.
+            // Précision (correctif audits S01) : la « fenêtre » de la
+            // tranche 1 — manifeste publié malgré l'échec de téléversement
+            // des blobs — n'est PAS assertée par ce test pendant la panne :
+            // ici le serveur en lecture seule refuse aussi le manifeste
+            // (assert ci-dessus). Seul le retour au nominal après
+            // libération est vérifié ci-dessous.
             let rapport = upload_blobs(
                 &base,
                 "alice",
