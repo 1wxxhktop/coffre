@@ -8,7 +8,8 @@
 
 import { invoke } from './invoke'
 import { isTauriRuntime } from './external'
-import type { VaultItem } from './types'
+import { sha256 } from './crypto'
+import type { AttachmentMeta, VaultItem } from './types'
 
 export interface BlobInfo {
   size: number
@@ -27,17 +28,91 @@ function requireTauri(): void {
   }
 }
 
-/** Identifiants de blobs référencés par des pièces jointes déchiffrées. */
-export function referencedBlobIds(items: VaultItem[]): string[] {
+/**
+ * Identifiants de blobs référencés par des pièces jointes déchiffrées.
+ * Le paramètre historique ajoute les pièces des versions archivées
+ * déchiffrées : une version perdante d'un conflit peut être le seul
+ * endroit où une pièce jointe subsiste (restauration possible), son blob
+ * doit donc aussi être téléversé/récupéré, jamais perdu.
+ */
+export function referencedBlobIds(
+  items: VaultItem[],
+  historicalAttachments: AttachmentMeta[] = [],
+): string[] {
   const ids = new Set<string>()
-  for (const item of items) {
-    for (const attachment of item.attachments) {
-      if (attachment.storage === 'blob' && attachment.blobId) {
-        ids.add(attachment.blobId)
-      }
+  const collect = (attachment: AttachmentMeta) => {
+    if (attachment.storage === 'blob' && attachment.blobId) {
+      ids.add(attachment.blobId)
     }
   }
+  for (const item of items) {
+    for (const attachment of item.attachments) collect(attachment)
+  }
+  for (const attachment of historicalAttachments) collect(attachment)
   return [...ids]
+}
+
+/**
+ * Résultat de la collecte des identifiants de blobs pour un passage de
+ * synchronisation WebDAV : les références des éléments courants ET des
+ * versions archivées déchiffrées, plus les éléments dont les versions
+ * n'ont pas pu être lues (leurs références historiques sont alors
+ * absentes du résultat et l'appelant doit le signaler, jamais les
+ * écarter en silence).
+ */
+export interface DavBlobIdsResult {
+  ids: string[]
+  unreadableItemIds: string[]
+}
+
+/**
+ * Identifiants de blobs à téléverser/récupérer pour un état donné.
+ * listHistoricalAttachments fournit, par élément, les pièces des
+ * versions archivées déchiffrées (conflit perdu restaurable, historique).
+ * Un échec de lecture pour un élément ne perd pas les autres références :
+ * il est rapporté dans unreadableItemIds.
+ */
+export async function davBlobIds(
+  items: VaultItem[],
+  listHistoricalAttachments: (
+    itemId: string,
+  ) => Promise<AttachmentMeta[]>,
+): Promise<DavBlobIdsResult> {
+  const historical: AttachmentMeta[] = []
+  const unreadableItemIds: string[] = []
+  for (const item of items) {
+    try {
+      historical.push(...(await listHistoricalAttachments(item.id)))
+    } catch {
+      unreadableItemIds.push(item.id)
+    }
+  }
+  return { ids: referencedBlobIds(items, historical), unreadableItemIds }
+}
+
+/**
+ * Vérifie les octets déchiffrés d'une pièce jointe blob contre ses
+ * métadonnées (même refus que openAttachment dans vault.ts) : taille
+ * exacte, et empreinte SHA-256 quand les métadonnées en portent une.
+ * Détecte notamment un même blobId présent avec des octets différents,
+ * que la synchronisation ne remplace jamais silencieusement.
+ */
+export async function verifyBlobPlaintext(
+  bytes: Uint8Array,
+  attachment: Pick<AttachmentMeta, 'size' | 'sha256'>,
+): Promise<void> {
+  if (bytes.length !== attachment.size) {
+    throw new Error('La pièce jointe déchiffrée est incohérente')
+  }
+  if (attachment.sha256) {
+    const digest = await sha256(bytes)
+    const hex = Array.from(digest, (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('')
+    if (hex !== attachment.sha256.trim().toLowerCase()) {
+      throw new Error('La pièce jointe déchiffrée est incohérente')
+    }
+  }
 }
 
 export function newBlobKey(): string {
