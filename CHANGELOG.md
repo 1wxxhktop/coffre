@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Premier lancement en trois étapes (U18) : sur un coffre vide, l’accueil
+  affiche la carte « Premiers pas » à la place des statistiques — anneau,
+  grille et zéros masqués, hero en une colonne — avec « Importer vos mots
+  de passe » (plus « Ajouter à la main »), « Installer l’extension » et
+  « Prévoir la récupération ». Chaque étape se coche d’après l’état réel
+  (éléments présents, clé d’appairage de l’extension, sauvegarde réussie ou
+  phrase de récupération), jamais après un simple clic ; « Importer »
+  ouvre directement « Sauvegarde et import », la récupération ouvre
+  « Sécurité » et l’extension rouvre son assistant. Après le premier
+  élément, les statistiques réapparaissent et les étapes restent visibles
+  en format réduit entre hero et statistiques ; la carte est masquable et
+  retrouvable dans Réglages > Général, préférence locale sans aucune
+  donnée d’usage. Sur le web et Android, l’étape extension est masquée.
+  Calcul du score et format inchangés.
+
 - Extension (A09) : les connexions en deux étapes sont prises en charge.
   Quand un site demande d'abord l'identifiant, l'extension le reconnaît avec
   la même prudence qu'Android (autocomplete="username" seul, ou plusieurs

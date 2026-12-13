@@ -314,7 +314,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
 | U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
-| U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | #213 ; maquettes à valider (phase maquettes uniquement) |
+| U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19.0 | M | Livré | #213 ; non publié |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M | À faire | — |
@@ -403,42 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U18 — Premier lancement en trois étapes
-
-Sert de point d’entrée à **U01**
-(assistant de migration).
-
-**Pourquoi**
-
-L’accueil d’un coffre vide affiche des zéros et un anneau vert sans valeur. Il
-ne propose pas d’importer ses mots de passe, alors que c’est la première chose
-que fait quelqu’un qui change de gestionnaire.
-
-**Conception**
-
-- Tant que le coffre est vide, `Dashboard.tsx` affiche trois étapes à la place
-  des statistiques :
-  1. **Importer** vos mots de passe, ou ajouter le premier à la main ;
-  2. **Installer l’extension** (rouvre `ExtensionOnboarding`) ;
-  3. **Prévoir la récupération** : sauvegarde ou phrase de récupération.
-- « Importer » ouvre directement la page « Sauvegarde et import ».
-- Chaque étape se coche d’après **l’état réel** (éléments présents, extension
-  associée, sauvegarde faite), pas après un simple clic.
-- Les étapes restantes demeurent visibles, en format réduit, après le premier
-  élément. Elles peuvent être masquées et retrouvées dans les réglages.
-- Web et Android : n’afficher que les étapes possibles sur la plateforme.
-- Aucune donnée d’usage envoyée ; l’état masqué est une préférence locale.
-
-**Critères d’acceptation**
-
-- Depuis un coffre vide, l’import s’ouvre en un clic.
-- Aucun zéro ni score vide n’est affiché tant qu’il n’y a rien à mesurer.
-
-**Tests**
-
-e2e dans `dashboard.spec.ts` : coffre vide, import puis retour à l’accueil,
-étapes cochées, étapes masquées. Vérifier aussi 390 px et le clavier seul.
 
 #### U19 — Accueil et barre latérale allégés
 
