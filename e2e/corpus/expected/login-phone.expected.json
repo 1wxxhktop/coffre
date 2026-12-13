@@ -3,7 +3,8 @@
   "case": "login-phone",
   "category": "login",
   "environments": [
-    "jsdom"
+    "jsdom",
+    "browser"
   ],
   "expected": {
     "kind": "login",

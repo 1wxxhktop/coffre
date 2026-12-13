@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connexion (iframe autre origine)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 28rem; }
+    iframe { width: 100%; min-height: 320px; border: 0; }
+  </style>
+</head>
+<body>
+<!-- A17 : le formulaire vit dans une iframe d'une autre origine (port
+     différent, donc origine différente). __ORIGIN_B__ est remplacé par le
+     harnais de rejeu avec l'origine du second serveur local. -->
+<main>
+  <h1>Portail</h1>
+  <iframe src="__ORIGIN_B__/browser/iframe-inner.html" title="Connexion"></iframe>
+</main>
+</body>
+</html>

@@ -338,7 +338,9 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   générateur, bilan de sécurité, réglages, verrouillage). Elle ne lit jamais les
   secrets. Un élément choisi s’affiche dans une modale, sans changer la
   sélection de la bibliothèque. `⌘N` / `Ctrl+N` crée directement un nouvel
-  élément.
+  élément. Sur l’élément sélectionné, `i`, `p`, `t` et `o` copient
+  l’identifiant, le mot de passe et le code 2FA, ou ouvrent le site ; `?`
+  affiche tous les raccourcis clavier.
 - **Accès rapide** : les **10 éléments les plus utilisés** apparaissent en tête
   de la bibliothèque, classés par nombre d’utilisations puis par dernière
   utilisation.

@@ -16,6 +16,7 @@ import {
   KeyRound,
   Languages,
   LayoutTemplate,
+  ListChecks,
   LoaderCircle,
   Monitor,
   RefreshCw,
@@ -83,6 +84,11 @@ import {
   requestPersistentStorage,
   type StorageEstimate,
 } from '../lib/storage'
+import {
+  FIRST_STEPS_VISIBILITY_EVENT,
+  firstStepsHidden,
+  setFirstStepsHidden,
+} from '../lib/firstSteps'
 import { itemTypeLabel, type ThemePreference } from '../lib/types'
 import type { VaultIntegrityReport } from '../lib/vault'
 
@@ -197,6 +203,16 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const [showCxfExport, setShowCxfExport] = useState(false)
   const [page, setPage] = useState<SettingsPage>(initialPage ?? 'general')
   const [mobilePageOpen, setMobilePageOpen] = useState(false)
+  const [stepsHiddenInSettings, setStepsHiddenInSettings] = useState(() =>
+    firstStepsHidden(),
+  )
+
+  useEffect(() => {
+    const onVisibility = () => setStepsHiddenInSettings(firstStepsHidden())
+    window.addEventListener(FIRST_STEPS_VISIBILITY_EVENT, onVisibility)
+    return () =>
+      window.removeEventListener(FIRST_STEPS_VISIBILITY_EVENT, onVisibility)
+  }, [])
   const contentRef = useRef<HTMLDivElement>(null)
 
   const [biometricsReady, setBiometricsReady] = useState(false)
@@ -996,6 +1012,38 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                       "IBAN par groupes de quatre, cartes bancaires, téléphones français et codes de routage. Les valeurs enregistrées restent nettoyées de la même façon.",
                     )}
                   </p>
+                </section>
+
+                <section className="settings-section">
+                  <div className="settings-section__head">
+                    <span className="settings-section__icon">
+                      <ListChecks size={18} />
+                    </span>
+                    <div>
+                      <h3>{tt("Premiers pas")}</h3>
+                      <p>
+                        {tt(
+                          "La carte « Premiers pas » de l’accueil vous aide à importer vos mots de passe, installer l’extension et prévoir la récupération.",
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  {stepsHiddenInSettings ? (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => {
+                        setFirstStepsHidden(false)
+                        setStepsHiddenInSettings(false)
+                      }}
+                    >
+                      {tt("Réafficher les premiers pas")}
+                    </button>
+                  ) : (
+                    <p className="field__hint">
+                      {tt("La carte « Premiers pas » est affichée sur l’accueil.")}
+                    </p>
+                  )}
                 </section>
 
                 <section className="settings-section">

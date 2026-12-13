@@ -197,7 +197,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19 | S | À faire | — |
-| A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19 | M | À faire | — |
+| A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19 | S | À faire | Menu livré ; restent copier et code 2FA |
 | A03 | Publication Chrome Web Store | P0 | — | S | Bloqué | Paquet prêt. Compte payant à décider par le mainteneur |
@@ -313,11 +313,11 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
-| U17 | Alertes plus calmes | P1 | 0.19 | S | À faire | — |
-| U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | — |
+| U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
+| U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19.0 | M | Livré | #213 ; non publié |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
-| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M | À faire | — |
+| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
 | U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | — |
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
@@ -404,73 +404,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
 
-#### U17 — Alertes plus calmes
-
-**Pourquoi**
-
-Dans le coffre de test, 9 comptes sur 10 portaient le même badge orange. Quand
-tout alerte, plus rien n’alerte. Sur une fiche, la faiblesse du mot de passe est
-dite trois fois : jauge, bandeau et bloc « Sécurité ».
-
-**Conception**
-
-- **Liste** (`ItemRow.tsx`) : badge seulement pour `breached`, `weak` et
-  `reused`. Les autres catégories restent dans la fiche, le bilan de sécurité et
-  les listes filtrées ouvertes depuis ce bilan.
-- Le niveau se distingue par la forme ou le texte, pas par la seule couleur.
-- **Fiche** : un problème de mot de passe est dit **une fois**, sous le mot de
-  passe, avec **une** action principale. Le bloc « Sécurité » garde les
-  informations non répétées (ancienneté, réutilisation, fuites, 2FA).
-- « Sans 2FA » devient une suggestion neutre, pas une alerte orange.
-- Le score et le contenu du bilan de sécurité ne changent pas.
-
-**Critères d’acceptation**
-
-- Un compte au mot de passe solide mais sans 2FA n’a pas de badge dans la liste.
-- Un compte compromis, faible ou réutilisé en a un, lisible sans la couleur.
-- Le nombre de problèmes du bilan est identique avant et après.
-
-**Tests**
-
-Vitest pour le choix des badges ; e2e dans `security-dashboard.spec.ts` et
-`comfort.spec.ts` ; axe dans les deux thèmes.
-
-#### U18 — Premier lancement en trois étapes
-
-Sert de point d’entrée à **U01**
-(assistant de migration).
-
-**Pourquoi**
-
-L’accueil d’un coffre vide affiche des zéros et un anneau vert sans valeur. Il
-ne propose pas d’importer ses mots de passe, alors que c’est la première chose
-que fait quelqu’un qui change de gestionnaire.
-
-**Conception**
-
-- Tant que le coffre est vide, `Dashboard.tsx` affiche trois étapes à la place
-  des statistiques :
-  1. **Importer** vos mots de passe, ou ajouter le premier à la main ;
-  2. **Installer l’extension** (rouvre `ExtensionOnboarding`) ;
-  3. **Prévoir la récupération** : sauvegarde ou phrase de récupération.
-- « Importer » ouvre directement la page « Sauvegarde et import ».
-- Chaque étape se coche d’après **l’état réel** (éléments présents, extension
-  associée, sauvegarde faite), pas après un simple clic.
-- Les étapes restantes demeurent visibles, en format réduit, après le premier
-  élément. Elles peuvent être masquées et retrouvées dans les réglages.
-- Web et Android : n’afficher que les étapes possibles sur la plateforme.
-- Aucune donnée d’usage envoyée ; l’état masqué est une préférence locale.
-
-**Critères d’acceptation**
-
-- Depuis un coffre vide, l’import s’ouvre en un clic.
-- Aucun zéro ni score vide n’est affiché tant qu’il n’y a rien à mesurer.
-
-**Tests**
-
-e2e dans `dashboard.spec.ts` : coffre vide, import puis retour à l’accueil,
-étapes cochées, étapes masquées. Vérifier aussi 390 px et le clavier seul.
-
 #### U19 — Accueil et barre latérale allégés
 
 **Pourquoi**
@@ -531,20 +464,6 @@ code, pas en reproduisant une attaque.
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
 
-#### A17 — Remplissage testé dans un vrai navigateur
-
-**Pourquoi.** Le corpus tourne dans JSDOM, qui ne calcule pas l’affichage. Les
-iframes et les formulaires créés après coup n’y sont pas.
-
-**À faire**
-- Rejouer un échantillon du corpus dans Chromium avec l’extension chargée.
-- Ajouter iframe de même origine, iframe d’une autre origine, formulaire
-  injecté tard et champ masqué puis affiché.
-- Vérifier la **valeur reçue par la page**, pas seulement la détection.
-- Publier le taux dans [QA-FINAL.md](QA-FINAL.md), séparé de celui de JSDOM.
-
-**Terminé quand** la suite tourne avec `full-ci` et échoue si le taux baisse.
-
 #### A16 — Menu de champ utilisable au clavier
 
 **Pourquoi.** `menu.ts` et `content.ts` n’ont aucune gestion des flèches.
@@ -593,16 +512,6 @@ focus. La suppression définitive garde sa confirmation.
 
 **Terminé quand** l’annulation rend exactement les éléments supprimés, même si
 la synchronisation est passée entre-temps.
-
-#### U21 — Copier au clavier et aide des raccourcis
-
-**À faire** : sur l’élément sélectionné, raccourcis pour copier l’identifiant,
-le mot de passe et le code 2FA, et ouvrir le site ; une touche `?` affiche tous
-les raccourcis ; chacun est rappelé dans le menu correspondant. Aucune
-collision avec la copie d’un texte sélectionné ni avec la saisie.
-
-**Terminé quand** trouver un compte et copier son mot de passe se fait sans
-souris, avec l’effacement du presse-papiers habituel.
 
 #### U22 — Recherche qui tolère les fautes
 

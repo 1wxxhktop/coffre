@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connexion (iframe)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 28rem; }
+    form { display: grid; gap: 0.75rem; }
+    label { font-weight: 600; }
+    input, button { padding: 0.6rem; font: inherit; }
+  </style>
+</head>
+<body>
+<!-- A17 : formulaire de connexion servi dans une iframe (même origine ou
+     autre origine selon la page parente). Les références data-corpus-ref
+     permettent au rejeu navigateur de vérifier la valeur reçue. -->
+<main>
+  <h1>Connexion</h1>
+  <form action="/session" method="post">
+    <label for="inner-user">Adresse e-mail</label>
+    <input id="inner-user" name="email" type="email" autocomplete="username" data-corpus-ref="inner-user" />
+    <label for="inner-pass">Mot de passe</label>
+    <input id="inner-pass" name="password" type="password" autocomplete="current-password" data-corpus-ref="inner-pass" />
+    <button>Se connecter</button>
+  </form>
+</main>
+</body>
+</html>

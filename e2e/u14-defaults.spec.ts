@@ -26,6 +26,12 @@ test('U14 — « Verrouiller » tient dans la barre latérale (FR) et le lien ou
     await expectLockInsideSidebar(page, 'Verrouiller')
   }
 
+  // Coffre vide : les étapes « Premiers pas » remplacent les statistiques (U18) ;
+  // le bilan reparaît dès le premier élément.
+  await addLogin(page, 'GitHub', 'ada', 'mot-de-passe-long-42')
+  await closeDialog(page)
+  await page.getByRole('button', { name: 'Tableau de bord' }).click()
+
   const watchCard = page
     .locator('.dashboard-card')
     .filter({ hasText: 'Points d’attention' })
@@ -45,6 +51,12 @@ test('U14 — « Lock » tient dans la barre latérale (EN) et le lien du bilan 
 }) => {
   await page.setViewportSize({ width: 1366, height: 860 })
   await createVault(page)
+
+  // Le helper addLogin est francophone : créer l'élément avant de basculer
+  // en anglais (le bilan n'apparaît qu'avec le premier élément, cf. U18).
+  await addLogin(page, 'GitHub', 'ada', 'mot-de-passe-long-42')
+  await closeDialog(page)
+  await page.getByRole('button', { name: 'Tableau de bord' }).click()
 
   const settings = await openSettings(page, 'Général')
   await settings

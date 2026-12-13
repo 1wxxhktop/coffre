@@ -1442,4 +1442,64 @@ export const EN_TEXT: Record<string, string> = {
   "Garder actuelle": "Keep current",
   "Choisir perdante": "Choose losing",
   "(vide)": "(empty)",
+  'Premiers pas': 'First steps',
+  'Pour bien démarrer.': 'To get started.',
+  '{done} sur {total} étapes faites.': '{done} of {total} steps done.',
+  'Toutes les étapes sont faites.': 'All steps are done.',
+  'Plus qu’une étape pour être prêt.': 'One more step to be ready.',
+  'Plus que {count} étapes pour être prêt.': 'Only {count} steps left to be ready.',
+  'Importer vos mots de passe': 'Import your passwords',
+  'ou ajoutez le premier à la main': 'or add the first one manually',
+  'Installer l’extension': 'Install the extension',
+  'pour remplir vos connexions dans le navigateur':
+    'to fill your logins in the browser',
+  'Prévoir la récupération': 'Plan your recovery',
+  'sauvegarde .coffre ou phrase de récupération':
+    '.coffre backup or recovery phrase',
+  Importer: 'Import',
+  'Ajouter à la main': 'Add manually',
+  Fait: 'Done',
+  'À faire': 'To do',
+  'Ces étapes se cochent toutes seules dès qu’elles sont faites. Vous pourrez les retrouver dans les réglages.':
+    'These steps check themselves off as soon as they are done. You can find them again in Settings.',
+  'Chaque étape se coche dès qu’elle est vraiment faite. Vous pourrez masquer ces étapes et les retrouver dans les réglages.':
+    'Each step checks off as soon as it is really done. You can hide these steps and find them again in Settings.',
+  'La carte « Premiers pas » de l’accueil vous aide à importer vos mots de passe, installer l’extension et prévoir la récupération.':
+    'The “First steps” card on the home screen helps you import your passwords, install the extension and plan your recovery.',
+  'La carte « Premiers pas » est affichée sur l’accueil.':
+    'The “First steps” card is shown on the home screen.',
+  'Réafficher les premiers pas': 'Show first steps again',
+  Compromis: 'Breached',
+  Réutilisé: 'Reused',
+  'Suggestion : ajoutez la double authentification sur ce site pour mieux protéger le compte.':
+    'Suggestion: add two-factor authentication on this site to better protect the account.',
+  "Raccourcis clavier": "Keyboard shortcuts",
+  "Ils s’appliquent dans l’application, hors saisie de texte et hors sélection de texte.":
+    "They apply in the app, outside text entry and text selection.",
+  "Élément sélectionné": "Selected item",
+  "Copier l’identifiant": "Copy username",
+  "Copier le code 2FA": "Copy 2FA code",
+  "Copier le mot de passe (p)": "Copy password (p)",
+  "Ouvrir le site (o)": "Open site (o)",
+  "Dupliquer l’élément affiché dans le détail":
+    "Duplicate the item shown in the detail",
+  "Dans l’application": "In the app",
+  "Ouvrir la palette de commandes": "Open the command palette",
+  "Ouvrir les réglages": "Open settings",
+  "Afficher cette aide": "Show this help",
+  Liste: "List",
+  "Parcourir la liste": "Browse the list",
+  "Aller au premier ou au dernier élément":
+    "Go to the first or last item",
+  "Ouvrir l’élément": "Open the item",
+  "Palettes, menus et dialogues": "Palettes, menus and dialogs",
+  "Choisir dans la palette ou un menu": "Choose in the palette or a menu",
+  "Valider dans la palette": "Confirm in the palette",
+  "Déplacer le focus dans le dialogue (la palette piège Tab sur place)":
+    "Move focus in the dialog (the palette traps Tab in place)",
+  "Première ou dernière entrée du menu": "First or last menu entry",
+  "Redimensionner la colonne latérale au séparateur focalisé":
+    "Resize the sidebar column at the focused separator",
+  "Fermer le dialogue, le menu ou désélectionner":
+    "Close the dialog or menu, or clear the selection",
 }

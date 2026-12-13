@@ -924,6 +924,25 @@ body:has(.app-shell) {
   white-space: nowrap;
 }
 
+/* U17 : le niveau se lit sans la couleur — icône et libellé diffèrent par
+   catégorie (voir ItemRow.tsx), et la forme de bordure aussi : compromis
+   en pleine forte avec texte en capitales, réutilisé en tirets. */
+.item-row__issue--breached {
+  border-color: var(--state-danger-line-strong);
+  background: var(--state-danger-soft);
+  color: var(--state-danger-text);
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.item-row__issue--weak {
+  border-style: solid;
+}
+
+.item-row__issue--reused {
+  border-style: dashed;
+}
+
 /* À la largeur minimale de la liste, le badge de sécurité devient une icône
    seule pour préserver le titre. Le libellé reste accessible. */
 @container (max-width: 359px) {
@@ -1269,6 +1288,18 @@ body:has(.app-shell) {
 .alert-banner--danger > svg,
 .alert-banner--danger strong {
   color: var(--state-danger-text);
+}
+
+/* U17 : suggestion neutre (« Sans 2FA »), pas une alerte orange. */
+.alert-banner--neutral {
+  border-color: var(--border-2);
+  background: var(--state-info-soft);
+  color: var(--text-2);
+}
+
+.alert-banner--neutral > svg,
+.alert-banner--neutral strong {
+  color: var(--state-info-text);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2675,6 +2706,47 @@ body:has(.app-shell) {
   color: var(--text-3);
   font-size: var(--text-sm);
   text-align: center;
+}
+
+/* U21 : aide des raccourcis clavier (?). */
+.shortcuts-help__section + .shortcuts-help__section {
+  margin-top: var(--space-5);
+}
+
+.shortcuts-help__title {
+  margin: 0 0 var(--space-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shortcuts-help__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.shortcuts-help__keys {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.shortcuts-help__kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle-3);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 @media (max-width: 639px) {

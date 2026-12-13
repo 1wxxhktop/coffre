@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  AlertTriangle,
   AtSign,
   CalendarClock,
   Check,
@@ -25,6 +26,7 @@ import {
   FileUp,
   FolderInput,
   History,
+  Info,
   Keyboard,
   KeyRound,
   Link2,
@@ -1670,10 +1672,14 @@ export function ItemDialog({
             className="button button--primary"
             onClick={() => void copyValue(current.password, 'Mot de passe')}
             aria-label={tt('Copier le mot de passe')}
-            title={tt('Copier le mot de passe')}
+            aria-keyshortcuts="p"
+            title={tt('Copier le mot de passe (p)')}
           >
             <Copy size={16} />
             {label(tt('Copier le mot de passe'), tt('Copier'))}
+            <kbd className="button__shortcut" aria-hidden="true">
+              p
+            </kbd>
           </button>
           {loginSiteUrl && (
             <button
@@ -1681,10 +1687,14 @@ export function ItemDialog({
               className="button button--secondary"
               onClick={() => void openExternal(loginSiteUrl)}
               aria-label={tt('Ouvrir le site')}
-              title={tt('Ouvrir le site')}
+              aria-keyshortcuts="o"
+              title={tt('Ouvrir le site (o)')}
             >
               <ExternalLink size={16} />
               {label(tt('Ouvrir le site'), tt('Ouvrir'))}
+              <kbd className="button__shortcut" aria-hidden="true">
+                o
+              </kbd>
             </button>
           )}
           {isTauriRuntime() && (
@@ -3503,60 +3513,85 @@ function ItemDetails({
     item.type === 'login' && item.password
       ? passwordStrength(estimateEntropy(item.password))
       : null
-  const issueBanner = (current: ItemSecurityIssue, inline: boolean) => (
-    <div
-      className={cx(
-        'alert-banner',
-        inline && 'alert-banner--inline',
-        (current.category === 'weak' || current.category === 'breached') &&
-          'alert-banner--danger',
-      )}
-      role="status"
-      title={inline ? current.description : undefined}
-    >
-      <ShieldAlert size={17} />
-      <div className="alert-banner__body">
-        <strong>{current.label}</strong>
-        <p>{current.description}</p>
-      </div>
-      <div className="alert-banner__actions">
-        {current.category === 'weak' ||
-        current.category === 'reused' ||
-        current.category === 'similar' ? (
-          <button
-            type="button"
-            className="button button--secondary button--sm"
-            onClick={onGeneratePassword}
-          >
-            <Wand2 size={15} />
-            Générer
-          </button>
-        ) : current.category === 'no2fa' || current.category === 'incomplete' ? (
-          <button
-            type="button"
-            className="button button--secondary button--sm"
-            onClick={onEditItem}
-          >
-            <Pencil size={15} />
-            Compléter
-          </button>
-        ) : null}
-        {item.type === 'login' &&
-          onChangePassword &&
-          !readOnly &&
-          PASSWORD_ISSUE_CATEGORIES.includes(current.category) && (
-          <button
-            type="button"
-            className="button button--secondary button--sm"
-            onClick={onChangePassword}
-          >
-            <KeyRound size={15} />
-            {tt('Changer le mot de passe')}
-          </button>
+  const issueBanner = (current: ItemSecurityIssue, inline: boolean) => {
+    // U17 : « Sans 2FA » est une suggestion neutre, pas une alerte orange.
+    const isNeutralSuggestion = current.category === 'no2fa'
+    const BannerIcon = isNeutralSuggestion
+      ? Info
+      : current.category === 'weak'
+        ? AlertTriangle
+        : current.category === 'reused' || current.category === 'similar'
+          ? Copy
+          : ShieldAlert
+    // Une seule action principale par bandeau ; l'autre reste secondaire.
+    const generateIsPrimary =
+      current.category === 'weak' ||
+      current.category === 'reused' ||
+      current.category === 'similar'
+    const canChangePassword =
+      item.type === 'login' &&
+      Boolean(onChangePassword) &&
+      !readOnly &&
+      PASSWORD_ISSUE_CATEGORIES.includes(current.category)
+    return (
+      <div
+        className={cx(
+          'alert-banner',
+          inline && 'alert-banner--inline',
+          isNeutralSuggestion && 'alert-banner--neutral',
+          (current.category === 'weak' || current.category === 'breached') &&
+            'alert-banner--danger',
         )}
+        role="status"
+        title={inline ? current.description : undefined}
+      >
+        <BannerIcon size={17} aria-hidden="true" />
+        <div className="alert-banner__body">
+          <strong>{current.label}</strong>
+          <p>
+            {isNeutralSuggestion
+              ? tt(
+                  'Suggestion : ajoutez la double authentification sur ce site pour mieux protéger le compte.',
+                )
+              : current.description}
+          </p>
+        </div>
+        <div className="alert-banner__actions">
+          {generateIsPrimary ? (
+            <button
+              type="button"
+              className="button button--primary button--sm"
+              onClick={onGeneratePassword}
+            >
+              <Wand2 size={15} />
+              Générer
+            </button>
+          ) : current.category === 'no2fa' || current.category === 'incomplete' ? (
+            <button
+              type="button"
+              className="button button--secondary button--sm"
+              onClick={onEditItem}
+            >
+              <Pencil size={15} />
+              Compléter
+            </button>
+          ) : null}
+          {canChangePassword && (
+            <button
+              type="button"
+              className={`button button--sm ${
+                generateIsPrimary ? 'button--secondary' : 'button--primary'
+              }`}
+              onClick={onChangePassword}
+            >
+              <KeyRound size={15} />
+              {tt('Changer le mot de passe')}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div className="item-detail">
@@ -3595,20 +3630,26 @@ function ItemDetails({
           <DetailRow
             label="Identifiant"
             value={item.username}
+            shortcut="i"
             onCopy={() => void copyValue(item.username, 'Identifiant')}
             copied={copied === 'Identifiant'}
           />
           <SecretRow
             label="Mot de passe"
             value={item.password}
+            shortcut="p"
             revealed={revealed.has('password')}
             onToggle={() => toggleReveal('password')}
             onCopy={() => void copyValue(item.password, 'Mot de passe')}
             copied={copied === 'Mot de passe'}
           />
-          {strength && (
+          {(strength || passwordIssue) && (
             <div className="detail-health">
-              <PasswordStrength entropy={estimateEntropy(item.password)} />
+              {/* U17 : la faiblesse est dite une fois, par le bandeau sous le
+                  mot de passe ; la jauge ne la répète pas dans ce cas. */}
+              {strength && passwordIssue?.category !== 'weak' && (
+                <PasswordStrength entropy={estimateEntropy(item.password)} />
+              )}
               {passwordIssue && issueBanner(passwordIssue, true)}
             </div>
           )}
@@ -4372,7 +4413,6 @@ function ItemDetails({
       {item.type === 'login' && facts && (
         <SecurityFacts
           facts={facts}
-          strength={strength}
           breachCheck={breachCheck}
           hasTotp={Boolean(item.totp.trim())}
           twoFactorAvailable={Boolean(siteInfo && siteInfo.twoFactor.length > 0)}
@@ -4393,12 +4433,14 @@ function DetailRow({
   value,
   onCopy,
   copied,
+  shortcut,
   mono = false,
 }: {
   label: string
   value: string
   onCopy?: () => void
   copied?: boolean
+  shortcut?: string
   mono?: boolean
 }) {
   const copyable = Boolean(value && onCopy)
@@ -4418,6 +4460,8 @@ function DetailRow({
               className="icon-button icon-button--sm"
               onClick={onCopy}
               aria-label={`Copier ${label}`}
+              aria-keyshortcuts={shortcut}
+              title={shortcut ? `Copier ${label} (${shortcut})` : undefined}
             >
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
@@ -4453,6 +4497,7 @@ function SecretRow({
   onToggle,
   onCopy,
   copied,
+  shortcut,
   mono = false,
 }: {
   label: string
@@ -4461,6 +4506,7 @@ function SecretRow({
   onToggle: () => void
   onCopy: () => void
   copied?: boolean
+  shortcut?: string
   mono?: boolean
 }) {
   return (
@@ -4489,6 +4535,8 @@ function SecretRow({
               className="icon-button icon-button--sm"
               onClick={onCopy}
               aria-label={`Copier ${label}`}
+              aria-keyshortcuts={shortcut}
+              title={shortcut ? `Copier ${label} (${shortcut})` : undefined}
             >
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
@@ -4503,14 +4551,12 @@ type FactTone = 'ok' | 'warn' | 'danger' | 'neutral'
 
 function SecurityFacts({
   facts,
-  strength,
   breachCheck,
   hasTotp,
   twoFactorAvailable,
   onOpenItem,
 }: {
   facts: ItemSecurityFacts
-  strength: { score: number; label: string } | null
   breachCheck: boolean
   hasTotp: boolean
   twoFactorAvailable: boolean
@@ -4532,12 +4578,11 @@ function SecurityFacts({
                   String(Math.floor(facts.ageDays / 30)),
                 )
               : tt('Il y a plus d’un an')
+  // U17 : pas de ligne « Robustesse » ici — la jauge sous le mot de passe
+  // (ou le bandeau, si le mot de passe est faible) dit déjà la robustesse.
+  // Ce bloc garde les informations non répétées : ancienneté, réutilisation,
+  // fuites connues et double authentification.
   const rows: { label: string; value: string; tone: FactTone }[] = [
-    {
-      label: tt('Robustesse'),
-      value: strength ? tt(strength.label) : tt('Aucun mot de passe'),
-      tone: !strength ? 'neutral' : strength.score <= 1 ? 'danger' : strength.score === 2 ? 'warn' : 'ok',
-    },
     {
       label: tt('Dernière modification'),
       value: age,
@@ -4574,7 +4619,8 @@ function SecurityFacts({
         : twoFactorAvailable
           ? tt('Disponible, non configurée')
           : tt('Non renseignée'),
-      tone: hasTotp ? 'ok' : twoFactorAvailable ? 'warn' : 'neutral',
+      // U17 : sans 2FA disponible, suggestion neutre — pas d'alerte orange.
+      tone: hasTotp ? 'ok' : 'neutral',
     },
   ]
 
