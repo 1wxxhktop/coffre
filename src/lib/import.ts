@@ -3,6 +3,9 @@
  *
  * Formats pris en charge :
  *  - exports JSON non chiffrés de Bitwarden, Proton Pass et Enpass ;
+ *  - export JSON Bitwarden protégé par un mot de passe dédié, déchiffré
+ *    en mémoire par `bitwarden.ts` avant d’arriver ici (l’export chiffré
+ *    lié au compte Bitwarden, lui, ne peut pas être lu) ;
  *  - CSV de Bitwarden, 1Password, LastPass, Chrome/Edge/Brave, Firefox, Safari,
  *    Dashlane, KeePass/KeePassXC, NordPass, Keeper, RoboForm, SafeInCloud et
  *    Enpass, avec détection des colonnes courantes.
@@ -315,6 +318,7 @@ interface BitwardenItem {
 
 interface BitwardenExport {
   encrypted?: unknown
+  passwordProtected?: unknown
   folders?: unknown
   items?: unknown
 }
@@ -373,8 +377,13 @@ function parseBitwardenJson(raw: unknown, vaultId: string): ParsedImport {
     )
   }
   if (data?.encrypted === true) {
+    if (data.passwordProtected === true) {
+      throw new ImportError(
+        'Cet export Bitwarden est protégé par un mot de passe. Coffre peut le lire : saisissez le mot de passe dédié de l’export dans le flux d’import.',
+      )
+    }
     throw new ImportError(
-      'Les exports Bitwarden chiffrés ne sont pas pris en charge. Exportez d’abord en JSON non chiffré.',
+      'Cet export Bitwarden est chiffré avec la clé du compte Bitwarden (ou de l’organisation) : Coffre ne peut pas le lire. Exportez plutôt l’export JSON protégé par un mot de passe dédié, ou l’export JSON non chiffré.',
     )
   }
   if (!Array.isArray(data?.items)) {

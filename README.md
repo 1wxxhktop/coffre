@@ -98,7 +98,9 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
 - **Pièces jointes chiffrées** : ajout, téléchargement et suppression de
   fichiers, avec chiffrement séparé par la clé de l’élément.
 - **Import** : exports JSON non chiffrés de Bitwarden, Proton Pass, Enpass et
-  Dashlane, archives 1Password `.1pux`, exports XML KeePass 2.x, documents CXF
+  Dashlane, export JSON Bitwarden protégé par un mot de passe dédié (lu en
+  mémoire, bornes strictes sur ses paramètres de dérivation), archives
+  1Password `.1pux`, exports XML KeePass 2.x, documents CXF
   1.0 (mots de passe et passkeys), et CSV de Bitwarden, 1Password, LastPass,
   Chrome/Edge/Brave, Firefox, Safari, Dashlane (avec ou sans en-tête),
   KeePass/KeePassXC, NordPass, Keeper, RoboForm, SafeInCloud et Enpass, avec
@@ -616,6 +618,7 @@ envoyé sur le réseau.
 | Source | Format | Remarques |
 | --- | --- | --- |
 | Bitwarden | JSON non chiffré | Types connexion, note, carte et identité ; dossiers convertis en étiquettes ; champs personnalisés conservés |
+| Bitwarden | JSON protégé par mot de passe | Même contenu que le JSON non chiffré ; le mot de passe dédié de l’export est demandé à l’import et le fichier est déchiffré en mémoire (bornes strictes sur les paramètres KDF du fichier). L’export chiffré lié au compte Bitwarden n’est pas lisible et est refusé avec un message explicite |
 | Proton Pass | JSON non chiffré | Types connexion, note, carte et identité ; alias convertis en connexions ; clés SSH, Wi-Fi et éléments personnalisés convertis en notes ; coffres convertis en étiquettes ; champs supplémentaires conservés |
 | Enpass | JSON non chiffré | Types connexion, note, carte et identité ; dossiers (y compris imbriqués) convertis en étiquettes ; champs personnalisés et sensibles conservés ; TOTP base32 converti en URI `otpauth://` |
 | Bitwarden | CSV | Colonnes `folder`, `favorite`, `type`, `name`, `notes`, `login_uri`, `login_username`, `login_password`, `login_totp` |
@@ -643,9 +646,10 @@ informations d’identification : nom d’utilisateur et site pour une connexion
 quatre derniers chiffres pour une carte, adresse e-mail pour une identité,
 contenu pour une note) et propose d’ignorer les doublons. L’archive `.1pux`
 non chiffrée de 1Password est lue directement (pièces jointes exclues). Les
-exports chiffrés (Bitwarden chiffré, Proton Pass chiffré, sauvegarde
-`.enpassbackup`) ne sont pas pris en charge : exportez d’abord en clair, puis
-supprimez le fichier intermédiaire. Un fichier `.coffre` doit passer par
+exports chiffrés liés à un compte (export Bitwarden lié au compte, Proton
+Pass chiffré, sauvegarde `.enpassbackup`) ne sont pas pris en charge : pour
+Bitwarden, utilisez plutôt l’export JSON protégé par un mot de passe dédié ;
+sinon, exportez d’abord en clair, puis supprimez le fichier intermédiaire. Un fichier `.coffre` doit passer par
 « Importer un coffre » avec son mot de passe. Les passkeys sont importées
 depuis CXF 1.0 ; les passkeys KeePassXC ne sont pas encore converties.
 
@@ -1703,10 +1707,13 @@ détaillés dans [docs/SECURITY.md](docs/SECURITY.md).
   Access API. Safari/Firefox utilisent la sauvegarde manuelle par fichier
   `.coffre`. Le dossier est choisi par l’utilisateur et reste hors de tout
   serveur Coffre ; la synchronisation Web est manuelle (pas de watcher).
-- Pas d’import direct depuis un export chiffré : les exports en clair JSON
-  (Bitwarden, Proton Pass, Enpass), les CSV et les archives 1Password `.1pux`
-  non chiffrées sont pris en charge. Les sauvegardes `.enpassbackup` et les
-  exports chiffrés ne sont pas lues.
+- Pas d’import direct depuis un export chiffré lié à un compte : les exports
+  en clair JSON (Bitwarden, Proton Pass, Enpass), l’export JSON Bitwarden
+  protégé par un mot de passe dédié (déchiffré en mémoire à l’import, avec
+  des bornes strictes sur ses paramètres de dérivation), les CSV et les
+  archives 1Password `.1pux` non chiffrées sont pris en charge. Les
+  sauvegardes `.enpassbackup` et les exports chiffrés liés à un compte ne
+  sont pas lus.
 - Les pièces jointes sont limitées à 5 Mo par fichier, 10 par élément, 25 Mo par
   élément et 50 Mo par coffre.
 - L’historique est plafonné à 20 versions par élément et 2 000 versions par

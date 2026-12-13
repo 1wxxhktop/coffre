@@ -75,6 +75,10 @@ import {
 } from '../lib/import'
 import { parseCxf } from '../lib/cxf'
 import { parse1pux } from '../lib/onePassword'
+import {
+  bitwardenEncryptedKind,
+  decryptBitwardenPasswordExport,
+} from '../lib/bitwarden'
 import { downloadFile, formatBytes, formatDateTime, pluralize } from '../lib/settings'
 import { exportCsv, type CsvExportFormat } from '../lib/export'
 import { openOfflineShare } from '../lib/offlineShare'
@@ -174,6 +178,9 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const [sourceBusy, setSourceBusy] = useState(false)
   const [sourceError, setSourceError] = useState<string | null>(null)
   const [skipDuplicates, setSkipDuplicates] = useState(true)
+  const [sourceBwPassword, setSourceBwPassword] = useState('')
+  const [sourceNeedsBwPassword, setSourceNeedsBwPassword] = useState(false)
+  const [sourceDecryptBusy, setSourceDecryptBusy] = useState(false)
   const [sourceReport, setSourceReport] = useState<{
     imported: number
     duplicates: number
@@ -450,6 +457,9 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     setSourceError(null)
     setSourceReport(null)
     setSkipDuplicates(true)
+    setSourceBwPassword('')
+    setSourceNeedsBwPassword(false)
+    setSourceDecryptBusy(false)
     if (!selected) return
 
     const isP1ux = selected.name.toLowerCase().endsWith('.1pux')
@@ -475,12 +485,27 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
         setSourceItems(parsed)
       } else {
         const text = await selected.text()
-        const parsed =
-          detectImportFormat(text) === 'cxf'
-            ? await parseCxf(text, target)
-            : parseImport(text, target)
-        setSourceText(text)
-        setSourceItems(parsed)
+        const encryptedKind = bitwardenEncryptedKind(text)
+        if (encryptedKind === 'password-protected') {
+          // Le déchiffrement attend le mot de passe dédié de l’export,
+          // saisi dans le flux ci-dessous ; rien n’est dérivé avant.
+          setSourceText(text)
+          setSourceNeedsBwPassword(true)
+        } else if (encryptedKind === 'account-restricted') {
+          setSourceText(text)
+          setSourceError(
+            tt(
+              'Export Bitwarden lié au compte : Coffre ne peut pas le lire. Dans Bitwarden, choisissez plutôt l’export JSON protégé par un mot de passe dédié.',
+            ),
+          )
+        } else {
+          const parsed =
+            detectImportFormat(text) === 'cxf'
+              ? await parseCxf(text, target)
+              : parseImport(text, target)
+          setSourceText(text)
+          setSourceItems(parsed)
+        }
       }
       setSourceVaultId(target)
     } catch (caught) {
@@ -494,6 +519,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     setSourceVaultId(vaultId)
     setSourceReport(null)
     if (!sourceText && !sourceBytes) return
+    if (sourceNeedsBwPassword) return
     try {
       const parsed =
         sourceBytes !== null
@@ -508,6 +534,29 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
       setSourceError(
         caught instanceof Error ? caught.message : 'Lecture du fichier impossible',
       )
+    }
+  }
+
+  const decryptSourceExport = async () => {
+    const target = sourceVaultId || vaults[0]?.id || ''
+    if (!sourceText || !sourceBwPassword || !target) return
+    setSourceDecryptBusy(true)
+    setSourceError(null)
+    try {
+      const clear = await decryptBitwardenPasswordExport(sourceText, sourceBwPassword)
+      const parsed = parseImport(clear, target)
+      setSourceText(clear)
+      setSourceItems(parsed)
+      setSourceNeedsBwPassword(false)
+      setSourceBwPassword('')
+    } catch (caught) {
+      setSourceError(
+        caught instanceof Error
+          ? caught.message
+          : tt('Lecture de l’export Bitwarden impossible'),
+      )
+    } finally {
+      setSourceDecryptBusy(false)
     }
   }
 
@@ -536,6 +585,8 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
         setSourceText('')
         setSourceBytes(null)
         setSkipDuplicates(true)
+        setSourceBwPassword('')
+        setSourceNeedsBwPassword(false)
         onImported?.()
       }
     } catch (caught) {
@@ -1944,6 +1995,62 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                     <small>{tt("Les éléments sont ajoutés au coffre choisi, puis chiffrés.")}</small>
                   </label>
 
+                  {sourceNeedsBwPassword && (
+                    <div className="form-grid">
+                      <label className="field field--full">
+                        <span className="field__label">
+                          {tt('Mot de passe de l’export Bitwarden')}
+                        </span>
+                        <input
+                          className="input"
+                          type="password"
+                          value={sourceBwPassword}
+                          onChange={(event) => setSourceBwPassword(event.target.value)}
+                          autoComplete="off"
+                          disabled={sourceDecryptBusy}
+                        />
+                        <span className="field__hint">
+                          {tt(
+                            'Mot de passe dédié choisi lors de l’export dans Bitwarden, distinct du mot de passe maître de ce coffre. Le fichier est déchiffré ici, en mémoire seulement.',
+                          )}
+                        </span>
+                      </label>
+
+                      <label className="field">
+                        <span className="field__label">{tt('Coffre de destination')}</span>
+                        <select
+                          className="input"
+                          value={sourceVaultId}
+                          onChange={(event) => changeSourceVault(event.target.value)}
+                          disabled={sourceDecryptBusy}
+                        >
+                          {vaults.map((vault) => (
+                            <option key={vault.id} value={vault.id}>
+                              {vault.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="settings-actions">
+                        <button
+                          type="button"
+                          className="button button--primary"
+                          onClick={() => void decryptSourceExport()}
+                          disabled={sourceDecryptBusy || !sourceBwPassword}
+                        >
+                          {sourceDecryptBusy ? (
+                            <LoaderCircle size={16} className="spin" />
+                          ) : (
+                            <Upload size={16} />
+                          )}
+                          {sourceDecryptBusy
+                            ? tt('Déchiffrement…')
+                            : tt('Lire l’export protégé')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {sourceError && (
                     <p className="form-error" role="alert">
                       <AlertTriangle size={16} />

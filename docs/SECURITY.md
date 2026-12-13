@@ -372,6 +372,9 @@ pour les tests). N’importez que des fichiers dont vous connaissez la provenanc
 ### 2.9 Import depuis un autre gestionnaire
 
 L’import externe accepte un export JSON non chiffré de Bitwarden, Proton Pass ou
+Enpass, un export JSON Bitwarden protégé par un mot de passe dédié (déchiffré
+localement, paramètres de dérivation bornés avant tout calcul — plafond mémoire
+Argon2id propre à Coffre : 256 Mio),
 Enpass, un fichier CSV (1Password, LastPass, Chrome, Firefox, Safari, Dashlane,
 KeePass/KeePassXC, NordPass, Keeper, RoboForm, SafeInCloud, Enpass) ou une
 archive 1Password `.1pux` non chiffrée. Le fichier est lu localement, analysé,
@@ -380,7 +383,12 @@ converti en brouillons, puis chiffré par le coffre de destination.
 - Le fichier source n’est ni conservé ni transmis.
 - La taille du fichier est limitée à 20 Mo (50 Mo pour une archive `.1pux`) et
   l’import à 5 000 éléments par opération.
-- Les exports chiffrés (Bitwarden, Proton Pass, `.enpassbackup`) sont refusés.
+- Les exports chiffrés liés au compte ou à l’organisation (Bitwarden, Proton
+  Pass, `.enpassbackup`) sont refusés, avec un message disant quel format serait
+  lisible. Seul l’export Bitwarden protégé par un mot de passe dédié est lu,
+  avec le mot de passe saisi pour l’export, distinct du mot de passe maître.
+- Les exports chiffrés d’autres gestionnaires détectés par le parseur générique
+  sont refusés avec le nom du gestionnaire concerné.
   Une archive `.1pux` est lue en mémoire ; ses pièces jointes binaires ne sont
   pas importées.
 - Les doublons sont détectés localement (même type et mêmes informations
