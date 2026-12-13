@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "generated": "2026-12-13",
+  "cases": 16,
+  "overall": 1,
+  "threshold": 1,
+  "comment": "A17 : taux du rejeu Chromium headless (extension chargée) sur l'échantillon documenté dans e2e/corpus-browser.spec.ts et docs/QA-FINAL.md §7. Le seuil est au plus le taux mesuré ; taux séparé de celui de JSDOM (baseline.json)."
+}

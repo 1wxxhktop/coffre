@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connexion (champ masqué puis affiché)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 28rem; }
+    form { display: grid; gap: 0.75rem; }
+    label { font-weight: 600; }
+    input, button { padding: 0.6rem; font: inherit; }
+  </style>
+</head>
+<body>
+<!-- A17 : le formulaire existe dès le chargement mais masqué (display:
+     none, comme un panneau replié). Il est affiché après un délai ; aucun
+     badge ne doit apparaître tant qu'il est masqué. La détection est
+     ensuite réarmée au focus du champ, comme pour un utilisateur qui
+     clique dans le panneau ouvert (l'observateur du content script suit
+     les mutations d'enfants, pas les seuls attributs). -->
+<main>
+  <h1>Connexion</h1>
+  <div id="panel" style="display: none">
+    <form action="/session" method="post">
+      <label for="shown-user">Adresse e-mail</label>
+      <input id="shown-user" name="email" type="email" autocomplete="username" data-corpus-ref="shown-user" />
+      <label for="shown-pass">Mot de passe</label>
+      <input id="shown-pass" name="password" type="password" autocomplete="current-password" data-corpus-ref="shown-pass" />
+      <button>Se connecter</button>
+    </form>
+  </div>
+</main>
+<script>
+  window.setTimeout(() => {
+    document.querySelector('#panel').style.display = ''
+  }, 1500)
+</script>
+</body>
+</html>
