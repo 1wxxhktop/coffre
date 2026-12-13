@@ -103,6 +103,8 @@ test.describe('confort de la fiche et accès rapides', () => {
     const health = panel.locator('.detail-health')
     await expect(health.locator('.alert-banner--inline')).toContainText('Mot de passe faible')
     await expect(health.getByRole('button', { name: 'Générer' })).toBeVisible()
+    await expect(health.locator('.button--primary')).toHaveCount(1)
+    await expect(health.getByRole('button', { name: 'Générer' })).toHaveClass(/button--primary/)
     // U17 : la faiblesse est dite une fois — ni jauge, ni ligne « Robustesse »
     // ne la répètent ; une seule action principale (Générer), Changer reste
     // secondaire s'il est proposé ailleurs.
