@@ -3,7 +3,8 @@
   "case": "login-search-decoy",
   "category": "login",
   "environments": [
-    "jsdom"
+    "jsdom",
+    "browser"
   ],
   "expected": {
     "kind": "login",

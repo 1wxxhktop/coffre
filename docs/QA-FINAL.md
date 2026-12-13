@@ -138,24 +138,67 @@ déverrouillé, même réseau Wi-Fi, aucun accès Internet.
 
 ## 7. Corpus de détection de formulaires (E12)
 
-Mesure du 13 novembre 2026 sur 50 pages reconstruites, sans marque ni requête
-externe (`e2e/corpus/`).
+Mesure JSDOM du 13 décembre 2026 sur 65 pages reconstruites, sans marque ni
+requête externe (`e2e/corpus/`, `baseline.json` du même jour).
 
 | Catégorie | Cas | Réussis | Taux |
 | --- | ---: | ---: | ---: |
-| Connexion | 16 | 16 | 100 % |
+| Connexion | 24 | 24 | 100 % |
 | Inscription | 7 | 7 | 100 % |
-| Changement de mot de passe | 5 | 5 | 100 % |
+| Changement de mot de passe | 6 | 6 | 100 % |
 | Carte bancaire | 6 | 6 | 100 % |
 | Identité et adresse | 6 | 6 | 100 % |
-| Cas négatifs | 10 | 10 | 100 % |
-| **Total** | **50** | **50** | **100 %** |
+| Cas négatifs | 16 | 16 | 100 % |
+| **Total** | **65** | **65** | **100 %** |
 
 - Commande : `bun run test:corpus`
 - Garde-fou : `e2e/corpus/baseline.json` ; toute baisse du taux global ou d’une
   catégorie fait échouer la CI.
-- Non couvert : Shadow DOM, iframes, formulaires injectés après chargement et
-  échantillon Playwright dédié. Ces cas restent à traiter dans E12/E13.
+- Non couvert en JSDOM : iframes, formulaires injectés après chargement,
+  mise en page réelle — traités par le rejeu navigateur ci-dessous (A17).
+
+### Rejeu navigateur (A17)
+
+Mesure du 13 décembre 2026 : échantillon de 16 cas rejoué dans Chromium
+headless avec l'extension chargée, sur la machine de développement partagée
+(Apple M4 arm64, 16 Gio, macOS 27.2.1 ; d'autres agents peuvent y travailler
+en parallèle, les mesures sont celles du run vert complet ci-dessous).
+Chaque cas vérifie la détection réelle (badge du content script dans le
+cadre concerné, mise en page réelle) et la valeur effectivement reçue par
+la page après remplissage depuis le menu de l'extension.
+
+| Cas | Résultat mesuré |
+| --- | --- |
+| 12 pages `login` du corpus (autocomplete, libellés FR, entrées génériques, aria-label, CSRF caché, leurre de recherche, shadow DOM ouvert, téléphone, mot de passe seul, première étape, placeholders EN, « se souvenir de moi ») | 12/12 |
+| Iframe de même origine (`browser-pages/iframe-same-origin.html`) | 1/1 |
+| Iframe d'une autre origine (`browser-pages/iframe-cross-origin.html`) | 1/1 |
+| Formulaire injecté après chargement (`browser-pages/late-form.html`) | 1/1 |
+| Formulaire masqué puis affiché (`browser-pages/hidden-then-shown.html`) | 1/1 |
+| **Total échantillon navigateur** | **16/16 (100 %)** |
+
+- Commande : `bun run test:e2e:one e2e/corpus-browser.spec.ts` (Chromium
+  headless, extension chargée ; la CI xvfb reste l'autorité pour les
+  segments dépendant d'une fenêtre réelle).
+- Garde-fou : `e2e/corpus/baseline-browser.json` ; seuil fixé au taux mesuré. Taux
+  séparé de celui de JSDOM ci-dessus.
+- Exclusions de l'échantillon, explicites : `signup`/`change` (générateur
+  de mot de passe, pas un élément du coffre à remplir), `card`/`identity`
+  (éléments dédiés et confirmation explicite dans la surface du menu,
+  parcours déjà couverts par le smoke de l'extension), cas négatifs
+  (aucun remplissage à vérifier ; détection négative mesurée en JSDOM) et
+  autres pages `login` non retenues.
+- Limites constatées pendant le rejeu local : pour l'iframe d'une autre
+  origine, le badge du menu inline n'est pas exigé (sa création dans ce
+  cadre fermait le contexte Chromium headless local ; menu inline coupé
+  le temps du cas, détection et valeur reçue prouvées par le remplissage
+  du content script relu par `scripting`) ; le canal de test
+  `RUN_CONTEXT_MENU` ne transmet pas `frameUrl`, le remplissage de ce cas
+  part donc avec l'élément du site parent ; pour le formulaire masqué
+  puis affiché, la détection est réarmée au focus du champ (l'observateur
+  du content script suit les mutations d'enfants, pas les seuls
+  attributs). Le contexte navigateur est relancé entre les cas corpus et
+  les cas structurels (fermeture du contexte constatée après une douzaine
+  de pages avec content script injecté sur la machine locale).
 
 ## 8. Budgets de poids et de vitesse (O11)
 

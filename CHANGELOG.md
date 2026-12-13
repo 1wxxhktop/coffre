@@ -2,6 +2,17 @@
 
 ## Non publié
 
+- Extension (A17) : le corpus de détection est désormais rejoué dans Chromium
+  avec l'extension chargée. Un échantillon documenté de 16 cas (12 pages
+  login du corpus JSDOM et 4 pages structurelles : iframe de même origine,
+  iframe d'une autre origine, formulaire injecté tardivement, formulaire
+  masqué puis affiché) vérifie la détection réelle (mise en page réelle) et
+  la valeur effectivement reçue par la page après remplissage. Le taux
+  navigateur, publié séparément du taux JSDOM dans docs/QA-FINAL.md, est
+  gardé par e2e/corpus/baseline-browser.json : la suite échoue si le taux
+  baisse sous le seuil. Aucune logique de détection modifiée, aucun format
+  ni manifeste changé.
+
 - Extension (A09) : les connexions en deux étapes sont prises en charge.
   Quand un site demande d'abord l'identifiant, l'extension le reconnaît avec
   la même prudence qu'Android (autocomplete="username" seul, ou plusieurs

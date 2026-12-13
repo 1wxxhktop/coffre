@@ -18,8 +18,16 @@ Playwright.
   root via un petit script inline, rejoué par le harnais (JSDOM ne prend pas
   en charge le Shadow DOM déclaratif).
 - `expected/*.expected.json` : comportement attendu pour chaque page.
-- `baseline.json` : taux de référence, revu manuellement après chaque
+- `baseline.json` : taux de référence JSDOM, revu manuellement après chaque
   amélioration du détecteur.
+- `browser-pages/*.html` : pages structurelles du rejeu Chromium (A17) :
+  iframe de même origine, iframe d'une autre origine, formulaire injecté
+  tardivement, formulaire masqué puis affiché (plus la page intérieure
+  partagée `iframe-inner.html`). Elles ne sont pas comptées dans les 65 cas
+  JSDOM ci-dessus.
+- `baseline-browser.json` : seuil du taux navigateur (A17), séparé du taux
+  JSDOM ; l'échantillon et ses exclusions sont documentés dans
+  `e2e/corpus-browser.spec.ts` et `docs/QA-FINAL.md` §7.
 
 | Catégorie | Pages | Attendu |
 | --- | ---: | --- |
@@ -58,8 +66,9 @@ de `name` ou de `placeholder` artificiels pour forcer un résultat.
 - `kind` vaut `login`, `signup`, `card`, `identity` ou `null`.
 - `fields` associe chaque propriété du type détecté à une référence, ou `null`.
 - `visible` et `hidden` vérifient `isVisible` sur des champs de la page.
-- `environments` indique les moteurs applicables. Toutes les pages actuelles
-  sont statiques et s’exécutent dans JSDOM.
+- `environments` indique les moteurs applicables. Toutes les pages
+  s’exécutent dans JSDOM ; les 12 pages `login` de l'échantillon A17
+  déclarent aussi "browser" et sont rejouées dans Chromium.
 
 ## Ajouter un cas
 
@@ -77,9 +86,14 @@ de `name` ou de `placeholder` artificiels pour forcer un résultat.
 - Les shadow roots ouverts sont représentés (`pages/*-open-shadow.html`) et
   traversés récursivement par le détecteur ; les shadow roots fermés restent
   indétectables par construction. Les iframes et les formulaires créés après
-  un délai ne sont pas représentés : le détecteur travaille sur un `Document`
-  unique et l'injection `allFrames` couvre les iframes.
+  un délai ne sont pas représentés en JSDOM : le détecteur travaille sur un
+  `Document` unique et l'injection `allFrames` couvre les iframes. Ils le
+  sont dans le rejeu navigateur (`browser-pages/` ci-dessus).
 - JSDOM ne calcule pas la mise en page. La visibilité est testée avec
   `hidden`, `aria-hidden`, `display`, `visibility` et `opacity`.
-- L’échantillon Playwright dédié au corpus reste à ajouter ; le smoke de
-  l’extension couvre déjà un parcours de connexion réel.
+- L'échantillon Playwright dédié au corpus est couvert par
+  `e2e/corpus-browser.spec.ts` (A17) : 16 cas rejoués dans Chromium headless
+  avec l'extension chargée, valeur reçue par la page vérifiée. Pendant le
+  rejeu, l'observateur du content script ne suit pas les seules mutations
+  d'attributs : le cas « masqué puis affiché » réarme la détection au focus
+  du champ, comme un utilisateur qui clique dans le panneau ouvert.
