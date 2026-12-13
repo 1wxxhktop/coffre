@@ -257,6 +257,24 @@ function isSafeDocumentId(value: string): boolean {
   )
 }
 
+/** Rangé avec le documentId non sûr : séparateur ou segment point dans le nom déclaré. */
+function hasUnsafeFileName(value: string): boolean {
+  if (/[\\/]/.test(value)) return true
+  return value === '.' || value === '..'
+}
+
+/** Nom affichable dans les avertissements : sans caractères de contrôle, jamais le brut. */
+function displayFileName(value: string): string {
+  return Array.from(value)
+    .filter((char) => {
+      const code = char.codePointAt(0) ?? 0
+      return code >= 0x20 && code !== 0x7f
+    })
+    .join('')
+    .trim()
+    .slice(0, 200)
+}
+
 /** Le nom stocké est le dernier segment du nom déclaré, sans caractères de contrôle. */
 function cleanImportedFileName(value: string): string | null {
   const base = value.split(/[\\/]/).pop() ?? ''
@@ -305,6 +323,9 @@ function extract1puxAttachments(
   const files = new Map<string, Uint8Array>()
   const refused = new Map<string, string>()
   let acceptedTotal = 0
+  // Arrêt de l'alimentation dès qu'une entrée franchit un plafond en
+  // décompression : la borne transitoire est la granularité du segment.
+  let stopFeeding = false
   const unzip = new Unzip((file) => {
     const documentId = filesEntryDocumentId(file.name)
     if (!documentId || !wantedIds.has(documentId)) return
@@ -328,6 +349,7 @@ function extract1puxAttachments(
       size += chunk.length
       if (size > MAX_ATTACHMENT_BYTES) {
         failed = true
+        stopFeeding = true
         refused.set(
           documentId,
           'pièce jointe trop volumineuse (5 Mo maximum)',
@@ -337,6 +359,7 @@ function extract1puxAttachments(
       }
       if (acceptedTotal + size > MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES) {
         failed = true
+        stopFeeding = true
         refused.set(
           documentId,
           'total des pièces jointes importées trop volumineux (50 Mo maximum)',
@@ -360,7 +383,20 @@ function extract1puxAttachments(
   })
   unzip.register(UnzipInflate)
   try {
-    unzip.push(bytes, true)
+    // Alimentation par petits segments : un en-tête peut mentir sur la
+    // taille décompressée, le refus ne doit pas attendre la fin de l'entrée.
+    const SEGMENT_BYTES = 8 * 1024
+    if (bytes.length === 0) {
+      unzip.push(bytes, true)
+    }
+    for (
+      let offset = 0;
+      offset < bytes.length && !stopFeeding;
+      offset += SEGMENT_BYTES
+    ) {
+      const end = Math.min(bytes.length, offset + SEGMENT_BYTES)
+      unzip.push(bytes.subarray(offset, end), end === bytes.length)
+    }
   } catch {
     for (const documentId of wantedIds) {
       if (!files.has(documentId) && !refused.has(documentId)) {
@@ -609,11 +645,17 @@ export async function parse1pux(
         ? extract1puxAttachments(bytes, wantedIds)
         : { files: new Map<string, Uint8Array>(), refused: new Map<string, string>() }
     const refusals: string[] = []
+    // Total logique du parseur : compté par pièce poussée, même quand
+    // plusieurs éléments partagent le même document (même Uint8Array).
+    let logicalTotalBytes = 0
     for (const pending of pendingAttachments) {
       let perItemCount = 0
       let perItemBytes = 0
       for (const ref of pending.refs) {
-        const displayName = (ref.fileName || ref.documentId || 'sans nom').slice(0, 200)
+        const displayName =
+          displayFileName(ref.fileName) ||
+          displayFileName(ref.documentId) ||
+          'sans nom'
         const refuse = (reason: string) => {
           refusals.push(
             `« ${pending.title} » : pièce jointe « ${displayName} » refusée : ${reason}.`,
@@ -621,6 +663,10 @@ export async function parse1pux(
         }
         if (!isSafeDocumentId(ref.documentId)) {
           refuse('référence illisible dans l’export')
+          continue
+        }
+        if (hasUnsafeFileName(ref.fileName)) {
+          refuse('nom de fichier non sûr dans l’export')
           continue
         }
         const name = cleanImportedFileName(ref.fileName)
@@ -656,6 +702,16 @@ export async function parse1pux(
           refuse('total des pièces jointes de l’élément trop volumineux (25 Mo maximum)')
           continue
         }
+        if (
+          logicalTotalBytes + data.length >
+          MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES
+        ) {
+          refuse(
+            'total des pièces jointes importées trop volumineux (50 Mo maximum)',
+          )
+          continue
+        }
+        logicalTotalBytes += data.length
         perItemBytes += data.length
         perItemCount += 1
         importedAttachments.push({

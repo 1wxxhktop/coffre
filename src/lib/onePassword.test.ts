@@ -260,6 +260,39 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
     return { title, value: { file: { fileName, documentId, decryptedSize: size } } }
   }
 
+  /** Patche la taille décompressée déclarée (en-têtes local + central) d'une entrée. */
+  function patchDeclaredUncompressedSize(
+    bytes: Uint8Array,
+    entryName: string,
+    fakeSize: number,
+  ): void {
+    const name = new TextEncoder().encode(entryName)
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    for (let index = 0; index + name.length <= bytes.length; index += 1) {
+      if (!name.every((byte, offset) => bytes[index + offset] === byte)) continue
+      // En-tête local : nom à +30, taille décompressée à +22.
+      if (
+        index >= 30 &&
+        bytes[index - 30] === 0x50 &&
+        bytes[index - 29] === 0x4b &&
+        bytes[index - 28] === 3 &&
+        bytes[index - 27] === 4
+      ) {
+        view.setUint32(index - 30 + 22, fakeSize, true)
+      }
+      // Directory central : nom à +46, taille décompressée à +24.
+      if (
+        index >= 46 &&
+        bytes[index - 46] === 0x50 &&
+        bytes[index - 45] === 0x4b &&
+        bytes[index - 44] === 1 &&
+        bytes[index - 43] === 2
+      ) {
+        view.setUint32(index - 46 + 24, fakeSize, true)
+      }
+    }
+  }
+
   it('importe les pièces jointes .1pux sur le bon élément, octet pour octet', async () => {
     const contrat = new Uint8Array([37, 80, 68, 70, 0, 1, 2, 250, 251])
     const recovery = new TextEncoder().encode('codes de secours\n')
@@ -635,6 +668,130 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
     expect(total).toBe(50 * 1024 * 1024)
     expect(parsed.warnings.join(' ')).toMatch(
       /total des pièces jointes importées trop volumineux \(50 Mo maximum\)/,
+    )
+  })
+
+  it('refuse une bombe zip à en-tête mensonger et cesse d’alimenter l’archive', async () => {
+    // Pièce de 32 Mio de zéros (compressée en quelques dizaines de Kio) dont
+    // les en-têtes local et central déclarent 10 octets : la garde par
+    // en-tête est contournée, seul le comptage en décompression peut refuser.
+    // L'alimentation par segments doit s'arrêter dès le refus, donc la pièce
+    // valide placée après la bombe n'est pas importée non plus.
+    const bombe = new Uint8Array(32 * 1024 * 1024)
+    const sain = strToU8('ok')
+    const bytes = oneLoginArchive(
+      {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Bombe', 'docbombe', 'bombe.bin', bombe.length),
+              fileField('Sain', 'docsain2', 'sain.txt', sain.length),
+            ],
+          },
+        ],
+      },
+      {
+        'files/docbombe__bombe.bin': bombe,
+        'files/docsain2__sain.txt': sain,
+      },
+    )
+    patchDeclaredUncompressedSize(bytes, 'files/docbombe__bombe.bin', 10)
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toEqual([])
+    expect(parsed.warnings.join(' ')).toMatch(
+      /bombe\.bin.*trop volumineuse \(5 Mo maximum\)/,
+    )
+  })
+
+  it('compte le total du parseur par pièce poussée quand un document est partagé', async () => {
+    // 11 éléments référençant le même document de 5 Mio : le total logique
+    // poussé atteint 55 Mio ; le plafond parseur de 50 Mio doit refuser la
+    // onzième pièce au lieu de compter le document une seule fois (5 Mio).
+    const cinqMo = 5 * 1024 * 1024
+    const items = Array.from({ length: 11 }, (_, index) => ({
+      uuid: `item-${index}`,
+      favIndex: 0,
+      state: 'active',
+      categoryUuid: '001',
+      overview: { title: `Élément ${index}` },
+      details: {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Partagé', 'docpartage', `f${index}.txt`, cinqMo),
+            ],
+          },
+        ],
+      },
+    }))
+    const data = {
+      accounts: [
+        {
+          attrs: { name: 'Compte' },
+          vaults: [{ attrs: { name: 'Privé' }, items }],
+        },
+      ],
+    }
+    const bytes = zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+      'files/docpartage__f0.txt': new Uint8Array(cinqMo),
+    })
+    const parsed = await parse1pux(bytes, 'v_test')
+    const totalLogique = (parsed.attachments ?? []).reduce(
+      (sum, entry) => sum + entry.bytes.length,
+      0,
+    )
+    expect(parsed.attachments).toHaveLength(10)
+    expect(totalLogique).toBe(50 * 1024 * 1024)
+    expect(parsed.warnings.join(' ')).toMatch(
+      /f10\.txt.*total des pièces jointes importées trop volumineux \(50 Mo maximum\)/,
+    )
+  })
+
+  it('refuse un nom de fichier en traversée et nettoie les avertissements des caractères de contrôle', async () => {
+    const bytes = oneLoginArchive(
+      {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Piège', 'docpiege', '../../evil\u0001.txt', 4),
+            ],
+          },
+        ],
+      },
+      { 'files/docpiege__evil.txt': strToU8('evil') },
+    )
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toEqual([])
+    const warnings = parsed.warnings.join('\n')
+    expect(warnings).not.toContain('\u0001')
+    expect(warnings).toMatch(/evil\.txt.*nom de fichier non sûr/)
+  })
+
+  it('extrait le documentId d’une entrée files/<documentId>___<nom> (trois underscores)', async () => {
+    const contenu = strToU8('contenu du séparateur triple')
+    const parsed = await parse1pux(
+      oneLoginArchive(
+        {
+          documentAttributes: {
+            fileName: 'sept.txt',
+            documentId: 'docsep',
+            decryptedSize: contenu.length,
+          },
+        },
+        { 'files/docsep___sept.txt': contenu },
+      ),
+      'v_test',
+    )
+    expect(parsed.attachments?.map((entry) => entry.name)).toEqual(['sept.txt'])
+    expect(Array.from(parsed.attachments?.[0].bytes ?? [])).toEqual(
+      Array.from(contenu),
     )
   })
 })

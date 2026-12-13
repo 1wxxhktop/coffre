@@ -391,16 +391,27 @@ converti en brouillons, puis chiffré par le coffre de destination.
   sont refusés avec le nom du gestionnaire concerné.
   Une archive `.1pux` est lue entièrement en mémoire : les entrées
   `files/<documentId>__<nom>` référencées par l’élément (attribut
-  `documentAttributes` ou champ fichier de section) sont extraites en
-  décompression bornée — streaming compté octet par octet, contre les bombes
-  zip — et chiffrées comme les pièces jointes de l’élément correspondant, dans
-  les limites du modèle de pièces jointes du coffre (5 Mo par pièce jointe,
-  10 par élément, 25 Mo par élément, 50 Mo de pièces jointes importées au
-  total). Seules les entrées plates directement sous `files/` sont admises :
-  une entrée en traversée (`../`, sous-dossier), un `documentId` non sûr ou
-  un nom illisible est refusé, et aucun nom d’entrée ne sert de chemin de
-  sortie. La taille annoncée de chaque fichier (`decryptedSize`) est vérifiée
-  sur le contenu lu. Une pièce jointe absente, corrompue ou au-delà des bornes
+  `documentAttributes` ou champ fichier de section) sont alimentées au
+  décompresseur par segments de 8 Kio et comptées octet par octet pendant
+  la décompression. Dès qu’une pièce franchit le plafond (5 Mo par pièce,
+  ou 50 Mo de pièces retenues au total), l’alimentation cesse : la pièce
+  est refusée sans vider le reste de son entrée, et le travail de
+  décompression comme l’allocation transitoire restent bornés à la
+  granularité du segment déjà alimenté — y compris quand l’en-tête
+  annonce une taille mensongère ou absente. C’est la borne obtenue :
+  aucune garantie générique « anti-bombe zip » au-delà. Le parseur compte
+  en outre un total logique de 50 Mo par pièce poussée (un même document
+  référencé par plusieurs éléments est compté à chaque pièce, le plafond
+  du coffre restant le filet), puis les pièces sont chiffrées comme les
+  pièces jointes de l’élément correspondant, dans les limites du modèle
+  (5 Mo par pièce jointe, 10 par élément, 25 Mo par élément). Seules les
+  entrées plates directement sous `files/` sont admises : une entrée en
+  traversée (`../`, sous-dossier), un `documentId` non sûr, un nom de
+  fichier contenant un séparateur ou un segment `..`, ou un nom illisible
+  est refusé nommément, et aucun nom d’entrée ne sert de chemin de sortie ;
+  le nom affiché dans le rapport est nettoyé des caractères de contrôle.
+  La taille annoncée de chaque fichier (`decryptedSize`) est vérifiée sur
+  le contenu lu. Une pièce jointe absente, corrompue ou au-delà des bornes
   est refusée nommément dans le rapport d’import, sans bloquer l’import du
   reste ; les octets bruts ne sont conservés nulle part après chiffrement.
 - Les doublons sont détectés localement (même type et mêmes informations

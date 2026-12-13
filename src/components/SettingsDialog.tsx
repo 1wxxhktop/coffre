@@ -71,6 +71,7 @@ import {
   detectImportFormat,
   importSourceLabel,
   parseImport,
+  remapImportedAttachments,
   type ParsedImport,
 } from '../lib/import'
 import { parseCxf } from '../lib/cxf'
@@ -563,17 +564,12 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const runSourceImport = async () => {
     if (!sourceItems || sourceImportCount === 0) return
     const drafts = skipDuplicates ? sourcePreview.items : sourceItems.items
-    const importedAttachments = (sourceItems.attachments ?? []).flatMap(
-      (attachment) => {
-        const sourceDraft = sourceItems.items[attachment.itemIndex]
-        const targetIndex = sourceDraft ? drafts.indexOf(sourceDraft) : -1
-        return targetIndex >= 0
-          ? [{ ...attachment, itemIndex: targetIndex }]
-          : []
-      },
-    )
-    const droppedAttachments =
-      (sourceItems.attachments?.length ?? 0) - importedAttachments.length
+    const { attachments: importedAttachments, dropped: droppedAttachments } =
+      remapImportedAttachments(
+        sourceItems.attachments,
+        sourceItems.items,
+        drafts,
+      )
     setSourceBusy(true)
     setSourceError(null)
     try {
