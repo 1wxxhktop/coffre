@@ -1447,6 +1447,35 @@ export const EN_TEXT: Record<string, string> = {
   "Garder actuelle": "Keep current",
   "Choisir perdante": "Choose losing",
   "(vide)": "(empty)",
+  "Raccourcis clavier": "Keyboard shortcuts",
+  "Ils s’appliquent dans l’application, hors saisie de texte et hors sélection de texte.":
+    "They apply in the app, outside text entry and text selection.",
+  "Élément sélectionné": "Selected item",
+  "Copier l’identifiant": "Copy username",
+  "Copier le code 2FA": "Copy 2FA code",
+  "Copier le mot de passe (p)": "Copy password (p)",
+  "Ouvrir le site (o)": "Open site (o)",
+  "Dupliquer l’élément affiché dans le détail":
+    "Duplicate the item shown in the detail",
+  "Dans l’application": "In the app",
+  "Ouvrir la palette de commandes": "Open the command palette",
+  "Ouvrir les réglages": "Open settings",
+  "Afficher cette aide": "Show this help",
+  Liste: "List",
+  "Parcourir la liste": "Browse the list",
+  "Aller au premier ou au dernier élément":
+    "Go to the first or last item",
+  "Ouvrir l’élément": "Open the item",
+  "Palettes, menus et dialogues": "Palettes, menus and dialogs",
+  "Choisir dans la palette ou un menu": "Choose in the palette or a menu",
+  "Valider dans la palette": "Confirm in the palette",
+  "Déplacer le focus dans le dialogue (la palette piège Tab sur place)":
+    "Move focus in the dialog (the palette traps Tab in place)",
+  "Première ou dernière entrée du menu": "First or last menu entry",
+  "Redimensionner la colonne latérale au séparateur focalisé":
+    "Resize the sidebar column at the focused separator",
+  "Fermer le dialogue, le menu ou désélectionner":
+    "Close the dialog or menu, or clear the selection",
 }
 
 /** Traduit un texte source ; renvoie le texte tel quel s’il est inconnu. */

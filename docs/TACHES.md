@@ -317,7 +317,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | — |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
-| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M | À faire | — |
+| U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
 | U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | — |
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
@@ -562,16 +562,6 @@ focus. La suppression définitive garde sa confirmation.
 
 **Terminé quand** l’annulation rend exactement les éléments supprimés, même si
 la synchronisation est passée entre-temps.
-
-#### U21 — Copier au clavier et aide des raccourcis
-
-**À faire** : sur l’élément sélectionné, raccourcis pour copier l’identifiant,
-le mot de passe et le code 2FA, et ouvrir le site ; une touche `?` affiche tous
-les raccourcis ; chacun est rappelé dans le menu correspondant. Aucune
-collision avec la copie d’un texte sélectionné ni avec la saisie.
-
-**Terminé quand** trouver un compte et copier son mot de passe se fait sans
-souris, avec l’effacement du presse-papiers habituel.
 
 #### U22 — Recherche qui tolère les fautes
 
