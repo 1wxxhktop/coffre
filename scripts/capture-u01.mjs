@@ -8,7 +8,11 @@ import { fileURLToPath } from 'node:url'
 // « après » sont régénérées depuis l'UI réelle, parcours complet headless
 // (choix du gestionnaire, export guidé, fichier CSV de test, aperçu,
 // doublon copié, confirmation par case, rapport, rappel de suppression).
-// Aucune manipulation DOM : tout passe par les rôles et libellés visibles.
+// Aucun contenu d'assistant fabriqué : tout le contenu visible vient de
+// l'UI réelle, pilotée par les rôles et libellés visibles. Deux gestes
+// touchent le DOM sans fabriquer de contenu : scrollIntoView (cadrage de
+// l'assistant avant capture) et un script d'initialisation du thème
+// (addInitScript) posé avant la navigation.
 // Les captures « avant » (12, phase maquettes, contre l'ancien parcours à
 // résumé unique) sont conservées telles quelles dans docs/screenshots/u01/ ;
 // elles ne sont plus régénérables depuis l'UI actuelle.
