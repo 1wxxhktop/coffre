@@ -842,6 +842,33 @@ export const EN_TEXT: Record<string, string> = {
   'Sans domaine': 'No domain',
   Masquer: 'Hide',
   Afficher: 'Show',
+  'Premiers pas': 'First steps',
+  'Pour bien démarrer.': 'To get started.',
+  '{done} sur {total} étapes faites.': '{done} of {total} steps done.',
+  'Toutes les étapes sont faites.': 'All steps are done.',
+  'Plus qu’une étape pour être prêt.': 'One more step to be ready.',
+  'Plus que {count} étapes pour être prêt.': 'Only {count} steps left to be ready.',
+  'Importer vos mots de passe': 'Import your passwords',
+  'ou ajoutez le premier à la main': 'or add the first one manually',
+  'Installer l’extension': 'Install the extension',
+  'pour remplir vos connexions dans le navigateur':
+    'to fill your logins in the browser',
+  'Prévoir la récupération': 'Plan your recovery',
+  'sauvegarde .coffre ou phrase de récupération':
+    '.coffre backup or recovery phrase',
+  Importer: 'Import',
+  'Ajouter à la main': 'Add manually',
+  Fait: 'Done',
+  'À faire': 'To do',
+  'Ces étapes se cochent toutes seules dès qu’elles sont faites. Vous pourrez les retrouver dans les réglages.':
+    'These steps check themselves off as soon as they are done. You can find them again in Settings.',
+  'Chaque étape se coche dès qu’elle est vraiment faite. Vous pourrez masquer ces étapes et les retrouver dans les réglages.':
+    'Each step checks off as soon as it is really done. You can hide these steps and find them again in Settings.',
+  'La carte « Premiers pas » de l’accueil vous aide à importer vos mots de passe, installer l’extension et prévoir la récupération.':
+    'The “First steps” card on the home screen helps you import your passwords, install the extension and plan your recovery.',
+  'La carte « Premiers pas » est affichée sur l’accueil.':
+    'The “First steps” card is shown on the home screen.',
+  'Réafficher les premiers pas': 'Show first steps again',
   'Créer une connexion': 'Create a login',
   'Connexion générée': 'Generated login',
   'Connexion créée depuis l’historique': 'Login created from history',
