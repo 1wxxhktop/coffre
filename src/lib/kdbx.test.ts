@@ -179,6 +179,75 @@ describe('KDBX 4', () => {
 })
 
 
+
+describe('régressions P14 — KDBX forgé et fichier de clé', () => {
+  function forgedArgon2Header(pValue: Uint8Array, pType = 0x18): Uint8Array {
+    const u32 = (n: number) => {
+      const bytes = new Uint8Array(4)
+      new DataView(bytes.buffer).setUint32(0, n, true)
+      return bytes
+    }
+    const u64 = (n: bigint) => {
+      const bytes = new Uint8Array(8)
+      new DataView(bytes.buffer).setBigInt64(0, n, true)
+      return bytes
+    }
+    const field = (id: number, data: Uint8Array) =>
+      Uint8Array.from([id, ...u32(data.length), ...data])
+    const entry = (type: number, key: string, value: Uint8Array) => {
+      const keyBytes = new TextEncoder().encode(key)
+      return Uint8Array.from([
+        type, ...u32(keyBytes.length), ...keyBytes, ...u32(value.length), ...value,
+      ])
+    }
+    const hexBytes = (hex: string) =>
+      Uint8Array.from(hex.match(/../g)!, (h) => Number.parseInt(h, 16))
+    const dictionary = Uint8Array.from([
+      0, 1,
+      ...entry(0x42, '$UUID', hexBytes('9e298b1956db4773b23dfc3ec6f0a1e6')),
+      ...entry(0x42, 'S', new Uint8Array(16).fill(7)),
+      ...entry(pType, 'P', pValue),
+      ...entry(0x0d, 'M', u64(8192n)),
+      ...entry(0x0d, 'I', u64(1n)),
+      0,
+    ])
+    const parts: Uint8Array[] = [
+      Uint8Array.from([0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5]),
+      u32(4 << 16),
+      field(2, hexBytes('31c1f2e6bf714350be5805216afc5aff')),
+      field(3, u32(0)),
+      field(4, new Uint8Array(32)),
+      field(7, new Uint8Array(16)),
+      field(11, dictionary),
+      field(0, new TextEncoder().encode('\r\n\r\n')),
+    ]
+    const header = new Uint8Array(parts.reduce((t, p) => t + p.length, 0))
+    let offset = 0
+    for (const part of parts) { header.set(part, offset); offset += part.length }
+    return header
+  }
+
+  it('refuse un paramètre Argon2 non numérique ou non entier avec KdbxError', async () => {
+    // P/M/I lus via Number(...) : une chaîne forgée donne NaN ou un
+    // nombre non entier, ce qui rendait les comparaisons de bornes
+    // fausses et laissait argon2 lever une erreur non typée.
+    const enc = new TextEncoder()
+    for (const forged of [enc.encode('abc'), enc.encode('1.5'), enc.encode('')]) {
+      await expect(readKdbx(forgedArgon2Header(forged), 'pw', 'v1'))
+        .rejects.toBeInstanceOf(KdbxError)
+    }
+  }, 60_000)
+
+  it('enveloppe un fichier de clé XML profondément imbriqué en KdbxError', async () => {
+    const bytes = await writeKdbx({ password: 'correct', items: [login()], kdf: FAST_KDF })
+    const deep =
+      '<KeyFile>' + '<a>'.repeat(20_000) + '</a>'.repeat(20_000) + '</KeyFile>'
+    await expect(
+      readKdbx(bytes, 'correct', 'v1', new TextEncoder().encode(deep)),
+    ).rejects.toBeInstanceOf(KdbxError)
+  }, 60_000)
+})
+
 describe('parseKeePassXml — bornes XML (sondes P18)', () => {
   const doc = (inner: string) =>
     `<?xml version="1.0" encoding="utf-8"?><KeePassFile><Meta><Generator>test</Generator></Meta><Root>${inner}</Root></KeePassFile>`

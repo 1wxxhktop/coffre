@@ -11,7 +11,7 @@
 
 import { attachmentMime } from './attachments'
 import { randomId } from './crypto'
-import { Unzip, UnzipInflate, unzipSync } from 'fflate'
+import { Unzip, UnzipInflate } from 'fflate'
 import {
   ImportError,
   MAX_IMPORT_ITEMS,
@@ -521,6 +521,109 @@ function convertItem(
 }
 
 /**
+ * Extrait en streaming `export.attributes` et `export.data`, bornés
+ * par entrée (100 Mio) et au total (128 Mio) sur les octets RÉELLEMENT
+ * produits (P14, audit) : la taille déclarée dans les en-têtes local et
+ * central ne sert qu'à un refus anticipé, jamais de borne — un en-tête
+ * mensonger est arrêté dès que le plafond réel est franchi, sans
+ * attendre la fin de l'entrée. Même patron que
+ * `extract1puxAttachments` : alimentation par petits segments,
+ * arrêt dès le plafond franchi, refus nommé.
+ */
+function extract1puxEntries(bytes: Uint8Array): Record<string, Uint8Array> {
+  const entries: Record<string, Uint8Array> = {}
+  let totalRealBytes = 0
+  let declaredTotalBytes = 0
+  let stopFeeding = false
+  let sawFileHeader = false
+  let failure: ImportError | null = null
+  const pending = new Set<string>()
+  const unzip = new Unzip((file) => {
+    sawFileHeader = true
+    if (file.name !== 'export.attributes' && file.name !== 'export.data') {
+      return
+    }
+    if (
+      file.originalSize !== undefined &&
+      file.originalSize > MAX_1PUX_ENTRY_BYTES
+    ) {
+      failure ??= new ImportError('Entrée .1pux trop volumineuse')
+      stopFeeding = true
+      return
+    }
+    if (file.originalSize !== undefined) {
+      declaredTotalBytes += file.originalSize
+      if (declaredTotalBytes > MAX_1PUX_TOTAL_BYTES) {
+        failure ??= new ImportError('Archive .1pux décompressée trop volumineuse')
+        stopFeeding = true
+        return
+      }
+    }
+    const chunks: Uint8Array[] = []
+    let size = 0
+    let failed = false
+    pending.add(file.name)
+    file.ondata = (error, chunk, final) => {
+      if (failed) return
+      if (error) {
+        failed = true
+        return
+      }
+      size += chunk.length
+      if (size > MAX_1PUX_ENTRY_BYTES) {
+        failed = true
+        stopFeeding = true
+        failure ??= new ImportError('Entrée .1pux trop volumineuse')
+        chunks.length = 0
+        return
+      }
+      if (totalRealBytes + size > MAX_1PUX_TOTAL_BYTES) {
+        failed = true
+        stopFeeding = true
+        failure ??= new ImportError('Archive .1pux décompressée trop volumineuse')
+        chunks.length = 0
+        return
+      }
+      chunks.push(chunk)
+      if (final) {
+        pending.delete(file.name)
+        totalRealBytes += size
+        const data = new Uint8Array(size)
+        let offset = 0
+        for (const part of chunks) {
+          data.set(part, offset)
+          offset += part.length
+        }
+        entries[file.name] = data
+      }
+    }
+    file.start()
+  })
+  unzip.register(UnzipInflate)
+  try {
+    const SEGMENT_BYTES = 8 * 1024
+    if (bytes.length === 0) {
+      unzip.push(bytes, true)
+    }
+    for (
+      let offset = 0;
+      offset < bytes.length && !stopFeeding;
+      offset += SEGMENT_BYTES
+    ) {
+      const end = Math.min(bytes.length, offset + SEGMENT_BYTES)
+      unzip.push(bytes.subarray(offset, end), end === bytes.length)
+    }
+  } catch {
+    failure ??= new ImportError('Ce fichier .1pux n’est pas une archive ZIP valide')
+  }
+  if (failure) throw failure
+  if (!sawFileHeader || pending.size > 0) {
+    throw new ImportError('Ce fichier .1pux n’est pas une archive ZIP valide')
+  }
+  return entries
+}
+
+/**
  * Décode une archive 1PUX et convertit ses éléments en brouillons Coffre.
  * L’import est plafonné à `MAX_IMPORT_ITEMS` éléments. Les pièces jointes
  * `files/` référencées sont jointes aux brouillons correspondants dans les
@@ -532,28 +635,7 @@ export async function parse1pux(
   bytes: Uint8Array,
   vaultId: string,
 ): Promise<ParsedImport> {
-  let entries: Record<string, Uint8Array>
-  let totalBytes = 0
-  try {
-    entries = unzipSync(bytes, {
-      filter: (file) => {
-        if (file.name !== 'export.attributes' && file.name !== 'export.data') {
-          return false
-        }
-        if (file.originalSize > MAX_1PUX_ENTRY_BYTES) {
-          throw new ImportError('Entrée .1pux trop volumineuse')
-        }
-        totalBytes += file.originalSize
-        if (totalBytes > MAX_1PUX_TOTAL_BYTES) {
-          throw new ImportError('Archive .1pux décompressée trop volumineuse')
-        }
-        return true
-      },
-    })
-  } catch (error) {
-    if (error instanceof ImportError) throw error
-    throw new ImportError('Ce fichier .1pux n’est pas une archive ZIP valide')
-  }
+  const entries = extract1puxEntries(bytes)
 
   const decoder = new TextDecoder()
   let attributes: JsonObject = {}
