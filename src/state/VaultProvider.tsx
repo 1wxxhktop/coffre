@@ -3706,8 +3706,31 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             )
           }
         }
+        // Blobs des éléments et des versions archivées déchiffrées (voir
+        // referencedBlobIds) : disque plein ou conflit, aucune référence
+        // ne doit perdre son blob entre les passages.
+        const davBlobIds = async (
+          items: VaultItem[],
+          file: VaultFile,
+          session: VaultSession,
+        ): Promise<string[]> => {
+          const historical: AttachmentMeta[] = []
+          for (const item of items) {
+            try {
+              const versions = await listItemVersions(file, session, item.id)
+              for (const version of versions) {
+                historical.push(...(version.content.attachments ?? []))
+              }
+            } catch {
+              // Version illisible : on garde les références des éléments.
+            }
+          }
+          return referencedBlobIds(items, historical)
+        }
         if (davCreds) {
-          await uploadDavBlobs(referencedBlobIds(current.items))
+          await uploadDavBlobs(
+            await davBlobIds(current.items, current.file, current.session),
+          )
         }
 
         // Snapshot local avant lecture : les autres appareils peuvent le voir
@@ -3781,7 +3804,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           // un échec de téléversement n’empêche pas la publication du
           // manifeste, il est signalé et repris au passage suivant.
           if (davCreds) {
-            await uploadDavBlobs(referencedBlobIds(opened.items))
+            await uploadDavBlobs(
+              await davBlobIds(opened.items, opened.file, opened.session),
+            )
           }
           try {
             await io.write(ownName, serializeVault(signed, false))
@@ -3820,7 +3845,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             const blobs = await downloadWebDavBlobs(
               davCreds,
               fileId,
-              referencedBlobIds(opened?.items ?? current.items),
+              await davBlobIds(
+                opened ? opened.items : current.items,
+                opened ? opened.file : current.file,
+                opened ? opened.session : current.session,
+              ),
             )
             if (blobs.missingRemote.length > 0) {
               warnings.push(

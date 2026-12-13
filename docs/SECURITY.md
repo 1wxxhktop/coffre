@@ -1824,8 +1824,22 @@ stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
   serveur ne voit que des noms de blobs aléatoires et du texte chiffré,
   comme pour les fichiers `.coffre`. Un blob référencé mais absent du
   serveur (coffre synchronisé avant cette phase) est signalé, sans
-  interrompre la synchronisation. La résolution visuelle des conflits
-  reste hors lot (S04).
+  interrompre la synchronisation. Depuis la tranche 2 de S01,
+  les blobs référencés uniquement par une version archivée déchiffrée
+  (version perdante d'un conflit, restaurable) sont aussi téléversés et
+  récupérés : deux appareils divergents convergent par union des blobs
+  sans jamais supprimer un blob référencé d'un côté ou de l'autre, et le
+  comportement du manifeste en conflit (412, jamais d'écrasement) est
+  inchangé. Un disque plein — quota ou lecture seule côté serveur,
+  dossier temporaire impossible côté local — est rapporté par blob
+  (champ failed), le coffre local reste intact et le passage suivant,
+  espace libéré, converge complètement ; pendant la panne le manifeste
+  ne peut être publié que dans la fenêtre de disponibilité ci-dessus.
+  Un appareil ancien sans support des blobs ne lit et réécrit que les
+  manifestes : il ne supprime ni ne corrompt aucun blob, et un appareil
+  à jour récupère ensuite les pièces intactes (référence absente du
+  serveur = avertissement, sans pièce partielle créée). La résolution
+  visuelle des conflits reste hors lot (S04).
 
 ### 2.21 Réseaux Wi-Fi
 

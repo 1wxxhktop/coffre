@@ -19,6 +19,20 @@
   protocole de manifestes inchangés. Reste pour S01 : conflit avancé,
   disque plein et ancien appareil (plusieurs PR prévues).
 
+- Synchronisation WebDAV des pièces jointes (S01, phase 2 — tranche 2,
+  clôture de S01) : conflit avancé, disque plein et ancien appareil
+  éprouvés sur vrai serveur WebDAV local. Deux appareils partis de la
+  même base convergent par union des blobs — y compris ceux référencés
+  uniquement par une version perdante archivée d’un conflit — sans perte
+  ni suppression, manifeste toujours protégé par ETag (412 inchangé).
+  Disque plein simulé (lecture seule/quota côté serveur, dossier local
+  impossible) : échecs nommés par blob, coffre local intact, convergence
+  complète au passage suivant après libération d’espace. Un appareil
+  sans support des blobs (phase 1) ne dégrade que les pièces en
+  avertissements et ne touche à aucun blob ; un appareil à jour les
+  récupère ensuite intacts. Format `.coffre` et protocole de
+  synchronisation inchangés. Coupure entre requêtes : tranche 1 (#221).
+
 - Revue d’attaque interne P18 (13 décembre 2026,
   docs/AUDIT-P18-2026-12-13.md) : les cinq surfaces du périmètre d’audit
   (pont natif, extension, synchronisation, partage, imports) ont été

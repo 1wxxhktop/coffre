@@ -8,7 +8,7 @@
 
 import { invoke } from './invoke'
 import { isTauriRuntime } from './external'
-import type { VaultItem } from './types'
+import type { AttachmentMeta, VaultItem } from './types'
 
 export interface BlobInfo {
   size: number
@@ -27,16 +27,27 @@ function requireTauri(): void {
   }
 }
 
-/** Identifiants de blobs référencés par des pièces jointes déchiffrées. */
-export function referencedBlobIds(items: VaultItem[]): string[] {
+/**
+ * Identifiants de blobs référencés par des pièces jointes déchiffrées.
+ * Le paramètre historique ajoute les pièces des versions archivées
+ * déchiffrées : une version perdante d'un conflit peut être le seul
+ * endroit où une pièce jointe subsiste (restauration possible), son blob
+ * doit donc aussi être téléversé/récupéré, jamais perdu.
+ */
+export function referencedBlobIds(
+  items: VaultItem[],
+  historicalAttachments: AttachmentMeta[] = [],
+): string[] {
   const ids = new Set<string>()
-  for (const item of items) {
-    for (const attachment of item.attachments) {
-      if (attachment.storage === 'blob' && attachment.blobId) {
-        ids.add(attachment.blobId)
-      }
+  const collect = (attachment: AttachmentMeta) => {
+    if (attachment.storage === 'blob' && attachment.blobId) {
+      ids.add(attachment.blobId)
     }
   }
+  for (const item of items) {
+    for (const attachment of item.attachments) collect(attachment)
+  }
+  for (const attachment of historicalAttachments) collect(attachment)
   return [...ids]
 }
 

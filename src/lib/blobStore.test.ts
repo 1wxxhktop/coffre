@@ -29,4 +29,23 @@ describe('coffre de fichiers en flux', () => {
     ] as unknown as VaultItem[]
     expect(referencedBlobIds(items).sort()).toEqual(['b_one', 'b_two'])
   })
+
+  it('inclut les blobs référencés uniquement par une version archivée (conflit)', () => {
+    const items = [
+      {
+        attachments: [{ storage: 'blob', blobId: 'b_actuel' }],
+      },
+    ] as unknown as VaultItem[]
+    // Contenu déchiffré d'une version perdante archivée par preserveConflictVersion :
+    // sa pièce jointe blob n'est référencée par aucun élément courant.
+    const versionAttachments = [
+      { storage: 'blob', blobId: 'b_version_perdante' },
+      { storage: 'inline', blobId: 'b_ignore' },
+      { storage: 'blob', blobId: 'b_actuel' },
+    ] as unknown as VaultItem['attachments']
+    expect(referencedBlobIds(items, versionAttachments).sort()).toEqual([
+      'b_actuel',
+      'b_version_perdante',
+    ])
+  })
 })
