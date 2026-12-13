@@ -64,6 +64,12 @@ import {
   type UsageMap,
 } from '../lib/usage'
 import { dateGroupInfo, groupItemsByDate, type DateGroup } from '../lib/dateGroups'
+import {
+  LIST_HEADER_HEIGHT_ESTIMATE,
+  LIST_ROW_HEIGHT_ESTIMATE,
+  prefixOffsets,
+  windowForScroll,
+} from '../lib/listWindow'
 import { formatMonthYear } from '../lib/settings'
 import {
   analyzeSecurity,
@@ -224,7 +230,17 @@ export function VaultApp() {
     mode: boolean
     ids: Set<string>
   }>({ scope: '', mode: false, ids: EMPTY_SELECTION })
-  const [limitState, setLimitState] = useState({ scope: '', value: 200 })
+  // Fenêtrage de la liste (U27) : position relative au haut de la liste,
+  // hauteurs mesurées des entrées déjà rendues, position à restaurer au
+  // retour sur la liste et focus clavier en attente d’une ligne rendue.
+  const [listScroll, setListScroll] = useState({ scope: '', top: 0, viewport: 0 })
+  const [measuredHeights, setMeasuredHeights] = useState<ReadonlyMap<string, number>>(
+    new Map(),
+  )
+  const measuredHeightsRef = useRef<ReadonlyMap<string, number>>(measuredHeights)
+  const savedScrollRef = useRef({ scope: '', top: 0 })
+  const pendingFocusRef = useRef<string | null>(null)
+  const scrollRafRef = useRef<number | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Élément à ouvrir directement en modification (copie d’un « Dupliquer »).
   const [editOnOpenId, setEditOnOpenId] = useState<string | null>(null)
@@ -254,18 +270,75 @@ export function VaultApp() {
     )
     return next.size === rawSelectedIds.size ? rawSelectedIds : next
   }, [items, rawSelectedIds])
-  // Changer de filtre ou de recherche repart d’une liste complète.
-  const visibleLimit = limitState.scope === listScope ? limitState.value : 200
+  const listScopeRef = useRef(listScope)
+  listScopeRef.current = listScope
+  // Distance du haut de la liste au haut du contenu défilant du panneau
+  // (barre d’outils et remplissage compris), indépendante de scrollTop.
+  const listBaseOffset = () => {
+    const pane = listPaneRef.current
+    const list = pane?.querySelector<HTMLElement>('.item-list')
+    if (!pane || !list) return 0
+    return (
+      list.getBoundingClientRect().top -
+      pane.getBoundingClientRect().top +
+      pane.scrollTop
+    )
+  }
+  const syncListScroll = () => {
+    const pane = listPaneRef.current
+    if (!pane) return
+    const scope = listScopeRef.current
+    const top = Math.max(0, pane.scrollTop - listBaseOffset())
+    savedScrollRef.current = { scope, top: pane.scrollTop }
+    const viewport = pane.clientHeight
+    setListScroll((previous) =>
+      previous.scope === scope && previous.top === top && previous.viewport === viewport
+        ? previous
+        : { scope, top, viewport },
+    )
+  }
+  const onListPaneScroll = () => {
+    const pane = listPaneRef.current
+    if (!pane) return
+    savedScrollRef.current = { scope: listScopeRef.current, top: pane.scrollTop }
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      syncListScroll()
+    })
+  }
   const [sidebarOpen, setSidebarOpen] = useState(false)
   useEffect(() => {
     if (!drawerSidebar) setSidebarOpen(false)
   }, [drawerSidebar])
 
-  // Changer de vue, de filtre ou de recherche repart du haut de la liste :
+  // Changer de filtre ou de recherche repart du haut de la liste :
   // sans cela, on peut atterrir sur une zone vide d’une liste plus courte.
   useEffect(() => {
+    savedScrollRef.current = { scope: listScope, top: 0 }
+    pendingFocusRef.current = null
     if (listPaneRef.current) listPaneRef.current.scrollTop = 0
-  }, [activeVaultFilter, deferredSearch, filter, securityCategory, view])
+    setListScroll((previous) =>
+      previous.scope === listScope && previous.top === 0
+        ? previous
+        : { scope: listScope, top: 0, viewport: previous.viewport },
+    )
+  }, [activeVaultFilter, deferredSearch, filter, securityCategory, listScope])
+
+  // Retour sur la liste (tableau de bord fermé) : retrouver la position de
+  // défilement mémorisée pour la même liste, au lieu de repartir du haut.
+  useEffect(() => {
+    if (view !== 'vault') return
+    const pane = listPaneRef.current
+    if (!pane) return
+    const saved = savedScrollRef.current
+    if (saved.scope === listScope && saved.top > 0) {
+      pane.scrollTop = saved.top
+    }
+    syncListScroll()
+    // La portée lue par syncListScroll vient de listScopeRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
 
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0
@@ -400,7 +473,6 @@ export function VaultApp() {
   const [showBulkTrash, setShowBulkTrash] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const loadMoreRef = useRef<HTMLDivElement>(null)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
@@ -818,39 +890,178 @@ export function VaultApp() {
     }
   }, [groupByDate])
 
-  const visibleItems = filteredItems.slice(0, visibleLimit)
   const dateGroups = useMemo(
-    () => (groupingActive ? groupItemsByDate(visibleItems, groupDateOf) : null),
-    [groupingActive, visibleItems, groupDateOf],
+    () => (groupingActive ? groupItemsByDate(filteredItems, groupDateOf) : null),
+    [groupingActive, filteredItems, groupDateOf],
   )
 
-  // Le bouton « Charger plus » reste disponible, mais le défilement approchant
-  // de la fin charge la suite automatiquement.
-  useEffect(() => {
-    if (filteredItems.length <= visibleItems.length) return
-    const sentinel = loadMoreRef.current
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return
-    const scrollRoot = listRef.current?.closest('.list-pane')
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        setLimitState({ scope: listScope, value: visibleLimit + 200 })
-      },
-      {
-        root: scrollRoot instanceof HTMLElement ? scrollRoot : null,
-        rootMargin: '400px 0px',
-      },
+  // Liste aplatie pour le fenêtrage : en-têtes de date et lignes dans
+  // l’ordre d’affichage, avec pour chaque ligne son indice dans la liste
+  // filtrée complète (flèches et Début/Fin traversent toute la liste).
+  type ListEntry =
+    | { kind: 'header'; key: string; group: DateGroup<VaultItem> }
+    | { kind: 'row'; key: string; item: VaultItem; itemIndex: number }
+  const listEntries = useMemo(() => {
+    const indexById = new Map(
+      filteredItems.map((item, index) => [item.id, index] as const),
     )
-    observer.observe(sentinel)
+    const entryIndexById = new Map<string, number>()
+    const entries: ListEntry[] = []
+    const pushRow = (item: VaultItem) => {
+      entryIndexById.set(item.id, entries.length)
+      entries.push({
+        kind: 'row',
+        key: item.id,
+        item,
+        itemIndex: indexById.get(item.id) ?? -1,
+      })
+    }
+    if (dateGroups) {
+      for (const group of dateGroups) {
+        entries.push({ kind: 'header', key: 'header:' + group.key, group })
+        for (const item of group.items) pushRow(item)
+      }
+    } else {
+      for (const item of filteredItems) pushRow(item)
+    }
+    return { entries, indexById, entryIndexById }
+  }, [dateGroups, filteredItems])
+
+  const entryHeights = useMemo(
+    () =>
+      listEntries.entries.map(
+        (entry) =>
+          measuredHeights.get(entry.key) ??
+          (entry.kind === 'header'
+            ? LIST_HEADER_HEIGHT_ESTIMATE
+            : LIST_ROW_HEIGHT_ESTIMATE),
+      ),
+    [listEntries, measuredHeights],
+  )
+  const listOffsets = useMemo(() => prefixOffsets(entryHeights), [entryHeights])
+  const activeScroll =
+    listScroll.scope === listScope ? listScroll : { top: 0, viewport: 0 }
+  const listWindow = useMemo(
+    () =>
+      windowForScroll(entryHeights, {
+        scrollTop: activeScroll.top,
+        viewportHeight: activeScroll.viewport || 600,
+      }),
+    [entryHeights, activeScroll.top, activeScroll.viewport],
+  )
+
+  // Regroupe la fenêtre en segments rendus : un en-tête ouvre son segment,
+  // les lignes qui suivent (et celles d’un début de fenêtre sans en-tête)
+  // restent dans le segment courant.
+  const listSegments = useMemo(() => {
+    const segments: {
+      key: string
+      header: Extract<ListEntry, { kind: 'header' }> | null
+      headerIndex: number
+      rows: Extract<ListEntry, { kind: 'row' }>[]
+    }[] = []
+    for (
+      let index = listWindow.startIndex;
+      index < listWindow.endIndex;
+      index += 1
+    ) {
+      const entry = listEntries.entries[index]
+      if (!entry) continue
+      if (entry.kind === 'header') {
+        segments.push({ key: entry.key, header: entry, headerIndex: index, rows: [] })
+      } else if (segments.length > 0) {
+        segments[segments.length - 1].rows.push(entry)
+      } else {
+        segments.push({
+          key: 'rows:' + entry.key,
+          header: null,
+          headerIndex: -1,
+          rows: [entry],
+        })
+      }
+    }
+    return segments
+  }, [listEntries, listWindow])
+
+  // Hauteur réelle des entrées rendues : elle remplace l’estimation pour
+  // les fenêtres suivantes, ce qui garde la hauteur totale cohérente
+  // pendant les défilements rapides comme lents.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const next = new Map(measuredHeightsRef.current)
+    let changed = false
+    list.querySelectorAll<HTMLElement>('.item-row').forEach((el) => {
+      const key = el.dataset.itemId
+      if (!key) return
+      const height = el.getBoundingClientRect().height
+      const known = next.get(key) ?? LIST_ROW_HEIGHT_ESTIMATE
+      if (height > 0 && Math.abs(known - height) > 0.5) {
+        next.set(key, height)
+        changed = true
+      }
+    })
+    list.querySelectorAll<HTMLElement>('[data-list-header]').forEach((el) => {
+      const key = el.dataset.listHeader
+      if (!key) return
+      const height = el.getBoundingClientRect().height
+      const known = next.get(key) ?? LIST_HEADER_HEIGHT_ESTIMATE
+      if (height > 0 && Math.abs(known - height) > 0.5) {
+        next.set(key, height)
+        changed = true
+      }
+    })
+    if (changed) {
+      measuredHeightsRef.current = next
+      setMeasuredHeights(next)
+    }
+  })
+
+  // Focus clavier différé : la ligne cible entre dans la fenêtre après le
+  // saut de défilement, ce passage la rend et reçoit le focus.
+  useEffect(() => {
+    const id = pendingFocusRef.current
+    if (!id || !listRef.current) return
+    const selector =
+      '[data-item-id="' + CSS.escape(id) + '"]'
+    const el = listRef.current.querySelector<HTMLElement>(selector)
+    if (el) {
+      pendingFocusRef.current = null
+      el.focus({ preventScroll: true })
+    }
+  })
+
+  // La hauteur visible du panneau pilote la fenêtre (redimensionnement,
+  // passage en vue liste, colonne redimensionnée).
+  useEffect(() => {
+    const pane = listPaneRef.current
+    if (!pane) return
+    syncListScroll()
+    const observer = new ResizeObserver(() => syncListScroll())
+    observer.observe(pane)
     return () => observer.disconnect()
-  }, [filteredItems.length, visibleItems.length, listScope, visibleLimit])
+    // syncListScroll lit la portée courante via listScopeRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
+
+  useEffect(
+    () => () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current)
+      }
+    },
+    [],
+  )
 
   const deletedCount = items.filter((item) => item.deletedAt).length
   const selectedItems = items.filter(
     (item) => selectedIds.has(item.id) && !item.deletedAt,
   )
-  const allVisibleSelected =
-    visibleItems.length > 0 && visibleItems.every((item) => selectedIds.has(item.id))
+  // « Tout sélectionner » vaut pour la liste filtrée complète : le
+  // fenêtrage ne borne plus la sélection aux lignes déjà rendues.
+  const allListedSelected =
+    filteredItems.length > 0 &&
+    filteredItems.every((item) => selectedIds.has(item.id))
   const allSelectedFavorite =
     selectedItems.length > 0 && selectedItems.every((item) => item.favorite)
 
@@ -866,10 +1077,10 @@ export function VaultApp() {
   const toggleSelectAllVisible = () => {
     setSelectedIds((previous) => {
       const next = new Set(previous)
-      if (allVisibleSelected) {
-        for (const item of visibleItems) next.delete(item.id)
+      if (allListedSelected) {
+        for (const item of filteredItems) next.delete(item.id)
       } else {
-        for (const item of visibleItems) next.add(item.id)
+        for (const item of filteredItems) next.add(item.id)
       }
       return next
     })
@@ -1324,19 +1535,41 @@ export function VaultApp() {
   // Flèches dans la liste : parcours rapide au clavier.
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    const rows = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('.item-row') ?? [],
-    )
-    if (rows.length === 0) return
+    if (filteredItems.length === 0) return
     const active = document.activeElement as HTMLElement | null
-    const index = active ? rows.indexOf(active) : -1
+    const activeId = active?.dataset.itemId
+    const index = activeId ? (listEntries.indexById.get(activeId) ?? -1) : -1
     let next = index
-    if (event.key === 'ArrowDown') next = Math.min(rows.length - 1, index + 1)
+    if (event.key === 'ArrowDown')
+      next = Math.min(filteredItems.length - 1, index + 1)
     if (event.key === 'ArrowUp') next = Math.max(0, index - 1)
     if (event.key === 'Home') next = 0
-    if (event.key === 'End') next = rows.length - 1
+    if (event.key === 'End') next = filteredItems.length - 1
     event.preventDefault()
-    rows[next]?.focus()
+    const target = filteredItems[next]
+    if (!target) return
+    const row = listRef.current?.querySelector<HTMLElement>(
+      '[data-item-id="' + CSS.escape(target.id) + '"]',
+    )
+    if (row) {
+      row.focus()
+      return
+    }
+    // Ligne hors fenêtre : sauter à son entrée, puis la focaliser dès
+    // que le rendu l’a incluse (effet sur pendingFocusRef).
+    pendingFocusRef.current = target.id
+    const entryIndex = listEntries.entryIndexById.get(target.id)
+    const pane = listPaneRef.current
+    if (pane && entryIndex !== undefined) {
+      const top = Math.max(0, listOffsets[entryIndex] - 8)
+      pane.scrollTop = top + listBaseOffset()
+      savedScrollRef.current = { scope: listScopeRef.current, top: pane.scrollTop }
+      setListScroll({
+        scope: listScopeRef.current,
+        top,
+        viewport: pane.clientHeight,
+      })
+    }
   }
 
   const onListTouchStart = (event: React.TouchEvent) => {
@@ -1723,6 +1956,7 @@ export function VaultApp() {
               ref={listPaneRef}
               className="list-pane"
               aria-label={t('vault.listLabel')}
+              onScroll={onListPaneScroll}
             >
               <div className="mobile-list-tools">
                 <div className="content__bar">
@@ -1774,7 +2008,7 @@ export function VaultApp() {
                     className="button button--ghost button--sm"
                     onClick={toggleSelectAllVisible}
                   >
-                    {allVisibleSelected ? t('vault.deselectAll') : t('vault.selectAll')}
+                    {allListedSelected ? t('vault.deselectAll') : t('vault.selectAll')}
                   </button>
                   <button
                     type="button"
@@ -1844,37 +2078,37 @@ export function VaultApp() {
                   onKeyDown={onListKeyDown}
                   aria-busy={searching || undefined}
                 >
-                  {dateGroups
-                    ? dateGroups.map((group) => (
-                        <div key={group.key} className="item-group">
-                          <h2 className="item-group__title">
-                            {dateGroupLabel(group)}
-                          </h2>
-                          {group.items.map(renderItemRow)}
-                        </div>
-                      ))
-                    : visibleItems.map(renderItemRow)}
-                  {filteredItems.length > visibleItems.length && (
-                    <>
-                      <div
-                        ref={loadMoreRef}
-                        className="list-sentinel"
-                        aria-hidden="true"
-                      />
-                      <button
-                        type="button"
-                        className="button button--secondary list-more"
-                        onClick={() =>
-                          setLimitState({
-                            scope: listScope,
-                            value: visibleLimit + 200,
-                          })
-                        }
-                      >
-                        {t('vault.loadMore')}
-                      </button>
-                    </>
-                  )}
+                  <div
+                    className="list-spacer"
+                    style={{ height: listWindow.topSpacer }}
+                    aria-hidden="true"
+                  />
+                  {listSegments.map((segment) => (
+                    <div
+                      key={segment.key}
+                      className={dateGroups ? 'item-group' : 'item-list__flat'}
+                    >
+                      {segment.header && (
+                        <h2
+                          className={
+                            'item-group__title' +
+                            (segment.headerIndex > 0
+                              ? ' item-group__title--separated'
+                              : '')
+                          }
+                          data-list-header={segment.header.key}
+                        >
+                          {dateGroupLabel(segment.header.group)}
+                        </h2>
+                      )}
+                      {segment.rows.map((entry) => renderItemRow(entry.item))}
+                    </div>
+                  ))}
+                  <div
+                    className="list-spacer"
+                    style={{ height: listWindow.bottomSpacer }}
+                    aria-hidden="true"
+                  />
                 </div>
               ) : securityCategory ? (
                 <div className="empty">

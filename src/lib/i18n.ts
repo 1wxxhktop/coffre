@@ -452,7 +452,6 @@ const fr = {
   'vault.trashNotice':
     'Les éléments de la corbeille restent chiffrés et peuvent être restaurés.',
   'vault.emptyTrash': 'Vider la corbeille',
-  'vault.loadMore': 'Afficher les 200 éléments suivants',
   'vault.emptyTrash.title': 'La corbeille est vide',
   'vault.emptyTrash.copy':
     'Les éléments supprimés apparaîtront ici. Vous pourrez les restaurer ou les supprimer définitivement.',

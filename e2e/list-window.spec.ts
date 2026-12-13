@@ -111,8 +111,10 @@ test('moins de 100 lignes dans le DOM après un défilement complet', async ({
     `lignes dans le DOM après défilement complet : ${lignesApresDefilement}`,
   ).toBeLessThan(100)
 
-  // Flèches, Début et Fin traversent toute la liste fenêtrée.
-  await page.locator('.item-row').first().focus()
+  // Flèches, Début et Fin traversent toute la liste fenêtrée. Le clic
+  // pose le focus sur une ligne réellement visible (la première ligne du
+  // DOM peut être dans la marge de survol, hors écran).
+  await page.locator('.item-row').last().click()
   await page.keyboard.press('End')
   await expect
     .poll(() =>

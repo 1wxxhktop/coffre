@@ -762,17 +762,25 @@ body:has(.app-shell) {
 .item-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  /* Fenêtrage (U27) : pas d’écart entre les enfants directs, les
+     espaceurs portent les hauteurs hors fenêtre au pixel près.
+     L’écart entre entrées est porté par .item-group ci-dessous. */
+  gap: 0;
 }
 
-.item-group {
+.list-spacer {
+  flex: none;
+}
+
+.item-group,
+.item-list__flat {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .item-group + .item-group {
-  margin-top: 0;
+  margin-top: 2px;
 }
 
 .item-group + .item-group .item-group__title {
@@ -792,13 +800,8 @@ body:has(.app-shell) {
   text-transform: uppercase;
 }
 
-.list-more {
-  align-self: center;
-  margin: var(--space-3) 0 var(--space-1);
-}
-
-.list-sentinel {
-  height: 1px;
+.item-group__title--separated {
+  border-top: 1px solid var(--border-1);
 }
 
 .item-row {

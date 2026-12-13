@@ -2,6 +2,18 @@
 
 ## Non publié
 
+- Liste fluide avec 10 000 éléments (U27) : la liste des éléments
+  n’affiche plus que les lignes visibles (fenêtrage manuel, sans
+  dépendance) au lieu d’ajouter 200 lignes à chaque défilement sans
+  jamais les retirer. Après un défilement complet sur 10 000 éléments,
+  moins de 100 lignes existent dans la page (contre 10 000 avant). Les
+  en-têtes de date restent à leur place, la sélection multiple (« Tout
+  sélectionner » vaut pour la liste filtrée complète), les flèches,
+  Début/Fin et la restauration de la position au retour sur la liste
+  sont conservés ; le bouton « Afficher les 200 éléments suivants »
+  disparaît, le défilement suffit. Format `.coffre` inchangé, aucune
+  dépendance ajoutée.
+
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
   son poids brut (839 183 → 367 326 o ; gzip 265 743 → 102 976 o). Les
   catalogues anglais et l’écran du coffre déverrouillé sont chargés à la
