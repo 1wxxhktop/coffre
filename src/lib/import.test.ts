@@ -18,6 +18,8 @@ import {
   ImportError,
   importSourceLabel,
   parseImport,
+  remapImportedAttachments,
+  type ImportedAttachment,
   type ParsedImport,
 } from './import'
 
@@ -376,6 +378,74 @@ describe('déduplication', () => {
     ])
     expect(result.items).toHaveLength(1)
     expect(result.duplicates).toHaveLength(0)
+  })
+
+  it('remappe les pièces jointes après suppression des doublons et compte les ignorées', () => {
+    const parsed = parseImport(
+      [
+        'name,url,username,password',
+        'GitHub,https://github.com,studio26,s3cret!',
+        'GitLab,https://gitlab.com,studio26,s3cret!',
+      ].join('\n'),
+      VAULT_ID,
+    )
+    const attachments: ImportedAttachment[] = [
+      {
+        itemIndex: 0,
+        name: 'piece-doublon.txt',
+        mime: 'text/plain',
+        bytes: new TextEncoder().encode('doublon'),
+      },
+      {
+        itemIndex: 1,
+        name: 'piece-gitlab.txt',
+        mime: 'text/plain',
+        bytes: new TextEncoder().encode('gitlab'),
+      },
+    ]
+    const preview = dedupeImport(parsed.items, [parsed.items[0]])
+    expect(preview.items.map((draft) => draft.title)).toEqual(['GitLab'])
+
+    const remapped = remapImportedAttachments(
+      attachments,
+      parsed.items,
+      preview.items,
+    )
+    expect(remapped.dropped).toBe(1)
+    expect(remapped.attachments).toHaveLength(1)
+    expect(remapped.attachments[0]).toMatchObject({
+      itemIndex: 0,
+      name: 'piece-gitlab.txt',
+    })
+    expect(Array.from(remapped.attachments[0].bytes)).toEqual(
+      Array.from(new TextEncoder().encode('gitlab')),
+    )
+  })
+
+  it('conserve les index des pièces jointes quand aucun doublon n’est ignoré', () => {
+    const parsed = parseImport(
+      [
+        'name,url,username,password',
+        'GitHub,https://github.com,studio26,s3cret!',
+        'GitLab,https://gitlab.com,studio26,s3cret!',
+      ].join('\n'),
+      VAULT_ID,
+    )
+    const attachments: ImportedAttachment[] = [
+      {
+        itemIndex: 1,
+        name: 'piece-gitlab.txt',
+        mime: 'text/plain',
+        bytes: new TextEncoder().encode('gitlab'),
+      },
+    ]
+    const remapped = remapImportedAttachments(
+      attachments,
+      parsed.items,
+      parsed.items,
+    )
+    expect(remapped.dropped).toBe(0)
+    expect(remapped.attachments.map((entry) => entry.itemIndex)).toEqual([1])
   })
 })
 

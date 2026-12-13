@@ -71,6 +71,7 @@ import {
   detectImportFormat,
   importSourceLabel,
   parseImport,
+  remapImportedAttachments,
   type ParsedImport,
 } from '../lib/import'
 import { parseCxf } from '../lib/cxf'
@@ -563,12 +564,25 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const runSourceImport = async () => {
     if (!sourceItems || sourceImportCount === 0) return
     const drafts = skipDuplicates ? sourcePreview.items : sourceItems.items
+    const { attachments: importedAttachments, dropped: droppedAttachments } =
+      remapImportedAttachments(
+        sourceItems.attachments,
+        sourceItems.items,
+        drafts,
+      )
     setSourceBusy(true)
     setSourceError(null)
     try {
-      const report = await importItems(drafts)
+      const report = await importItems(drafts, importedAttachments)
       setSourceReport({
         ...report,
+        warnings:
+          droppedAttachments > 0
+            ? [
+                ...report.warnings,
+                `${droppedAttachments} pièce${droppedAttachments > 1 ? 's' : ''} jointe${droppedAttachments > 1 ? 's' : ''} attachée${droppedAttachments > 1 ? 's' : ''} à des doublons ignorés non importée${droppedAttachments > 1 ? 's' : ''}.`,
+              ]
+            : report.warnings,
         duplicates: skipDuplicates ? sourcePreview.duplicates.length : 0,
       })
       toast(

@@ -77,11 +77,27 @@ export function importSourceLabel(source: ImportSource): string {
   return SOURCE_LABELS[source]
 }
 
+/**
+ * Pièce jointe importée en mémoire, pas encore chiffrée par le coffre.
+ * `itemIndex` désigne l’élément de `ParsedImport.items` qui la reçoit.
+ * Les octets ne sont jamais sérialisés dans le brouillon : ils sont chiffrés
+ * comme pièces jointes du coffre au moment de l’import, puis seul le
+ * contenu chiffré est conservé. Aucun format de fichier n’est modifié.
+ */
+export interface ImportedAttachment {
+  itemIndex: number
+  name: string
+  mime: string
+  bytes: Uint8Array
+}
+
 export interface ParsedImport {
   format: ImportFormat
   source: ImportSource
   items: ItemDraft[]
   warnings: string[]
+  /** Pièces jointes prêtes à chiffrer (formats qui en portent, ex. `.1pux`). */
+  attachments?: ImportedAttachment[]
 }
 
 export const MAX_IMPORT_ITEMS = 5_000
@@ -1517,6 +1533,30 @@ export function dedupeImport(
   }
 
   return { items, duplicates }
+}
+
+/**
+ * Rattache les pièces jointes importées aux brouillons réellement importés
+ * (après suppression éventuelle des doublons) : une pièce dont l'élément
+ * source n'est plus dans la cible est comptée dans `dropped`, jamais perdue
+ * en silence. Extraite de l'interface pour être testée directement.
+ */
+export function remapImportedAttachments(
+  attachments: readonly ImportedAttachment[] | undefined,
+  sourceDrafts: readonly ItemDraft[],
+  targetDrafts: readonly ItemDraft[],
+): { attachments: ImportedAttachment[]; dropped: number } {
+  const remapped = (attachments ?? []).flatMap((attachment) => {
+    const sourceDraft = sourceDrafts[attachment.itemIndex]
+    const targetIndex = sourceDraft ? targetDrafts.indexOf(sourceDraft) : -1
+    return targetIndex >= 0
+      ? [{ ...attachment, itemIndex: targetIndex }]
+      : []
+  })
+  return {
+    attachments: remapped,
+    dropped: (attachments?.length ?? 0) - remapped.length,
+  }
 }
 
 /* ------------------------------------------------------------------ */

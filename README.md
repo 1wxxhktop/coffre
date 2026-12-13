@@ -636,7 +636,7 @@ envoyé sur le réseau.
 | RoboForm | CSV | `name`, `url`, `username`, `password`, `note` |
 | SafeInCloud | CSV | `Title`, `Login`, `Password`, `URL`, `Notes` |
 | Enpass | CSV | `Title`, `Username`, `Password`, `URL`, `Notes`, `Folder` |
-| 1Password 1PUX | ZIP + JSON | `export.data`, connexions, cartes, notes, identités et champs personnalisés |
+| 1Password 1PUX | ZIP + JSON | `export.data`, connexions, cartes, notes, identités, champs personnalisés et pièces jointes `files/` |
 | CXF 1.0 | JSON | Connexions, notes, cartes, identités, **passkeys**, Wi-Fi, clés SSH, identifiants d’API, licences et documents ; la clé publique COSE est recalculée localement |
 
 Les colonnes inconnues deviennent des champs personnalisés ; les colonnes de
@@ -645,7 +645,9 @@ Coffre compare les éléments au contenu actuel du coffre (même type et mêmes
 informations d’identification : nom d’utilisateur et site pour une connexion,
 quatre derniers chiffres pour une carte, adresse e-mail pour une identité,
 contenu pour une note) et propose d’ignorer les doublons. L’archive `.1pux`
-non chiffrée de 1Password est lue directement (pièces jointes exclues). Les
+non chiffrée de 1Password est lue directement, pièces jointes comprises
+(importées dans les limites du coffre et nommées dans le rapport si elles sont
+refusées ou absentes). Les
 exports chiffrés liés à un compte (export Bitwarden lié au compte, Proton
 Pass chiffré, sauvegarde `.enpassbackup`) ne sont pas pris en charge : pour
 Bitwarden, utilisez plutôt l’export JSON protégé par un mot de passe dédié ;

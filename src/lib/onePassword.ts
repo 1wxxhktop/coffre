@@ -1,18 +1,31 @@
 /**
  * Import 1Password `.1pux`.
  *
- * Le fichier est une archive ZIP non chiffrée contenant `export.attributes` et
- * `export.data`. Il est lu entièrement en mémoire ; les pièces jointes ne sont
- * pas extraites. Aucun fichier n’est conservé après l’import.
+ * Le fichier est une archive ZIP non chiffrée contenant `export.attributes`,
+ * `export.data` et, le cas échéant, un dossier `files/` de pièces jointes
+ * (`<documentId>__<nom>`). Tout est lu en mémoire, avec des bornes par
+ * entrée et au total ; aucun fichier n’est conservé après l’import. Les
+ * pièces jointes acceptées sont rendues chiffrées par le coffre sur
+ * l’élément correspondant, dans les limites du modèle de pièces jointes.
  */
 
+import { attachmentMime } from './attachments'
 import { randomId } from './crypto'
-import { unzipSync } from 'fflate'
-import { ImportError, MAX_IMPORT_ITEMS, type ParsedImport } from './import'
+import { Unzip, UnzipInflate, unzipSync } from 'fflate'
+import {
+  ImportError,
+  MAX_IMPORT_ITEMS,
+  type ImportedAttachment,
+  type ParsedImport,
+} from './import'
 import { normalizeTotpUri } from './totp'
 import {
   emptyDraft,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_ITEM,
+  MAX_ATTACHMENTS_TOTAL_BYTES,
   MAX_CUSTOM_FIELDS,
+  MAX_VAULT_ATTACHMENT_BYTES,
   type CustomField,
   type CustomFieldType,
   type ItemDraft,
@@ -21,6 +34,8 @@ import {
 
 const MAX_1PUX_ENTRY_BYTES = 100 * 1024 * 1024
 const MAX_1PUX_TOTAL_BYTES = 128 * 1024 * 1024
+/** Total des pièces jointes importées : même plafond que le coffre. */
+const MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES = MAX_VAULT_ATTACHMENT_BYTES
 
 type JsonObject = Record<string, unknown>
 
@@ -180,11 +195,226 @@ function customFields(
   return result
 }
 
+interface AttachmentRef {
+  documentId: string
+  fileName: string
+  decryptedSize: number | null
+}
+
+function attachmentRefFrom(value: unknown): AttachmentRef | null {
+  const ref = record(value)
+  const documentId = text(ref.documentId ?? ref.documentID).trim()
+  const fileName = text(ref.fileName ?? ref.filename ?? ref.name).trim()
+  if (!documentId && !fileName) return null
+  const declared = Number(ref.decryptedSize)
+  return {
+    documentId,
+    fileName,
+    decryptedSize:
+      Number.isFinite(declared) && declared >= 0 ? Math.floor(declared) : null,
+  }
+}
+
+/**
+ * Références de pièces jointes d’un élément 1Password : le document de
+ * l’élément (`documentAttributes`), les champs fichier de section
+ * (`value.file`) et l’ancien tableau `details.files`. Dédupliquées par
+ * `documentId` (le premier rencontré est conservé).
+ */
+function attachmentRefs(details: JsonObject): AttachmentRef[] {
+  const refs: AttachmentRef[] = []
+  const seen = new Set<string>()
+  const push = (ref: AttachmentRef | null) => {
+    if (!ref) return
+    const key = ref.documentId || ref.fileName
+    if (!key || seen.has(key)) return
+    seen.add(key)
+    refs.push(ref)
+  }
+  if (details.documentAttributes) {
+    push(attachmentRefFrom(details.documentAttributes))
+  }
+  for (const section of array(details.sections)) {
+    for (const entry of array(record(section).fields)) {
+      const value = record(record(entry).value)
+      if ('file' in value) push(attachmentRefFrom(value.file))
+    }
+  }
+  for (const entry of array(details.files)) {
+    const raw = record(entry)
+    push(attachmentRefFrom('file' in raw ? raw.file : entry))
+  }
+  return refs
+}
+
+/** Un `documentId` sûr est un segment de chemin simple, jamais une traversée. */
+function isSafeDocumentId(value: string): boolean {
+  return (
+    value.length >= 1 &&
+    value.length <= 200 &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) &&
+    !value.includes('..')
+  )
+}
+
+/** Rangé avec le documentId non sûr : séparateur ou segment point dans le nom déclaré. */
+function hasUnsafeFileName(value: string): boolean {
+  if (/[\\/]/.test(value)) return true
+  return value === '.' || value === '..'
+}
+
+/** Nom affichable dans les avertissements : sans caractères de contrôle, jamais le brut. */
+function displayFileName(value: string): string {
+  return Array.from(value)
+    .filter((char) => {
+      const code = char.codePointAt(0) ?? 0
+      return code >= 0x20 && code !== 0x7f
+    })
+    .join('')
+    .trim()
+    .slice(0, 200)
+}
+
+/** Le nom stocké est le dernier segment du nom déclaré, sans caractères de contrôle. */
+function cleanImportedFileName(value: string): string | null {
+  const base = value.split(/[\\/]/).pop() ?? ''
+  const cleaned = Array.from(base)
+    .filter((char) => {
+      const code = char.codePointAt(0) ?? 0
+      return code >= 0x20 && code !== 0x7f
+    })
+    .join('')
+    .trim()
+    .slice(0, 200)
+  if (!cleaned || cleaned === '.' || cleaned === '..') return null
+  return cleaned
+}
+
+/**
+ * `documentId` d’une entrée `files/<documentId>__<nom>`, ou `null` si
+ * l’entrée n’est pas un fichier plat de `files/` directement rattachable
+ * (sous-dossier, traversée `../`, séparateur `__` absent). Le nom
+ * d’entrée n’est jamais utilisé comme chemin de sortie : seul le préfixe
+ * rapproche l’entrée de la référence déclarée dans `export.data`, et le
+ * nom de la pièce jointe vient de cette référence.
+ */
+function filesEntryDocumentId(name: string): string | null {
+  if (!name.startsWith('files/')) return null
+  const rest = name.slice('files/'.length)
+  if (!rest || rest.includes('/') || rest.includes('\\')) return null
+  const separator = rest.indexOf('__')
+  if (separator <= 0) return null
+  const documentId = rest.slice(0, separator)
+  const suffix = rest.slice(separator + 2)
+  if (!suffix || suffix === '.' || suffix === '..') return null
+  return documentId
+}
+
+/**
+ * Extrait en streaming les seules entrées `files/` référencées, bornées
+ * par pièce jointe (5 Mo, limite du coffre) et au total (50 Mo). Une entrée
+ * corrompue, trop volumineuse ou hors bornes est refusée et nommée, sans
+ * empêcher l’extraction des autres ni l’import des éléments.
+ */
+function extract1puxAttachments(
+  bytes: Uint8Array,
+  wantedIds: Set<string>,
+): { files: Map<string, Uint8Array>; refused: Map<string, string> } {
+  const files = new Map<string, Uint8Array>()
+  const refused = new Map<string, string>()
+  let acceptedTotal = 0
+  // Arrêt de l'alimentation dès qu'une entrée franchit un plafond en
+  // décompression : la borne transitoire est la granularité du segment.
+  let stopFeeding = false
+  const unzip = new Unzip((file) => {
+    const documentId = filesEntryDocumentId(file.name)
+    if (!documentId || !wantedIds.has(documentId)) return
+    if (
+      file.originalSize !== undefined &&
+      file.originalSize > MAX_ATTACHMENT_BYTES
+    ) {
+      refused.set(documentId, 'pièce jointe trop volumineuse (5 Mo maximum)')
+      return
+    }
+    const chunks: Uint8Array[] = []
+    let size = 0
+    let failed = false
+    file.ondata = (error, chunk, final) => {
+      if (failed) return
+      if (error) {
+        failed = true
+        refused.set(documentId, 'pièce jointe illisible dans l’archive')
+        return
+      }
+      size += chunk.length
+      if (size > MAX_ATTACHMENT_BYTES) {
+        failed = true
+        stopFeeding = true
+        refused.set(
+          documentId,
+          'pièce jointe trop volumineuse (5 Mo maximum)',
+        )
+        chunks.length = 0
+        return
+      }
+      if (acceptedTotal + size > MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES) {
+        failed = true
+        stopFeeding = true
+        refused.set(
+          documentId,
+          'total des pièces jointes importées trop volumineux (50 Mo maximum)',
+        )
+        chunks.length = 0
+        return
+      }
+      chunks.push(chunk)
+      if (final) {
+        acceptedTotal += size
+        const data = new Uint8Array(size)
+        let offset = 0
+        for (const part of chunks) {
+          data.set(part, offset)
+          offset += part.length
+        }
+        files.set(documentId, data)
+      }
+    }
+    file.start()
+  })
+  unzip.register(UnzipInflate)
+  try {
+    // Alimentation par petits segments : un en-tête peut mentir sur la
+    // taille décompressée, le refus ne doit pas attendre la fin de l'entrée.
+    const SEGMENT_BYTES = 8 * 1024
+    if (bytes.length === 0) {
+      unzip.push(bytes, true)
+    }
+    for (
+      let offset = 0;
+      offset < bytes.length && !stopFeeding;
+      offset += SEGMENT_BYTES
+    ) {
+      const end = Math.min(bytes.length, offset + SEGMENT_BYTES)
+      unzip.push(bytes.subarray(offset, end), end === bytes.length)
+    }
+  } catch {
+    for (const documentId of wantedIds) {
+      if (!files.has(documentId) && !refused.has(documentId)) {
+        refused.set(
+          documentId,
+          'pièce jointe illisible dans l’archive',
+        )
+      }
+    }
+  }
+  return { files, refused }
+}
+
 function convertItem(
   raw: unknown,
   vaultId: string,
   vaultName: string,
-): { draft: ItemDraft | null; attachments: number; passwordHistory: number } {
+): { draft: ItemDraft | null; refs: AttachmentRef[]; passwordHistory: number } {
   const item = record(raw) as P1uxItem
   const category = text(item.categoryUuid)
   const type: ItemType =
@@ -199,7 +429,7 @@ function convertItem(
   const details = record(item.details)
   const state = normalize(item.state)
   if (state === 'deleted' || state === 'trashed') {
-    return { draft: null, attachments: 0, passwordHistory: 0 }
+    return { draft: null, refs: [], passwordHistory: 0 }
   }
 
   const draft = emptyDraft(type, vaultId)
@@ -211,9 +441,7 @@ function convertItem(
   const fields = allFields(details)
   const used = new Set<number>()
 
-  let attachments = 0
-  if (details.documentAttributes) attachments += 1
-  if (array(details.files).length > 0) attachments += array(details.files).length
+  const refs = attachmentRefs(details)
   const passwordHistory = array(details.passwordHistory).length
 
   if (draft.type === 'login') {
@@ -281,7 +509,7 @@ function convertItem(
   }
 
   if (type === 'note' && category !== NOTE) {
-    draft.notes = [draft.notes, ...fields.map((field) => `${text(field.title) || 'Champ'} : ${scalar(field.value)}`)]
+    draft.notes = [draft.notes, ...fields.filter((field) => !('file' in record(field.value))).map((field) => `${text(field.title) || 'Champ'} : ${scalar(field.value)}`)]
       .filter(Boolean)
       .join('\n')
       .slice(0, 100_000)
@@ -289,13 +517,16 @@ function convertItem(
     draft.customFields = customFields(fields, used)
   }
 
-  return { draft, attachments, passwordHistory }
+  return { draft, refs, passwordHistory }
 }
 
 /**
  * Décode une archive 1PUX et convertit ses éléments en brouillons Coffre.
- * L’import est plafonné à `MAX_IMPORT_ITEMS` éléments et ignore les pièces
- * jointes binaires.
+ * L’import est plafonné à `MAX_IMPORT_ITEMS` éléments. Les pièces jointes
+ * `files/` référencées sont jointes aux brouillons correspondants dans les
+ * limites du modèle Coffre (5 Mo par pièce, 10 par élément, 25 Mo par
+ * élément, 50 Mo au total importé) ; chaque pièce refusée ou absente est
+ * signalée par un avertissement nommé, sans bloquer le reste de l’import.
  */
 export async function parse1pux(
   bytes: Uint8Array,
@@ -354,9 +585,13 @@ export async function parse1pux(
   const items: ItemDraft[] = []
   const warnings: string[] = []
   let skipped = 0
-  let attachments = 0
   let passwordHistory = 0
   let truncated = false
+  const pendingAttachments: Array<{
+    itemIndex: number
+    title: string
+    refs: AttachmentRef[]
+  }> = []
 
   for (const accountEntry of array(data.accounts)) {
     const account = record(accountEntry) as P1uxAccount
@@ -370,13 +605,19 @@ export async function parse1pux(
           break
         }
         const converted = convertItem(itemEntry, vaultId, vaultName)
-        attachments += converted.attachments
         passwordHistory += converted.passwordHistory
         if (!converted.draft) {
           skipped += 1
           continue
         }
         items.push(converted.draft)
+        if (converted.refs.length > 0) {
+          pendingAttachments.push({
+            itemIndex: items.length - 1,
+            title: converted.draft.title,
+            refs: converted.refs,
+          })
+        }
       }
       if (truncated) break
     }
@@ -391,12 +632,103 @@ export async function parse1pux(
   if (skipped > 0) {
     warnings.push(`${skipped} élément${skipped > 1 ? 's' : ''} supprimé${skipped > 1 ? 's' : ''} dans 1Password ignoré${skipped > 1 ? 's' : ''}.`)
   }
-  if (attachments > 0) {
-    warnings.push(
-      `${attachments} pièce${attachments > 1 ? 's' : ''} jointe${
-        attachments > 1 ? 's' : ''
-      } 1Password non importée${attachments > 1 ? 's' : ''}.`,
-    )
+  const importedAttachments: ImportedAttachment[] = []
+  if (pendingAttachments.length > 0) {
+    const wantedIds = new Set<string>()
+    for (const pending of pendingAttachments) {
+      for (const ref of pending.refs) {
+        if (isSafeDocumentId(ref.documentId)) wantedIds.add(ref.documentId)
+      }
+    }
+    const extracted =
+      wantedIds.size > 0
+        ? extract1puxAttachments(bytes, wantedIds)
+        : { files: new Map<string, Uint8Array>(), refused: new Map<string, string>() }
+    const refusals: string[] = []
+    // Total logique du parseur : compté par pièce poussée, même quand
+    // plusieurs éléments partagent le même document (même Uint8Array).
+    let logicalTotalBytes = 0
+    for (const pending of pendingAttachments) {
+      let perItemCount = 0
+      let perItemBytes = 0
+      for (const ref of pending.refs) {
+        const displayName =
+          displayFileName(ref.fileName) ||
+          displayFileName(ref.documentId) ||
+          'sans nom'
+        const refuse = (reason: string) => {
+          refusals.push(
+            `« ${pending.title} » : pièce jointe « ${displayName} » refusée : ${reason}.`,
+          )
+        }
+        if (!isSafeDocumentId(ref.documentId)) {
+          refuse('référence illisible dans l’export')
+          continue
+        }
+        if (hasUnsafeFileName(ref.fileName)) {
+          refuse('nom de fichier non sûr dans l’export')
+          continue
+        }
+        const name = cleanImportedFileName(ref.fileName)
+        if (!name) {
+          refuse('nom de fichier illisible')
+          continue
+        }
+        if (perItemCount >= MAX_ATTACHMENTS_PER_ITEM) {
+          refuse(`plus de ${MAX_ATTACHMENTS_PER_ITEM} pièces jointes par élément`)
+          continue
+        }
+        const refusedReason = extracted.refused.get(ref.documentId)
+        if (refusedReason) {
+          refuse(refusedReason)
+          continue
+        }
+        const data = extracted.files.get(ref.documentId)
+        if (!data) {
+          refuse('absente de l’archive')
+          continue
+        }
+        if (data.length === 0) {
+          refuse('pièce jointe vide')
+          continue
+        }
+        if (ref.decryptedSize !== null && ref.decryptedSize !== data.length) {
+          refuse(
+            `contenu corrompu (taille annoncée ${ref.decryptedSize} o, taille lue ${data.length} o)`,
+          )
+          continue
+        }
+        if (perItemBytes + data.length > MAX_ATTACHMENTS_TOTAL_BYTES) {
+          refuse('total des pièces jointes de l’élément trop volumineux (25 Mo maximum)')
+          continue
+        }
+        if (
+          logicalTotalBytes + data.length >
+          MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES
+        ) {
+          refuse(
+            'total des pièces jointes importées trop volumineux (50 Mo maximum)',
+          )
+          continue
+        }
+        logicalTotalBytes += data.length
+        perItemBytes += data.length
+        perItemCount += 1
+        importedAttachments.push({
+          itemIndex: pending.itemIndex,
+          name,
+          mime: attachmentMime({ name, mime: '' }),
+          bytes: data,
+        })
+      }
+    }
+    warnings.push(...refusals.slice(0, 20))
+    if (refusals.length > 20) {
+      const extra = refusals.length - 20
+      warnings.push(
+        `Et ${extra} pièce${extra > 1 ? 's' : ''} jointe${extra > 1 ? 's' : ''} refusée${extra > 1 ? 's' : ''} supplémentaire${extra > 1 ? 's' : ''} non détaillée${extra > 1 ? 's' : ''} dans ce rapport.`,
+      )
+    }
   }
   if (passwordHistory > 0) {
     warnings.push(
@@ -407,5 +739,5 @@ export async function parse1pux(
   }
   if (items.length === 0) warnings.push('Aucun élément importable trouvé.')
 
-  return { format: '1pux', source: '1password', items, warnings }
+  return { format: '1pux', source: '1password', items, warnings, attachments: importedAttachments }
 }

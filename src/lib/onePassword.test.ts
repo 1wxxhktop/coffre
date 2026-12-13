@@ -1,7 +1,8 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { ImportError } from './import'
+import { ImportError, type ImportedAttachment } from './import'
 import { parse1pux } from './onePassword'
+import { addAttachment, createItem, createVaultFile, openAttachment } from './vault'
 import type { LoginItem } from './types'
 
 function archive(data: unknown, version = 3): Uint8Array {
@@ -214,6 +215,583 @@ describe('import 1PUX', () => {
     const data = sampleData()
     await expect(parse1pux(archive(data, 4), 'v_test')).rejects.toThrow(
       /Version 1PUX 4/,
+    )
+  })
+})
+
+describe('import 1PUX avec pièces jointes (E05)', () => {
+  const PASSWORD = 'phrase de passe de test solide'
+  const FAST_KDF = { memoryKiB: 8_192, iterations: 1, parallelism: 1 }
+
+  function oneLoginArchive(
+    details: Record<string, unknown>,
+    files: Record<string, Uint8Array> = {},
+  ): Uint8Array {
+    const data = {
+      accounts: [
+        {
+          attrs: { name: 'Compte' },
+          vaults: [
+            {
+              attrs: { name: 'Privé' },
+              items: [
+                {
+                  uuid: 'login',
+                  favIndex: 0,
+                  state: 'active',
+                  categoryUuid: '001',
+                  overview: { title: 'Banque' },
+                  details,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    return zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+      ...files,
+    })
+  }
+
+  function fileField(title: string, documentId: string, fileName: string, size: number) {
+    return { title, value: { file: { fileName, documentId, decryptedSize: size } } }
+  }
+
+  /** Patche la taille décompressée déclarée (en-têtes local + central) d'une entrée. */
+  function patchDeclaredUncompressedSize(
+    bytes: Uint8Array,
+    entryName: string,
+    fakeSize: number,
+  ): void {
+    const name = new TextEncoder().encode(entryName)
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    for (let index = 0; index + name.length <= bytes.length; index += 1) {
+      if (!name.every((byte, offset) => bytes[index + offset] === byte)) continue
+      // En-tête local : nom à +30, taille décompressée à +22.
+      if (
+        index >= 30 &&
+        bytes[index - 30] === 0x50 &&
+        bytes[index - 29] === 0x4b &&
+        bytes[index - 28] === 3 &&
+        bytes[index - 27] === 4
+      ) {
+        view.setUint32(index - 30 + 22, fakeSize, true)
+      }
+      // Directory central : nom à +46, taille décompressée à +24.
+      if (
+        index >= 46 &&
+        bytes[index - 46] === 0x50 &&
+        bytes[index - 45] === 0x4b &&
+        bytes[index - 44] === 1 &&
+        bytes[index - 43] === 2
+      ) {
+        view.setUint32(index - 46 + 24, fakeSize, true)
+      }
+    }
+  }
+
+  it('importe les pièces jointes .1pux sur le bon élément, octet pour octet', async () => {
+    const contrat = new Uint8Array([37, 80, 68, 70, 0, 1, 2, 250, 251])
+    const recovery = new TextEncoder().encode('codes de secours\n')
+    const data = {
+      accounts: [
+        {
+          attrs: { name: 'Compte' },
+          vaults: [
+            {
+              attrs: { name: 'Privé' },
+              items: [
+                {
+                  uuid: 'login-avec-pieces',
+                  favIndex: 0,
+                  state: 'active',
+                  categoryUuid: '001',
+                  overview: { title: 'Banque' },
+                  details: {
+                    loginFields: [
+                      { value: 'ada', designation: 'username' },
+                      { value: 's3cret!', designation: 'password' },
+                    ],
+                    sections: [
+                      {
+                        title: 'Sécurité',
+                        fields: [
+                          {
+                            title: 'Codes de secours',
+                            value: {
+                              file: {
+                                fileName: 'recovery.txt',
+                                documentId: 'docrecovery123',
+                                decryptedSize: recovery.length,
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    ],
+                    documentAttributes: {
+                      fileName: 'contrat.pdf',
+                      documentId: 'doccontrat123',
+                      decryptedSize: contrat.length,
+                    },
+                  },
+                },
+                {
+                  uuid: 'note-sans-piece',
+                  favIndex: 0,
+                  state: 'active',
+                  categoryUuid: '003',
+                  overview: { title: 'Note simple' },
+                  details: { notesPlain: 'Rien à joindre.' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const bytes = zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+      'files/doccontrat123__contrat.pdf': contrat,
+      'files/docrecovery123__recovery.txt': recovery,
+    })
+    const parsed = await parse1pux(bytes, 'v_test')
+    const attachments: ImportedAttachment[] | undefined = parsed.attachments
+
+    expect(parsed.items).toHaveLength(2)
+    expect(attachments).toHaveLength(2)
+    expect(attachments?.map((entry) => entry.itemIndex)).toEqual([0, 0])
+    expect(attachments?.map((entry) => entry.name)).toEqual([
+      'contrat.pdf',
+      'recovery.txt',
+    ])
+    expect(Array.from(attachments?.[0].bytes ?? [])).toEqual(Array.from(contrat))
+    expect(Array.from(attachments?.[1].bytes ?? [])).toEqual(Array.from(recovery))
+    expect(parsed.warnings.join(' ')).not.toMatch(/non importée/)
+  })
+
+  it('signale une pièce jointe absente ou corrompue sans bloquer le reste', async () => {
+    const ok = strToU8('contenu sain')
+    const bytes = oneLoginArchive(
+      {
+        loginFields: [{ value: 'ada', designation: 'username' }],
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Absent', 'docabsent', 'absent.txt', 4),
+              fileField('Corrompu', 'doccorrompu', 'corrompu.txt', 99),
+            ],
+          },
+        ],
+        documentAttributes: {
+          fileName: 'sain.txt',
+          documentId: 'docsain',
+          decryptedSize: ok.length,
+        },
+      },
+      {
+        'files/docsain__sain.txt': ok,
+        'files/doccorrompu__corrompu.txt': strToU8('abc'),
+      },
+    )
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toHaveLength(1)
+    expect(parsed.attachments?.[0].name).toBe('sain.txt')
+    expect(Array.from(parsed.attachments?.[0].bytes ?? [])).toEqual(Array.from(ok))
+    const warnings = parsed.warnings.join('\n')
+    expect(warnings).toMatch(/absent\.txt.*absente de l’archive/)
+    expect(warnings).toMatch(/corrompu\.txt.*contenu corrompu/)
+  })
+
+  it('refuse une entrée d’archive en traversée et une référence en traversée', async () => {
+    const ok = strToU8('ok')
+    const bytes = oneLoginArchive(
+      {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [fileField('Sain', 'docsain', 'sain.txt', ok.length)],
+          },
+        ],
+        documentAttributes: {
+          fileName: 'evil.txt',
+          documentId: 'doctrav',
+          decryptedSize: 4,
+        },
+        files: [{ fileName: 'piege.txt', documentId: '../docpiege', decryptedSize: 1 }],
+      },
+      {
+        'files/docsain__sain.txt': ok,
+        'files/doctrav__../../evil.txt': strToU8('evil'),
+      },
+    )
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments?.map((entry) => entry.name)).toEqual(['sain.txt'])
+    const warnings = parsed.warnings.join('\n')
+    expect(warnings).toMatch(/evil\.txt.*refusée/)
+    expect(warnings).toMatch(/piege\.txt.*référence illisible/)
+  })
+
+  it('refuse proprement une pièce jointe au-delà de la borne unitaire', async () => {
+    const big = new Uint8Array(5 * 1024 * 1024 + 1)
+    const bytes = oneLoginArchive(
+      {
+        documentAttributes: {
+          fileName: 'big.bin',
+          documentId: 'docbig',
+          decryptedSize: big.length,
+        },
+      },
+      { 'files/docbig__big.bin': big },
+    )
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toEqual([])
+    expect(parsed.warnings.join(' ')).toMatch(
+      /big\.bin.*trop volumineuse \(5 Mo maximum\)/,
+    )
+  })
+
+  it('plafonne les pièces jointes par élément à dix', async () => {
+    const fields = Array.from({ length: 11 }, (_, index) =>
+      fileField(`Fichier ${index}`, `doc${index}`, `f${index}.txt`, 1),
+    )
+    const files: Record<string, Uint8Array> = {}
+    for (let index = 0; index < 11; index += 1) {
+      files[`files/doc${index}__f${index}.txt`] = strToU8('x')
+    }
+    const parsed = await parse1pux(
+      oneLoginArchive(
+        { sections: [{ title: 'Fichiers', fields }] },
+        files,
+      ),
+      'v_test',
+    )
+    expect(parsed.attachments).toHaveLength(10)
+    expect(parsed.warnings.join(' ')).toMatch(/plus de 10 pièces jointes par élément/)
+  })
+
+  it('relit octet pour octet les pièces jointes chiffrées dans le coffre', async () => {
+    const contrat = new Uint8Array([37, 80, 68, 70, 0, 9, 8, 7])
+    const recovery = strToU8('codes\n')
+    const opened = await createVaultFile(PASSWORD, 'Personnel', FAST_KDF)
+    try {
+      const vaultId = opened.vaults[0].id
+      const parsed = await parse1pux(
+        oneLoginArchive(
+          {
+            loginFields: [
+              { value: 'ada', designation: 'username' },
+              { value: 's3cret!', designation: 'password' },
+            ],
+            sections: [
+              {
+                title: 'Sécurité',
+                fields: [
+                  fileField('Codes', 'doccodes', 'codes.txt', recovery.length),
+                ],
+              },
+            ],
+            documentAttributes: {
+              fileName: 'contrat.pdf',
+              documentId: 'doccontrat',
+              decryptedSize: contrat.length,
+            },
+          },
+          {
+            'files/doccontrat__contrat.pdf': contrat,
+            'files/doccodes__codes.txt': recovery,
+          },
+        ),
+        vaultId,
+      )
+      let file = opened.file
+      let created = null as Awaited<ReturnType<typeof createItem>>['item'] | null
+      for (const draft of parsed.items) {
+        const result = await createItem(file, opened.session, draft)
+        file = result.file
+        created = result.item
+      }
+      for (const imported of parsed.attachments ?? []) {
+        const withAttachment = await addAttachment(file, opened.session, created!, {
+          name: imported.name,
+          mime: imported.mime,
+          bytes: imported.bytes,
+        })
+        file = withAttachment.file
+        created = withAttachment.item
+      }
+      expect(created?.attachments.map((meta) => meta.name)).toEqual([
+        'contrat.pdf',
+        'codes.txt',
+      ])
+      expect(created?.attachments.map((meta) => meta.mime)).toEqual([
+        'application/pdf',
+        'text/plain',
+      ])
+      const relu: number[][] = []
+      for (const meta of created!.attachments) {
+        const openedAttachment = await openAttachment(file, opened.session, created!, meta.id)
+        relu.push(Array.from(openedAttachment.bytes))
+      }
+      expect(relu).toEqual([Array.from(contrat), Array.from(recovery)])
+    } finally {
+      opened.session.lock()
+    }
+  })
+
+  it('ignore les entrées piégées avant la pièce valide sans la perdre', async () => {
+    const ok = strToU8('contenu sain')
+    const big = new Uint8Array(5 * 1024 * 1024 + 1)
+    const parsed = await parse1pux(
+      oneLoginArchive(
+        {
+          sections: [
+            {
+              title: 'Fichiers',
+              fields: [
+                fileField('Gros', 'docbig', 'big.bin', big.length),
+                fileField('Sain', 'docsain', 'sain.txt', ok.length),
+              ],
+            },
+          ],
+        },
+        {
+          'files/zzautre__autre.txt': strToU8('autre'),
+          'files/docbig__big.bin': big,
+          'files/../../evil__evil.txt': strToU8('evil'),
+          'files/docsain__sain.txt': ok,
+        },
+      ),
+      'v_test',
+    )
+    expect(parsed.attachments?.map((entry) => entry.name)).toEqual(['sain.txt'])
+    expect(Array.from(parsed.attachments?.[0].bytes ?? [])).toEqual(Array.from(ok))
+    expect(parsed.warnings.join(' ')).toMatch(/big\.bin.*trop volumineuse/)
+  })
+
+  it('refuse une pièce jointe vide sans bloquer l’élément', async () => {
+    const parsed = await parse1pux(
+      oneLoginArchive(
+        {
+          sections: [
+            {
+              title: 'Fichiers',
+              fields: [fileField('Vide', 'docvide', 'vide.txt', 0)],
+            },
+          ],
+        },
+        { 'files/docvide__vide.txt': new Uint8Array(0) },
+      ),
+      'v_test',
+    )
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toEqual([])
+    expect(parsed.warnings.join(' ')).toMatch(/vide\.txt.*pièce jointe vide/)
+  })
+
+  it('plafonne le total des pièces jointes d’un élément à 25 Mo', async () => {
+    const cinqMo = 5 * 1024 * 1024
+    const fields = Array.from({ length: 6 }, (_, index) =>
+      fileField(`Fichier ${index}`, `doc${index}`, `f${index}.bin`, cinqMo),
+    )
+    const files: Record<string, Uint8Array> = {}
+    for (let index = 0; index < 6; index += 1) {
+      files[`files/doc${index}__f${index}.bin`] = new Uint8Array(cinqMo)
+    }
+    const parsed = await parse1pux(
+      oneLoginArchive({ sections: [{ title: 'Fichiers', fields }] }, files),
+      'v_test',
+    )
+    expect(parsed.attachments).toHaveLength(5)
+    expect(parsed.warnings.join(' ')).toMatch(/25 Mo maximum/)
+  })
+
+  it('plafonne le total des pièces jointes importées à 50 Mo', async () => {
+    const cinqMo = 5 * 1024 * 1024
+    const items = [0, 1, 2].map((item) => ({
+      uuid: `item-${item}`,
+      favIndex: 0,
+      state: 'active',
+      categoryUuid: '001',
+      overview: { title: `Élément ${item}` },
+      details: {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: Array.from({ length: 5 }, (_, index) =>
+              fileField(
+                `Fichier ${index}`,
+                `doc-${item}-${index}`,
+                `i${item}f${index}.bin`,
+                cinqMo,
+              ),
+            ),
+          },
+        ],
+      },
+    }))
+    const files: Record<string, Uint8Array> = {}
+    for (let item = 0; item < 3; item += 1) {
+      for (let index = 0; index < 5; index += 1) {
+        files[`files/doc-${item}-${index}__i${item}f${index}.bin`] = new Uint8Array(
+          cinqMo,
+        )
+      }
+    }
+    const data = {
+      accounts: [
+        {
+          attrs: { name: 'Compte' },
+          vaults: [{ attrs: { name: 'Privé' }, items }],
+        },
+      ],
+    }
+    const bytes = zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+      ...files,
+    })
+    const parsed = await parse1pux(bytes, 'v_test')
+    const total = (parsed.attachments ?? []).reduce(
+      (sum, entry) => sum + entry.bytes.length,
+      0,
+    )
+    expect(parsed.attachments).toHaveLength(10)
+    expect(total).toBe(50 * 1024 * 1024)
+    expect(parsed.warnings.join(' ')).toMatch(
+      /total des pièces jointes importées trop volumineux \(50 Mo maximum\)/,
+    )
+  })
+
+  it('refuse une bombe zip à en-tête mensonger et cesse d’alimenter l’archive', async () => {
+    // Pièce de 32 Mio de zéros (compressée en quelques dizaines de Kio) dont
+    // les en-têtes local et central déclarent 10 octets : la garde par
+    // en-tête est contournée, seul le comptage en décompression peut refuser.
+    // L'alimentation par segments doit s'arrêter dès le refus, donc la pièce
+    // valide placée après la bombe n'est pas importée non plus.
+    const bombe = new Uint8Array(32 * 1024 * 1024)
+    const sain = strToU8('ok')
+    const bytes = oneLoginArchive(
+      {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Bombe', 'docbombe', 'bombe.bin', bombe.length),
+              fileField('Sain', 'docsain2', 'sain.txt', sain.length),
+            ],
+          },
+        ],
+      },
+      {
+        'files/docbombe__bombe.bin': bombe,
+        'files/docsain2__sain.txt': sain,
+      },
+    )
+    patchDeclaredUncompressedSize(bytes, 'files/docbombe__bombe.bin', 10)
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toEqual([])
+    expect(parsed.warnings.join(' ')).toMatch(
+      /bombe\.bin.*trop volumineuse \(5 Mo maximum\)/,
+    )
+  })
+
+  it('compte le total du parseur par pièce poussée quand un document est partagé', async () => {
+    // 11 éléments référençant le même document de 5 Mio : le total logique
+    // poussé atteint 55 Mio ; le plafond parseur de 50 Mio doit refuser la
+    // onzième pièce au lieu de compter le document une seule fois (5 Mio).
+    const cinqMo = 5 * 1024 * 1024
+    const items = Array.from({ length: 11 }, (_, index) => ({
+      uuid: `item-${index}`,
+      favIndex: 0,
+      state: 'active',
+      categoryUuid: '001',
+      overview: { title: `Élément ${index}` },
+      details: {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Partagé', 'docpartage', `f${index}.txt`, cinqMo),
+            ],
+          },
+        ],
+      },
+    }))
+    const data = {
+      accounts: [
+        {
+          attrs: { name: 'Compte' },
+          vaults: [{ attrs: { name: 'Privé' }, items }],
+        },
+      ],
+    }
+    const bytes = zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+      'files/docpartage__f0.txt': new Uint8Array(cinqMo),
+    })
+    const parsed = await parse1pux(bytes, 'v_test')
+    const totalLogique = (parsed.attachments ?? []).reduce(
+      (sum, entry) => sum + entry.bytes.length,
+      0,
+    )
+    expect(parsed.attachments).toHaveLength(10)
+    expect(totalLogique).toBe(50 * 1024 * 1024)
+    expect(parsed.warnings.join(' ')).toMatch(
+      /f10\.txt.*total des pièces jointes importées trop volumineux \(50 Mo maximum\)/,
+    )
+  })
+
+  it('refuse un nom de fichier en traversée et nettoie les avertissements des caractères de contrôle', async () => {
+    const bytes = oneLoginArchive(
+      {
+        sections: [
+          {
+            title: 'Fichiers',
+            fields: [
+              fileField('Piège', 'docpiege', '../../evil\u0001.txt', 4),
+            ],
+          },
+        ],
+      },
+      { 'files/docpiege__evil.txt': strToU8('evil') },
+    )
+    const parsed = await parse1pux(bytes, 'v_test')
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.attachments).toEqual([])
+    const warnings = parsed.warnings.join('\n')
+    expect(warnings).not.toContain('\u0001')
+    expect(warnings).toMatch(/evil\.txt.*nom de fichier non sûr/)
+  })
+
+  it('extrait le documentId d’une entrée files/<documentId>___<nom> (trois underscores)', async () => {
+    const contenu = strToU8('contenu du séparateur triple')
+    const parsed = await parse1pux(
+      oneLoginArchive(
+        {
+          documentAttributes: {
+            fileName: 'sept.txt',
+            documentId: 'docsep',
+            decryptedSize: contenu.length,
+          },
+        },
+        { 'files/docsep___sept.txt': contenu },
+      ),
+      'v_test',
+    )
+    expect(parsed.attachments?.map((entry) => entry.name)).toEqual(['sept.txt'])
+    expect(Array.from(parsed.attachments?.[0].bytes ?? [])).toEqual(
+      Array.from(contenu),
     )
   })
 })

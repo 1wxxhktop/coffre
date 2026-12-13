@@ -340,7 +340,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| E05 | Import direct 1Password | P1 | 0.19 | M | À faire | `.1pux` livré ; restent les pièces jointes |
+| E05 | Import direct 1Password | P1 | 0.19.0 | M | Livré | #219 ; non publié |
 | E06 | Import direct Bitwarden | P1 | 0.19.0 | M | Livré | #216 ; non publié. Reste l’export lié au compte, illisible par conception (message clair dans l’interface) |
 | E07 | Import direct Dashlane | P1 | 0.19 | M | À faire | — |
 | E08 | Import direct Proton/Nord | P2 | 0.19 | M | À faire | — |
@@ -564,13 +564,6 @@ O11 est abaissé d’autant. Si l’objectif n’est pas tenable, l’expliquer.
 verrouillage. Sinon, fermer la tâche.
 
 ### Piste I — Arriver depuis un concurrent
-
-#### E05 — Import 1Password avec pièces jointes
-
-**Pourquoi.** `onePassword.ts` lit déjà `.1pux`, mais laisse les pièces jointes.
-
-**À faire** : les importer dans les limites actuelles et lister celles qui sont
-trop grosses. Garder les protections contre les archives piégées.
 
 #### U01 — Assistant de migration
 
