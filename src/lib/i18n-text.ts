@@ -1223,6 +1223,10 @@ export const EN_TEXT: Record<string, string> = {
     "More than a year ago",
   "Robustesse":
     "Strength",
+  Compromis: 'Breached',
+  Réutilisé: 'Reused',
+  'Suggestion : ajoutez la double authentification sur ce site pour mieux protéger le compte.':
+    'Suggestion: add two-factor authentication on this site to better protect the account.',
   "Aucun mot de passe":
     "No password",
   "Réutilisation":

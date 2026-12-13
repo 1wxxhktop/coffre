@@ -313,7 +313,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U05 | Accessibilité WCAG 2.2 AA | P1 | — | L | Bloqué | Contrôles automatiques livrés (#112) ; attend U06 |
 | U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
-| U17 | Alertes plus calmes | P1 | 0.19 | S | À faire | — |
+| U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | — |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
@@ -403,37 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U17 — Alertes plus calmes
-
-**Pourquoi**
-
-Dans le coffre de test, 9 comptes sur 10 portaient le même badge orange. Quand
-tout alerte, plus rien n’alerte. Sur une fiche, la faiblesse du mot de passe est
-dite trois fois : jauge, bandeau et bloc « Sécurité ».
-
-**Conception**
-
-- **Liste** (`ItemRow.tsx`) : badge seulement pour `breached`, `weak` et
-  `reused`. Les autres catégories restent dans la fiche, le bilan de sécurité et
-  les listes filtrées ouvertes depuis ce bilan.
-- Le niveau se distingue par la forme ou le texte, pas par la seule couleur.
-- **Fiche** : un problème de mot de passe est dit **une fois**, sous le mot de
-  passe, avec **une** action principale. Le bloc « Sécurité » garde les
-  informations non répétées (ancienneté, réutilisation, fuites, 2FA).
-- « Sans 2FA » devient une suggestion neutre, pas une alerte orange.
-- Le score et le contenu du bilan de sécurité ne changent pas.
-
-**Critères d’acceptation**
-
-- Un compte au mot de passe solide mais sans 2FA n’a pas de badge dans la liste.
-- Un compte compromis, faible ou réutilisé en a un, lisible sans la couleur.
-- Le nombre de problèmes du bilan est identique avant et après.
-
-**Tests**
-
-Vitest pour le choix des badges ; e2e dans `security-dashboard.spec.ts` et
-`comfort.spec.ts` ; axe dans les deux thèmes.
 
 #### U18 — Premier lancement en trois étapes
 

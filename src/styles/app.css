@@ -924,6 +924,25 @@ body:has(.app-shell) {
   white-space: nowrap;
 }
 
+/* U17 : le niveau se lit sans la couleur — icône et libellé diffèrent par
+   catégorie (voir ItemRow.tsx), et la forme de bordure aussi : compromis
+   en pleine forte avec texte en capitales, réutilisé en tirets. */
+.item-row__issue--breached {
+  border-color: var(--state-danger-line-strong);
+  background: var(--state-danger-soft);
+  color: var(--state-danger-text);
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.item-row__issue--weak {
+  border-style: solid;
+}
+
+.item-row__issue--reused {
+  border-style: dashed;
+}
+
 /* À la largeur minimale de la liste, le badge de sécurité devient une icône
    seule pour préserver le titre. Le libellé reste accessible. */
 @container (max-width: 359px) {
@@ -1269,6 +1288,18 @@ body:has(.app-shell) {
 .alert-banner--danger > svg,
 .alert-banner--danger strong {
   color: var(--state-danger-text);
+}
+
+/* U17 : suggestion neutre (« Sans 2FA »), pas une alerte orange. */
+.alert-banner--neutral {
+  border-color: var(--border-2);
+  background: var(--state-info-soft);
+  color: var(--text-2);
+}
+
+.alert-banner--neutral > svg,
+.alert-banner--neutral strong {
+  color: var(--state-info-text);
 }
 
 /* ------------------------------------------------------------------ */
