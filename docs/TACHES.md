@@ -245,7 +245,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | P09 | Secure Enclave / Windows Hello / Keystore | P1 | 0.18.0 | L | Livré | Windows Hello et Keystore Android ; Secure Enclave exclu (compte Apple) |
 | P10 | Anti-hameçonnage v2 | P1 | 0.19 | M | À faire | Première version livrée ; signaux supplémentaires |
 | P14 | Fuzzing des parseurs | P1 | 0.19 | M | À faire | Premier niveau livré (#115) |
-| P18 | Revue d’attaque interne avant l’audit | P1 | 0.19 | M | À faire | — |
+| P18 | Revue d’attaque interne avant l’audit | P1 | 0.19.0 | M | Livré | #222 ; non publié. Rapport docs/AUDIT-P18-2026-12-13.md ; aucun constat grave ; expiration du partage hors ligne non authentifiée signalée (format v2) |
 | P22 | Liste complète des suffixes publics | P1 | 0.19 | S | À faire | Liste embarquée réduite aujourd’hui |
 | P06 | Santé des passkeys | P2 | 0.19 | S | À faire | « Passkey disponible » livré ; reste la liste des passkeys |
 | P13 | Journal d’audit à chaîne de hachage | P2 | 0.20 | M | À faire | — |
