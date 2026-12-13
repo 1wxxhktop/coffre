@@ -11,6 +11,28 @@
   affichée jusqu’à ce que la nouvelle soit prête, et le tout fonctionne
   hors ligne. Les budgets de poids O11 sont abaissés d’autant (mesures
   dans `docs/QA-FINAL.md` §8). Format `.coffre` inchangé.
+- Extension (A09) : les connexions en deux étapes sont prises en charge.
+  Quand un site demande d'abord l'identifiant, l'extension le reconnaît avec
+  la même prudence qu'Android (autocomplete="username" seul, ou plusieurs
+  indices concordants avec un contexte de connexion ; un champ e-mail seul de
+  newsletter ne propose rien), remplit l'identifiant seul — le mot de passe
+  n'est jamais transmis à la page de première étape — puis présente le compte
+  choisi en premier à la seconde étape, pour le même onglet et le même site.
+  À l'enregistrement, l'identifiant de la première étape et le mot de passe
+  de la seconde sont réunis en un seul compte. Correctif d'audit : un
+  contexte bloquant (recherche, réinitialisation, abonnement, paiement)
+  refuse la première étape même avec autocomplete="username", le chemin
+  sans autocomplete exige deux sources de contexte de connexion concordantes
+  (un bouton « Continuer » générique de commande invitée ne suffit pas), et
+  le repli injecté du popup ne reçoit mot de passe et TOTP que si la sonde a
+  explicitement confirmé la seconde étape — sinon l'identifiant seul.
+  Corpus : la page de première étape devient un cas positif, onze variantes
+  ajoutées (dont sept pièges : newsletter, commentaire, réinitialisation de
+  mot de passe, recherche, réinitialisation et recherche malgré
+  autocomplete="username", commande invitée), taux de détection inchangé à
+  100 % par catégorie. Aucune nouvelle permission du manifeste, format
+  inchangé.
+
 - Extension (P19, constats EXT-02/07/08) : l’appairage natif est lié aux clés.
   Le code à six chiffres devient un SAS calculé depuis un transcript ordonné
   (version, rôles, kind, recover, deux clés publiques) que l’extension, le

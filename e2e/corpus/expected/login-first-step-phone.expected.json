@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "case": "login-first-step-phone",
+  "category": "login",
+  "environments": [
+    "jsdom"
+  ],
+  "expected": {
+    "kind": "login",
+    "fields": {
+      "username": "phone",
+      "password": null,
+      "otp": null
+    },
+    "visible": [
+      "phone"
+    ],
+    "hidden": []
+  }
+}

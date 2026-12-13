@@ -49,6 +49,12 @@ const localStore: Record<string, unknown> = {
 }
 const sessionStore: Record<string, unknown> = {}
 const fakeCalls: Array<{ method: string; args: unknown[] }> = []
+/** Args des executeScript vers un onglet autre que l'application (A09-FIX). */
+const scriptCalls: Array<{
+  tabId: number
+  args?: unknown[]
+  files?: unknown
+}> = []
 let connectNativeCalls = 0
 let listener: Listener | undefined
 let webBridge: typeof import('./webBridge')
@@ -232,11 +238,19 @@ beforeAll(async () => {
     scripting: {
       executeScript: async (details: {
         target: { tabId: number }
-        func: (...args: never[]) => unknown
+        func?: (...args: never[]) => unknown
         args?: unknown[]
+        files?: unknown
       }) => {
-        if (details.target.tabId !== APP_TAB_ID) return [{ result: undefined }]
-        const result = await details.func(...((details.args ?? []) as never[]))
+        if (details.target.tabId !== APP_TAB_ID) {
+          scriptCalls.push({
+            tabId: details.target.tabId,
+            args: details.args,
+            files: details.files,
+          })
+          return [{ result: undefined }]
+        }
+        const result = await details.func!(...((details.args ?? []) as never[]))
         return [{ result }]
       },
       getRegisteredContentScripts: async () => [],
@@ -414,6 +428,40 @@ describe('P20 — faux serveur local en mode Web (non-régression EXT-03)', () =
     })) as { details?: { password?: string } }
     expect(details.details?.password).toBe(FAKE_PASSWORD)
     expect(connectNativeCalls).toBe(0)
+  })
+
+  it('A09-FIX : sonde inconclusive, le repli injecté du popup ne reçoit aucun secret', async () => {
+    await pairFakePage()
+    scriptCalls.length = 0
+    fakeCalls.length = 0
+    const result = (await send({
+      type: 'FILL',
+      itemId: 'fake-1',
+      tabId: 99,
+    })) as { error?: string }
+    // Le harnais ne branche aucun content script : ensureContentScript
+    // échoue et la sonde ne peut pas répondre « full ». L'étape de la page
+    // n'est donc pas prouvée complète : le script injecté du repli ne doit
+    // recevoir que l'identifiant, jamais le mot de passe ni le TOTP.
+    const injected = scriptCalls.filter(
+      (call) =>
+        Array.isArray(call.args) &&
+        typeof call.args[0] === 'object' &&
+        call.args[0] !== null &&
+        'password' in (call.args[0] as Record<string, unknown>),
+    )
+    expect(injected).toHaveLength(1)
+    const values = injected[0].args![0] as {
+      username?: string
+      password?: string
+      totp?: string
+    }
+    expect(values.username).toBe('ada')
+    expect(values.password).toBeFalsy()
+    expect(values.totp).toBeFalsy()
+    expect(JSON.stringify(scriptCalls)).not.toContain(FAKE_PASSWORD)
+    // Le faux executeScript ne remplit rien : seul l'argument compte ici.
+    expect(result.error).toBe('no-fields')
   })
 
   it('rejeu d’une ancienne preuve : refusé, l’opération n’est pas rejouée', async () => {

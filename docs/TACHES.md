@@ -195,7 +195,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| A09 | Remplissage des formulaires multi-étapes | P0 | 0.19 | M | À faire | — |
+| A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19 | S | À faire | — |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19 | M | À faire | — |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
@@ -530,30 +530,6 @@ code, pas en reproduisant une attaque.
 **Terminé quand** aucun secret ne quitte le service worker dans les cas testés,
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
-
-#### A09 — Connexion en deux étapes
-
-**Pourquoi.** Beaucoup de grands sites demandent l’identifiant, puis le mot de
-passe sur l’écran suivant. `detectLoginFields` abandonne sans champ de mot de
-passe, et le corpus classe ce cas parmi les pages à ignorer
-(`negative-login-first-step.html`). Android le gère déjà lorsque le champ est
-marqué comme identifiant.
-
-**À faire**
-- Reconnaître la première étape avec la même prudence qu’Android :
-  `autocomplete="username"`, ou plusieurs indices concordants. Un champ e-mail
-  seul de newsletter ne propose rien.
-- Remplir l’identifiant seul, sans envoyer le mot de passe à la page.
-- À la seconde étape, présenter en premier le compte choisi, pour le même
-  onglet et le même site, pendant quelques minutes au plus.
-- À l’enregistrement, réunir identifiant et mot de passe en un seul compte.
-
-**Fichiers** : `extension/detect.ts`, `content.ts`, `background.ts`,
-`loginSubmit.ts`, `e2e/corpus/`.
-
-**Terminé quand** la page du corpus devient un cas positif, qu’au moins six
-variantes sont ajoutées (dont trois pièges), que le taux par catégorie ne baisse
-pas, et qu’un test réel couvre les deux étapes, avec et sans rechargement.
 
 #### A17 — Remplissage testé dans un vrai navigateur
 
