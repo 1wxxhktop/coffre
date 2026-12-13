@@ -122,6 +122,54 @@ describe('première étape de connexion (A09)', () => {
     expect(detectLoginFirstStepFields(document)).toBeNull()
   })
 
+  it('refuse une réinitialisation même avec autocomplete=username', () => {
+    const document = mount(`
+      <h1>Mot de passe oublié</h1>
+      <p>Entrez l’adresse e-mail associée à votre compte.</p>
+      <form action="/password/reset" method="post">
+        <label for="email">Adresse e-mail</label>
+        <input id="email" name="email" type="email" autocomplete="username" />
+        <button>Envoyer le lien</button>
+      </form>`)
+    expect(detectLoginFirstStepFields(document)).toBeNull()
+    expect(detectAutofillFields(document)).toBeNull()
+  })
+
+  it('refuse une recherche même avec autocomplete=username', () => {
+    const document = mount(`
+      <h1>Rechercher un utilisateur</h1>
+      <form role="search" action="/search">
+        <input name="q" type="text" placeholder="Nom d'utilisateur ou e-mail" autocomplete="username" />
+        <button>Rechercher</button>
+      </form>`)
+    expect(detectLoginFirstStepFields(document)).toBeNull()
+    expect(detectAutofillFields(document)).toBeNull()
+  })
+
+  it('refuse une commande invitée (e-mail + Continuer générique, sans autocomplete)', () => {
+    const document = mount(`
+      <h1>Paiement</h1>
+      <p>Commande en invité : indiquez votre adresse e-mail pour continuer.</p>
+      <form action="/checkout/invite" method="post">
+        <label for="email">Adresse e-mail</label>
+        <input id="email" name="email" type="email" />
+        <button>Continuer</button>
+      </form>`)
+    expect(detectLoginFirstStepFields(document)).toBeNull()
+    expect(detectAutofillFields(document)).toBeNull()
+  })
+
+  it('un bouton Continuer générique seul ne suffit pas sans autocomplete', () => {
+    const document = mount(`
+      <h1>Bienvenue</h1>
+      <form action="/invitation" method="post">
+        <label for="email">Adresse e-mail</label>
+        <input id="email" name="email" type="email" />
+        <button>Continuer</button>
+      </form>`)
+    expect(detectLoginFirstStepFields(document)).toBeNull()
+  })
+
   it('laisse la seconde étape à la détection de connexion complète', () => {
     const document = mount(`
       <form>

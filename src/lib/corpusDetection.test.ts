@@ -213,8 +213,8 @@ function validateReference(entry: CorpusCase, ref: string, field: string): void 
 
 describe('corpus de détection de formulaires (E12)', () => {
   it('contient des paires page/attente complètes et valides', () => {
-    expect(CASES).toHaveLength(62)
-    expect(Object.keys(PAGES)).toHaveLength(62)
+    expect(CASES).toHaveLength(65)
+    expect(Object.keys(PAGES)).toHaveLength(65)
     expect(BASELINE.cases).toBe(CASES.length)
 
     const categories = new Set([

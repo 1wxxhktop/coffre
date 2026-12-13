@@ -394,7 +394,7 @@ function firstStepContext(
   const headingLogin =
     /(connexion|log ?in|sign ?in|se connecter|s’identifier|s'identifier)/i.test(
       headings,
-    ) || /log ?in|sign ?in|connexion/i.test(document.title)
+    ) || /log ?in|sign ?in|connexion|se connecter/i.test(document.title)
   const actionLogin =
     /(suivant|continuer|next|continue|se connecter|log ?in|sign ?in|connexion)/i.test(
       actions,
@@ -403,12 +403,18 @@ function firstStepContext(
   const loginSources = [headingLogin, actionLogin, formLogin].filter(
     Boolean,
   ).length
-  // Une recherche, une réinitialisation ou un abonnement ne sont pas une
-  // première étape de connexion, même avec un champ e-mail bien nommé.
+  // Une recherche, une réinitialisation, un abonnement ou un paiement ne
+  // sont pas une première étape de connexion, même avec un champ e-mail bien
+  // nommé — et même avec autocomplete="username" (voir l'acceptation plus
+  // bas) : un formulaire invité de commande demande un e-mail, pas une
+  // connexion, et un bouton « Continuer » générique y est la norme.
   const blocking =
     /(recherch|search)/i.test(headings + ' ' + actions + ' ' + formText) ||
     /(abonn|subscribe)/i.test(headings + ' ' + actions) ||
     /(mot de passe oubli|forgot|reset|r[ée]initialis|recover)/i.test(
+      headings + ' ' + actions + ' ' + formText,
+    ) ||
+    /(paiement|payment|payer|checkout|commande|commander|order|panier|caisse)/i.test(
       headings + ' ' + actions + ' ' + formText,
     )
   return { loginSources, blocking }
@@ -427,8 +433,14 @@ function firstStepContext(
  * concordants se rejoignent : sources d'identifiant (type, autocomplete,
  * nom/id, libellé, placeholder) et contexte de connexion (titre, bouton
  * « Suivant/Continuer », formulaire de connexion), hors contextes bloquants
- * (recherche, abonnement, réinitialisation de mot de passe). Un champ e-mail
- * seul de newsletter n'a aucun contexte de connexion : rien n'est proposé.
+ * (recherche, abonnement, réinitialisation de mot de passe, paiement).
+ * Deux garde-fous (correctif d'audit) : un contexte bloquant refuse
+ * toujours, même avec autocomplete="username" — le critère autocomplete
+ * seul ne vaut qu'hors contexte bloquant ; et le chemin sans autocomplete
+ * exige au moins deux sources de contexte de connexion concordantes, car un
+ * bouton « Continuer » générique (commande invitée, inscription…) seul ne
+ * suffit pas. Un champ e-mail seul de newsletter n'a aucun contexte de
+ * connexion : rien n'est proposé.
  */
 export function detectLoginFirstStepFields(
   document: Document,
@@ -467,11 +479,15 @@ export function detectLoginFirstStepFields(
       ),
     ].filter(Boolean).length
     const context = firstStepContext(document, input)
+    // Contexte bloquant : refus même avec autocomplete="username". Hors
+    // contexte bloquant, autocomplete="username" seul suffit ; sans lui, au
+    // moins deux sources de contexte de connexion doivent concorder (titre,
+    // bouton, formulaire) en plus des sources d'identifiant.
     const accepted =
-      autocompleteUsername ||
-      (!context.blocking &&
-        context.loginSources > 0 &&
-        (strongLabel || identifierSources >= 2))
+      !context.blocking &&
+      (autocompleteUsername ||
+        (context.loginSources >= 2 &&
+          (strongLabel || identifierSources >= 2)))
     if (!accepted) continue
     const score =
       (autocompleteUsername ? 8 : 0) +
