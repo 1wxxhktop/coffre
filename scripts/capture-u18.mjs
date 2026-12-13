@@ -201,6 +201,8 @@ async function proofApres(page, tag, format, attendu) {
       etapesSection: rect(document.querySelector('[data-u18="steps"]')),
       etapesVisible: visible(document.querySelector('[data-u18="steps"]')),
       hautStatsAvantInjection: window.__u18StatsTop ?? null,
+      etapesAvantStats: (() => { const s = document.querySelector('[data-u18="steps"]'); const st = document.querySelector('.dashboard__stats'); return Boolean(s && st && (s.compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING)) })(),
+      statsSection: rect(document.querySelector('.dashboard__stats')),
       statsVisible: visible(document.querySelector('.dashboard__stats')),
       santeVisible: visible(document.querySelector('.dashboard__health')),
       grilleVisible: visible(document.querySelector('.dashboard__grid')),
@@ -209,6 +211,7 @@ async function proofApres(page, tag, format, attendu) {
         etat: el.getAttribute('data-state'),
         titre: el.querySelector('strong')?.textContent.trim(),
         visible: visible(el),
+        bas: Math.round(el.getBoundingClientRect().bottom),
         actions: [...el.querySelectorAll('button')].map((b) => b.textContent.trim()),
       })),
       masquerVisible: visible(document.querySelector('[data-u18-action="masquer"]')),
@@ -223,15 +226,20 @@ async function proofApres(page, tag, format, attendu) {
   assertEgal(info.etapes.map((e) => e.etat), attendu.etats, 'états étapes ' + tag)
   assertEgal(info.etapes.map((e) => e.visible), [true, true, true], 'visibilité étapes ' + tag)
   assertEgal(info.masquerVisible, true, 'bouton Masquer ' + tag)
+  const limiteBas = format.width < 768 ? format.height - 76 : format.height
+  for (const e of info.etapes) {
+    if (!(e.bas <= limiteBas)) throw new Error('étape hors viewport utile ' + tag + ' : ' + e.id + ' bas=' + e.bas + ' limite=' + limiteBas)
+  }
   assertEgal(info.statsVisible, attendu.statsVisible, 'stats visibles ' + tag)
   assertEgal(info.santeVisible, attendu.santeVisible, 'santé visible ' + tag)
   assertEgal(info.grilleVisible, attendu.grilleVisible, 'grille visible ' + tag)
   if (attendu.placeStats) {
-    const ecart = Math.abs(info.etapesSection.top - info.hautStatsAvantInjection)
-    if (ecart > 24) throw new Error('étapes pas à la place des stats ' + tag + ' (écart ' + ecart + ' px)')
+    // Même emplacement DOM que les statistiques (section insérée juste
+    // avant elle) ; en mobile, masquer l'anneau remonte l'ensemble.
+    assertEgal(info.etapesAvantStats, true, 'étapes à la place des stats (ordre DOM) ' + tag)
   }
   if (attendu.statsAuDessusDesStats) {
-    if (!(info.etapesSection.bottom <= info.hautStatsAvantInjection + 24)) {
+    if (!(info.etapesSection.bottom <= info.statsSection.top + 4)) {
       throw new Error('format réduit pas au-dessus des stats ' + tag)
     }
   }
@@ -249,7 +257,7 @@ const CSS_MOCK = [
   '.u18-steps--reduced .u18-step__hint{display:none}',
   '.u18-steps--reduced .dashboard-watch__row{padding-top:var(--space-1);padding-bottom:var(--space-1)}',
   '.dashboard__hero.u18-hero-single{grid-template-columns:1fr}',
-  '@media (max-width:639px){.u18-step__actions{width:100%}.u18-step__actions .button{flex:1 1 auto}}',
+  '@media (max-width:639px){.u18-steps .dashboard-card__head{flex-direction:row;align-items:flex-start}.u18-step__actions{width:100%}.u18-step__actions .button{flex:1 1 auto}.u18-steps--reduced .u18-step__actions{width:100%;justify-content:flex-end}.u18-steps--reduced .u18-step__actions .button{flex:none;background:transparent;border-color:transparent;padding:2px 6px}}',
 ].join('\n')
 
 async function removeMock(page) {
@@ -364,7 +372,7 @@ async function injectMock(page, { reduit, etats, sousTitre }) {
 
         const actions = document.createElement('span')
         actions.className = 'u18-step__actions'
-        for (const [label, cls] of def.actions) {
+        for (const [label, cls] of fait ? [] : def.actions) {
           const b = document.createElement('button')
           b.type = 'button'
           b.className = 'button button--sm ' + cls

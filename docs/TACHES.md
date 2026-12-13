@@ -314,7 +314,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U15 | Fiche : actions utiles en premier | P1 | 0.19.0 | S | Livré | #203 ; non publié. Reste : confirmer en Tauri réel le placement de « Saisie automatique » (absent du harnais web) |
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
 | U17 | Alertes plus calmes | P1 | 0.19 | S | À faire | — |
-| U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | — |
+| U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19 | M | À faire | #213 ; maquettes à valider (phase maquettes uniquement) |
 | U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19 | M | À faire | — |
