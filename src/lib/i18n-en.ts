@@ -208,6 +208,7 @@ export const en: Record<MessageKey, string> = {
   'sidebar.dashboard': 'Dashboard',
   'sidebar.home': 'Home',
   'sidebar.library': 'Library',
+  'sidebar.otherTypes': 'Other types',
   'sidebar.vaults': 'Vaults',
   'sidebar.vaultSelector': 'Choose a vault',
   'sidebar.allVaults': 'All vaults',

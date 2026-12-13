@@ -315,7 +315,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
 | U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19.0 | M | Livré | #213 ; non publié |
-| U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
+| U19 | Accueil et barre latérale allégés | P1 | 0.19.0 | M | Livré | #217 ; arbitrages mainteneur appliqués sur les maquettes ; rail 64 px et palette ⌘K couverts par tests ; captures après réelles dans docs/screenshots/u19/ |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
@@ -341,7 +341,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
 | E05 | Import direct 1Password | P1 | 0.19 | M | À faire | `.1pux` livré ; restent les pièces jointes |
-| E06 | Import direct Bitwarden | P1 | 0.19 | M | À faire | Export en clair livré ; reste l’export chiffré |
+| E06 | Import direct Bitwarden | P1 | 0.19.0 | M | Livré | #216 ; non publié. Reste l’export lié au compte, illisible par conception (message clair dans l’interface) |
 | E07 | Import direct Dashlane | P1 | 0.19 | M | À faire | — |
 | E08 | Import direct Proton/Nord | P2 | 0.19 | M | À faire | — |
 | E09 | Partage de lien | P2 | 0.19 | M | À faire | — |
@@ -403,39 +403,6 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
   « Intranet » sur `portail.exemple.fr` doit changer : c’est le défaut corrigé.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
-
-#### U19 — Accueil et barre latérale allégés
-
-**Pourquoi**
-
-L’accueil répète la barre latérale (compteurs par type) et affiche deux fois
-« Nouvel élément ». La barre latérale liste tous les types, même vides.
-
-**Conception**
-
-- **Accueil** d’un coffre rempli, dans cet ordre : recherche, comptes récents,
-  trois actions de sécurité au plus, puis l’état des sauvegardes et de la
-  synchronisation s’il demande une action.
-- Un seul bouton « Nouvel élément » par écran. Les compteurs à zéro
-  disparaissent.
-- **Barre latérale** : les types sans élément sont regroupés sous « Autres
-  types », repliés par défaut. Un type apparaît dès son premier élément. L’état
-  replié est une préférence locale.
-- Le type affiché reste visible même s’il est vide, pour ne jamais perdre sa
-  position.
-- La palette `⌘K` et le rail de 64 px donnent toujours accès à tous les types.
-
-**Critères d’acceptation**
-
-- En 1366 × 860, l’accueil montre la recherche, les récents et les actions de
-  sécurité sans défiler.
-- Aucun type d’élément ne devient inaccessible à la souris, au clavier ou sur
-  mobile.
-
-**Tests**
-
-Adapter `dashboard.spec.ts`, `Sidebar.test.ts`, `Dashboard.test.ts` et
-`e2e/helpers.ts` ; ajouter le passage d’un type de vide à non vide.
 
 ### Piste R — Remplissage
 
@@ -608,18 +575,6 @@ O11 est abaissé d’autant. Si l’objectif n’est pas tenable, l’expliquer.
 verrouillage. Sinon, fermer la tâche.
 
 ### Piste I — Arriver depuis un concurrent
-
-#### E06 — Import Bitwarden chiffré
-
-**Pourquoi.** Coffre demande un export **non chiffré**, qui laisse tous les mots
-de passe en clair sur le disque.
-
-**À faire** : lire l’export protégé par mot de passe, à partir du format publié,
-avec des bornes sur les paramètres de dérivation. L’export lié au compte
-Bitwarden ne peut pas être lu : le dire clairement.
-
-**Terminé quand** de vrais exports fictifs sont testés, avec mauvais mot de
-passe, fichier modifié et paramètres extrêmes.
 
 #### E05 — Import 1Password avec pièces jointes
 

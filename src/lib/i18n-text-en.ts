@@ -174,6 +174,12 @@ export const EN_TEXT: Record<string, string> = {
   'Les éléments qui exposent le plus votre coffre.':
     'The items that expose your vault the most.',
   'Points d’attention': 'Points of attention',
+  'Bienvenue dans votre coffre.': 'Welcome to your vault.',
+  'Ajoutez votre première connexion pour voir apparaître votre santé de sécurité, vos échéances et vos éléments récents.':
+    'Add your first login to see your security health, expiries and recent items appear.',
+  'Actions de sécurité': 'Security actions',
+  'Les signaux qui demandent votre attention, par priorité.':
+    'The signals that need your attention, in priority order.',
   'Voir le bilan de sécurité': 'View the security review',
   Récents: 'Recent',
   'Santé du coffre': 'Vault health',
@@ -259,6 +265,14 @@ export const EN_TEXT: Record<string, string> = {
   'Une base KeePass 4 chiffrée avec un mot de passe dédié.':
     'A KeePass 4 database encrypted with a dedicated password.',
   'Mot de passe KDBX': 'KDBX password',
+  'Mot de passe de l’export Bitwarden': 'Bitwarden export password',
+  'Mot de passe dédié choisi lors de l’export dans Bitwarden, distinct du mot de passe maître de ce coffre. Le fichier est déchiffré ici, en mémoire seulement.':
+    'Dedicated password chosen when exporting from Bitwarden, distinct from this vault’s master password. The file is decrypted here, in memory only.',
+  'Lire l’export protégé': 'Read the protected export',
+  'Déchiffrement…': 'Decrypting…',
+  'Lecture de l’export Bitwarden impossible': 'Could not read the Bitwarden export',
+  'Export Bitwarden lié au compte : Coffre ne peut pas le lire. Dans Bitwarden, choisissez plutôt l’export JSON protégé par un mot de passe dédié.':
+    'Bitwarden account-linked export: Coffre cannot read it. In Bitwarden, choose the JSON export protected by a dedicated password instead.',
   '8 caractères minimum': 'At least 8 characters',
   'Répétez le mot de passe': 'Repeat the password',
   Annuler: 'Cancel',

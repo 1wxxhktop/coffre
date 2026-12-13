@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
@@ -20,6 +20,7 @@ vi.mock('../hooks/useMediaQuery', () => ({
 }))
 
 import { Sidebar } from './Sidebar'
+import type { ItemFilter } from '../lib/filters'
 import type { SecurityReport } from '../lib/security'
 import type { LoginItem } from '../lib/types'
 
@@ -77,6 +78,35 @@ function securityReport(): SecurityReport {
   }
 }
 
+// Harnais fidèle au parent réel : le filtre appliqué déclenche un nouveau
+// rendu dans le même commit que le clic clavier (extraction du bouton).
+function SidebarHarness({ items }: { items: LoginItem[] }) {
+  const [currentFilter, setCurrentFilter] = useState<ItemFilter>('all')
+  return createElement(Sidebar, {
+    vaults: [],
+    items,
+    usage: {},
+    filter: currentFilter,
+    vaultFilter: 'all',
+    open: false,
+    collapsed: false,
+    dashboardActive: false,
+    onOpenDashboard: () => undefined,
+    onFilterChange: setCurrentFilter,
+    onVaultChange: () => undefined,
+    onAddVault: () => undefined,
+    onRenameVault: () => undefined,
+    onDeleteVault: () => undefined,
+    onOpenSettings: () => undefined,
+    onOpenSecurity: () => undefined,
+    onOpenGenerator: () => undefined,
+    securityReport: securityReport(),
+    syncPending: false,
+    onLock: () => undefined,
+    onClose: () => undefined,
+  })
+}
+
 describe('Sidebar — badge des conflits de synchronisation', () => {
   let container: HTMLDivElement
   let root: Root
@@ -84,6 +114,7 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
   let onClose: Mock<() => void>
 
   beforeEach(() => {
+    localStorage.clear()
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     container = document.createElement('div')
     document.body.append(container)
@@ -98,20 +129,27 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
     document.body.innerHTML = ''
   })
 
-  function render(items: LoginItem[], vaultFilter: 'all' | string = 'all') {
+  function render(
+    items: LoginItem[],
+    vaultFilter: 'all' | string = 'all',
+    filter: ItemFilter = 'all',
+    dashboardActive = false,
+    collapsed = false,
+    onFilterChange: (id: ItemFilter) => void = () => undefined,
+  ) {
     act(() => {
       root.render(
         createElement(Sidebar, {
           vaults: [],
           items,
           usage: {},
-          filter: 'all',
+          filter,
           vaultFilter,
           open: false,
-          collapsed: false,
-          dashboardActive: false,
+          collapsed,
+          dashboardActive,
           onOpenDashboard: vi.fn(),
-          onFilterChange: vi.fn(),
+          onFilterChange,
           onVaultChange: vi.fn(),
           onAddVault: vi.fn(),
           onRenameVault: vi.fn(),
@@ -179,5 +217,122 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
   it('limite le badge au coffre sélectionné dans la barre latérale', () => {
     render([loginItem({ id: 'i_1', syncConflict: { ...MARKER } })], 'v_2')
     expect(conflictButton()).toBeUndefined()
+  })
+
+  function toggle(): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>('[data-other-types-toggle]')
+  }
+  function group(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[data-other-types-group]')
+  }
+  function itemButton(key: string): HTMLButtonElement | undefined {
+    return [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+      (entry) => entry.getAttribute('aria-label') === key,
+    )
+  }
+
+  it('U19 regroupe les types vides sous « Autres types » replié par défaut', () => {
+    render([loginItem({ id: 'i_1' })])
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(group()?.hidden).toBe(true)
+    expect(group()?.contains(itemButton('filter.note') ?? null)).toBe(true)
+    expect(group()?.contains(itemButton('filter.wifi') ?? null)).toBe(true)
+    expect(group()?.contains(itemButton('filter.login') ?? null)).toBe(false)
+    expect(itemButton('filter.login')).toBeDefined()
+  })
+
+  it('U19 déplie/replie au clavier par le bouton natif et persiste la préférence', () => {
+    render([loginItem({ id: 'i_1' })])
+    const button = toggle()
+    expect(button).not.toBeNull()
+    button?.focus()
+    expect(document.activeElement).toBe(button)
+    act(() => {
+      button?.click()
+    })
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(group()?.hidden).toBe(false)
+    expect(localStorage.getItem('coffre:sidebar-other-types:expanded:v1')).toBe('1')
+    act(() => {
+      toggle()?.click()
+    })
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(group()?.hidden).toBe(true)
+    expect(localStorage.getItem('coffre:sidebar-other-types:expanded:v1')).toBeNull()
+  })
+
+  it('U19 relit la préférence dépliée au montage', () => {
+    localStorage.setItem('coffre:sidebar-other-types:expanded:v1', '1')
+    render([loginItem({ id: 'i_1' })])
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(group()?.hidden).toBe(false)
+  })
+
+  it('U19 garde le type affiché vide visible hors groupe sans toucher à la préférence', () => {
+    render([loginItem({ id: 'i_1' })], 'all', 'wifi')
+    const wifi = itemButton('filter.wifi')
+    expect(wifi).toBeDefined()
+    expect(group()?.contains(wifi ?? null)).toBe(false)
+    expect(wifi?.classList.contains('is-active')).toBe(true)
+    expect(wifi?.getAttribute('aria-current')).toBe('page')
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(localStorage.getItem('coffre:sidebar-other-types:expanded:v1')).toBeNull()
+    // Sur l’accueil, aucun type n’est affiché : Wi-Fi retourne dans le groupe.
+    render([loginItem({ id: 'i_1' })], 'all', 'wifi', true)
+    expect(group()?.contains(itemButton('filter.wifi') ?? null)).toBe(true)
+  })
+
+  it('U19 sort un type du groupe dès son premier élément', () => {
+    render([loginItem({ id: 'i_1' })])
+    expect(group()?.contains(itemButton('filter.note') ?? null)).toBe(true)
+    const note = {
+      ...loginItem({ id: 'i_note', title: 'Note' }),
+      type: 'note',
+    } as unknown as LoginItem
+    render([loginItem({ id: 'i_1' }), note])
+    const noteButton = itemButton('filter.note')
+    expect(noteButton).toBeDefined()
+    expect(group()?.contains(noteButton ?? null)).toBe(false)
+    expect(noteButton?.querySelector('.sidebar__count')?.textContent).toBe('1')
+  })
+
+  it('U19 masque les compteurs à zéro des vues directes', () => {
+    render([loginItem({ id: 'i_1' })])
+    // « Tous les éléments » compte 1 ; « Corbeille » à zéro n’affiche rien.
+    expect(itemButton('filter.trash')?.querySelector('.sidebar__count')).toBeNull()
+  })
+
+  it('U19 rail 64 px replié : bascule « Autres types » nommée, groupe présent', () => {
+    render([loginItem({ id: 'i_1' })], 'all', 'all', false, true)
+    const button = toggle()
+    expect(button).not.toBeNull()
+    expect(button?.getAttribute('aria-label')).toBe('sidebar.otherTypes')
+    expect(button?.getAttribute('aria-expanded')).toBe('false')
+    expect(group()).not.toBeNull()
+    expect(group()?.contains(itemButton('filter.wifi') ?? null)).toBe(true)
+  })
+
+  it('U19 activation clavier d’un type groupé : le focus suit le bouton extrait', () => {
+    act(() => {
+      root.render(
+        createElement(SidebarHarness, { items: [loginItem({ id: 'i_1' })] }),
+      )
+    })
+    act(() => {
+      toggle()?.click()
+    })
+    const wifi = itemButton('filter.wifi')
+    expect(group()?.contains(wifi ?? null)).toBe(true)
+    wifi?.focus()
+    expect(document.activeElement).toBe(wifi)
+    // Entrée/Espace sur un bouton natif = clic detail 0 ; le harnais applique
+    // le filtre comme le parent réel, React extrait le bouton du groupe.
+    act(() => {
+      wifi?.click()
+    })
+    const extracted = itemButton('filter.wifi')
+    expect(extracted).toBeDefined()
+    expect(group()?.contains(extracted ?? null)).toBe(false)
+    expect(document.activeElement).toBe(extracted)
   })
 })
