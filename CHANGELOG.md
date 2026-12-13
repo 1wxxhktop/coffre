@@ -2,6 +2,25 @@
 
 ## Non publié
 
+- Assistant de migration (U01) : « Réglages → Sauvegarde et import » ouvre
+  sur un assistant en sept étapes — choisir son ancien gestionnaire (les
+  16 sources connues, plus « Je ne sais pas / autre CSV »), voir comment
+  exporter (instructions courtes par gestionnaire, bloc « préférer
+  l’export protégé » pour Bitwarden), choisir le fichier et le coffre de
+  destination, aperçu détaillé sans mot de passe (titres, identifiants,
+  types, noms et tailles des pièces jointes), doublons choisis élément
+  par élément (« Ignorer » par défaut, « Importer une copie » suffixée,
+  jamais de remplacement), confirmation explicite par case avant toute
+  écriture, rapport regroupé par raison avec les champs ignorés nommés
+  élément par élément, puis rappel de supprimer le fichier exporté —
+  fermable, mais réaffiché à l’accueil tant qu’il n’est pas acquitté
+  (état local seul). Le fichier lu et le mot de passe d’export ne sont
+  jamais conservés ; l’abandon après lecture demande une courte
+  confirmation et ne change rien au coffre. La carte « Premiers pas »
+  arrive directement sur cet assistant. Les parseurs existants (Bitwarden
+  protégé, .1pux et ses pièces jointes) sont réutilisés tels quels.
+  Format .coffre inchangé.
+
 - Liste fluide avec 10 000 éléments (U27) : la liste des éléments
   n’affiche plus que les lignes visibles (fenêtrage manuel, sans
   dépendance) au lieu d’ajouter 200 lignes à chaque défilement sans

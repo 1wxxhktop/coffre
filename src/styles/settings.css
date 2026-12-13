@@ -257,14 +257,18 @@
 }
 
 /* Assistant de migration (U01) */
-.migration-steps {
+.onboarding-steps.migration-steps {
   flex-direction: row;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  flex-wrap: nowrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
 }
 
-.migration-steps .onboarding-step {
-  flex: 1 1 140px;
+.onboarding-steps.migration-steps .onboarding-step {
+  flex: none;
+  align-items: center;
 }
 
 .migration-managers {
@@ -363,8 +367,13 @@
 }
 
 @media (max-width: 767px) {
-  .migration-steps {
-    flex-direction: column;
+  /* En compact, seul le titre de l'étape courante reste affiché. */
+  .onboarding-steps.migration-steps .onboarding-step h3 {
+    display: none;
+  }
+
+  .onboarding-steps.migration-steps .onboarding-step.is-active h3 {
+    display: block;
   }
 }
 

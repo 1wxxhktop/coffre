@@ -81,18 +81,35 @@ async function seedVault(page: Page): Promise<void> {
         `Element-${String(i).padStart(5, '0')},https://example.com/${i},user${i},mot-de-passe-${i},`,
       )
     }
-    await settings
+    const wizard = settings.locator('[data-migration-wizard]')
+    // Après le premier lot, l'assistant est à l'étape rapport : l'acquitter
+    // le remet à l'étape 1 pour le lot suivant.
+    if ((await wizard.getAttribute('data-migration-step')) !== '1') {
+      await wizard.getByRole('button', { name: 'Continuer' }).click()
+      await wizard
+        .getByRole('button', { name: 'J’ai supprimé le fichier exporté' })
+        .click()
+    }
+    await wizard.getByRole('radio', { name: /CSV générique/ }).check()
+    await wizard.getByRole('button', { name: 'Continuer' }).click()
+    await wizard
       .locator('input[type="file"][accept*=".csv"]')
       .setInputFiles({
         name: `dix-mille-${depart}.csv`,
         mimeType: 'text/csv',
         buffer: Buffer.from(lines.join('\n')),
       })
-    const importer = settings.getByRole('button', {
-      name: /Importer \d+ éléments/,
-    })
-    await expect(importer).toBeVisible({ timeout: 60_000 })
-    await importer.click()
+    await wizard
+      .getByRole('button', { name: 'Voir l’aperçu' })
+      .click({ timeout: 60_000 })
+    await wizard.getByRole('button', { name: 'Voir les doublons' }).click()
+    await wizard.getByRole('button', { name: 'Continuer' }).click()
+    await wizard
+      .locator('.checkbox')
+      .filter({ hasText: 'Je confirme' })
+      .locator('input[type="checkbox"]')
+      .check()
+    await wizard.getByRole('button', { name: 'Importer définitivement' }).click()
     await expect(
       settings.getByText(/\d+ éléments ajoutés au coffre/),
     ).toBeVisible({ timeout: 240_000 })
