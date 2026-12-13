@@ -315,7 +315,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U16 | Formulaire : l’essentiel d’abord | P1 | 0.19.0 | M | Livré | #208 ; non publié |
 | U17 | Alertes plus calmes | P1 | 0.19.0 | S | Livré | #209 ; non publié |
 | U18 | Premier lancement en trois étapes (ouvre sur U01) | P1 | 0.19.0 | M | Livré | #213 ; non publié |
-| U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | — |
+| U19 | Accueil et barre latérale allégés | P1 | 0.19 | M | À faire | #217 ; maquettes et note de conception à valider avant implémentation |
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
