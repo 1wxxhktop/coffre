@@ -569,7 +569,7 @@ pub async fn webdav_blobs_download(
 #[cfg(test)]
 mod tests {
     // Identifiant de harnais de test uniquement (serveur loopback).
-    const TEST_PASSWORD: &str = "secret"; // codeql[rust/hardcoded-credential]
+    const TEST_PASSWORD: &str = "secret"; // codeql[rust/hard-coded-cryptographic-value]
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
