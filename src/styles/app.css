@@ -246,6 +246,27 @@ body:has(.app-shell) {
   padding-top: var(--space-2);
 }
 
+/* U19 : types vides regroupés, repliés par défaut. Dans le rail 64 px,
+   seul le chevron reste visible (les libellés y sont déjà masqués). */
+.sidebar__other-types {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar__other-types[hidden] {
+  display: none;
+}
+
+.sidebar__other-chevron {
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.sidebar__other-toggle[aria-expanded='true'] .sidebar__other-chevron {
+  transform: none;
+}
+
 .sidebar__vault {
   display: flex;
   align-items: center;

@@ -32,9 +32,10 @@ test('U14 — « Verrouiller » tient dans la barre latérale (FR) et le lien ou
   await closeDialog(page)
   await page.getByRole('button', { name: 'Tableau de bord' }).click()
 
+  // U19 : la carte des points d’attention est devenue « Actions de sécurité ».
   const watchCard = page
     .locator('.dashboard-card')
-    .filter({ hasText: 'Points d’attention' })
+    .filter({ hasText: 'Actions de sécurité' })
   const bilanLink = watchCard.getByRole('button', {
     name: 'Voir le bilan de sécurité',
   })

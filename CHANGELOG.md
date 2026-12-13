@@ -18,6 +18,27 @@
   chaque ligne rendue dans l’ensemble). Format `.coffre` inchangé,
   aucune dépendance ajoutée.
 
+- Accueil et barre latérale allégés (U19) : sur un coffre rempli, l’accueil
+  montre dans l’ordre la recherche de la barre supérieure (la frappe bascule
+  vers la liste filtrée, état partagé et raccourci de recherche conservés),
+  les comptes récents, puis « Actions de sécurité » — les trois premières
+  catégories non vides des points d’attention, lien « Voir le bilan de
+  sécurité » conservé, bloc masqué si aucune catégorie n’est non vide, score
+  inchangé — puis seulement les actions en attente (conflits de
+  synchronisation, sauvegarde planifiée, codes de secours à renouveler,
+  synchronisation en attente ; la carte Stockage ne paraît alors seulement).
+  Le héros, les statistiques par type, la carte « Premiers pas » réduite et
+  le second bouton « Nouvel élément » disparaissent de l’accueil rempli ; le
+  bouton conservé est celui de la barre supérieure en bureau et l’onglet
+  central « + » sur mobile. Le coffre vide garde le comportement U18
+  (premiers pas complets). Dans la barre latérale, les types sans élément
+  sont regroupés sous « Autres types », repliés par défaut (préférence locale
+  à l’appareil) ; un type sort du groupe dès son premier élément, le type
+  affiché reste visible même vide sans modifier la préférence, la palette
+  ⌘K liste chaque type et le rail 64 px garde la bascule en icône seule.
+  Compteurs à zéro masqués. Format .coffre et calcul du score inchangés.
+
+
 - Import Bitwarden chiffré (E06) : l’export JSON Bitwarden protégé par un
   mot de passe dédié est lu directement dans « Importer depuis un autre
   gestionnaire ». Le mot de passe est demandé à ce moment-là, distinct du

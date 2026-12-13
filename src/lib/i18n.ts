@@ -235,6 +235,7 @@ const fr = {
   'sidebar.dashboard': 'Tableau de bord',
   'sidebar.home': 'Accueil',
   'sidebar.library': 'Bibliothèque',
+  'sidebar.otherTypes': 'Autres types',
   'sidebar.vaults': 'Coffres',
   'sidebar.vaultSelector': 'Choisir un coffre',
   'sidebar.allVaults': 'Tous les coffres',

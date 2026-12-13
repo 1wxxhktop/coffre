@@ -276,6 +276,7 @@
   gap: var(--space-3);
 }
 
+.dashboard-card__head h2,
 .dashboard-card__head h3 {
   color: var(--text-1);
   font-size: var(--text-lg);
