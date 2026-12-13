@@ -186,6 +186,22 @@ compression zlib niveau 9 de la machine de mesure.
 plus lourd, c'est cette mesure actuelle qui sert de référence.
 Relever un seuil exige une justification dans le script.
 
+#### U26 — mesure avant (13 décembre 2026, base 2cf8c94)
+
+Même machine et mêmes commandes (`bun run build`, puis `bun run budget`,
+zlib niveau 9). Le fichier principal fait 839 183 o bruts (gzip
+265 743 o) et le total premier écran 1 379 967 o (gzip 409 691 o) :
+l'objectif U26 (−25 % sur le fichier principal) vise donc
+629 387 o bruts (gzip 199 307 o). Preuve du manque :
+`COFFRE_BUDGET_SCALE=0.75 bun run budget` échoue sur les quatre
+métriques avant tout changement. Contenu probable du principal,
+d'après les sources : les deux catalogues de langue ensemble
+(`i18n.ts` 62 655 o de source dont le catalogue anglais, et
+`i18n-text.ts` 79 260 o de source, catalogue anglais seul) et
+l'écran ouvert après déverrouillage (`VaultApp.tsx` et ses imports
+statiques : accueil, barre latérale, ligne d'élément, palette,
+ponts). Les gros dialogues (`ItemDialog`, `SettingsDialog`…)
+sont déjà en `lazy()` et hors premier écran.
 ### Vitesse (100 / 1 000 / 10 000 éléments)
 
 Commande : `bun run bench:report` (`scripts/bench-report.ts`, qui
