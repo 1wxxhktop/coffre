@@ -1,9 +1,29 @@
 import { createCipheriv, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { addLogin, closeDialog, createVault, openSettings, PASSWORD } from './helpers'
 
 const EXPORT_PASSWORD = 'mot de passe d’export Bitwarden'
+
+/** Parcours assisté (U01) : aperçu, doublons par défaut, confirmation par case. */
+async function wizardImport(settings: Locator) {
+  const box = settings.locator('[data-migration-wizard]')
+  await box.getByRole('button', { name: 'Voir l’aperçu' }).click()
+  await box.getByRole('button', { name: 'Voir les doublons' }).click()
+  await box.getByRole('button', { name: 'Continuer' }).click()
+  await box
+    .locator('.checkbox')
+    .filter({ hasText: 'Je confirme' })
+    .locator('input[type="checkbox"]')
+    .check()
+  await box.getByRole('button', { name: 'Importer définitivement' }).click()
+}
+
+async function wizardChooseManager(settings: Locator, manager: RegExp) {
+  const box = settings.locator('[data-migration-wizard]')
+  await box.getByRole('radio', { name: manager }).check()
+  await box.getByRole('button', { name: 'Continuer' }).click()
+}
 
 test.describe('import et sauvegarde', () => {
   test('importe un CSV générique dans le coffre', async ({ page }) => {
@@ -16,16 +36,14 @@ test.describe('import et sauvegarde', () => {
       'Banque,https://banque.fr,client,secret2,',
     ].join('\n')
 
+    await wizardChooseManager(settings, /CSV générique/)
     await settings.locator('input[type="file"][accept*=".csv"]').setInputFiles({
       name: 'export.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from(csv),
     })
 
-    await expect(
-      settings.getByRole('button', { name: 'Importer 2 éléments' }),
-    ).toBeVisible()
-    await settings.getByRole('button', { name: 'Importer 2 éléments' }).click()
+    await wizardImport(settings)
     await expect(settings.getByText(/2 éléments ajoutés au coffre/)).toBeVisible({
       timeout: 45_000,
     })
@@ -80,26 +98,32 @@ test.describe('import et sauvegarde', () => {
       },
     }
 
+    await wizardChooseManager(settings, /Proton Pass/)
     await settings.locator('input[type="file"][accept*=".csv"]').setInputFiles({
       name: 'proton-pass.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(protonExport)),
     })
 
+    await settings.getByRole('button', { name: 'Voir l’aperçu' }).click()
     await expect(
       settings.locator('.import-summary').getByText(/JSON Proton Pass/),
     ).toBeVisible()
     await expect(
       settings.locator('.import-summary').getByText(/1 doublon/),
     ).toBeVisible()
-    await expect(
-      settings.getByRole('button', { name: 'Importer 1 élément' }),
-    ).toBeVisible()
-    await settings.getByRole('button', { name: 'Importer 1 élément' }).click()
+    await settings.getByRole('button', { name: 'Voir les doublons' }).click()
+    await settings.getByRole('button', { name: 'Continuer' }).click()
+    await settings
+      .locator('.checkbox')
+      .filter({ hasText: 'Je confirme' })
+      .locator('input[type="checkbox"]')
+      .check()
+    await settings.getByRole('button', { name: 'Importer définitivement' }).click()
     await expect(settings.getByText(/1 élément ajouté au coffre/)).toBeVisible({
       timeout: 45_000,
     })
-    await expect(settings.getByText(/1 doublon ignoré/)).toBeVisible()
+    await expect(settings.getByText(/Doublon ignoré/)).toBeVisible()
     await closeDialog(page)
 
     await expect(page.locator('.item-row').filter({ hasText: 'Proton Mail' })).toBeVisible()
@@ -133,19 +157,25 @@ test.describe('import et sauvegarde', () => {
       ],
     }
 
+    await wizardChooseManager(settings, /Enpass/)
     await settings.locator('input[type="file"][accept*=".csv"]').setInputFiles({
       name: 'enpass.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(enpassExport)),
     })
 
+    await settings.getByRole('button', { name: 'Voir l’aperçu' }).click()
     await expect(
       settings.locator('.import-summary').getByText(/JSON Enpass/),
     ).toBeVisible()
-    await expect(
-      settings.getByRole('button', { name: 'Importer 1 élément' }),
-    ).toBeVisible()
-    await settings.getByRole('button', { name: 'Importer 1 élément' }).click()
+    await settings.getByRole('button', { name: 'Voir les doublons' }).click()
+    await settings.getByRole('button', { name: 'Continuer' }).click()
+    await settings
+      .locator('.checkbox')
+      .filter({ hasText: 'Je confirme' })
+      .locator('input[type="checkbox"]')
+      .check()
+    await settings.getByRole('button', { name: 'Importer définitivement' }).click()
     await expect(settings.getByText(/1 élément ajouté au coffre/)).toBeVisible({
       timeout: 45_000,
     })
@@ -241,6 +271,7 @@ test.describe('import et sauvegarde', () => {
   }) => {
     await createVault(page)
     const settings = await openSettings(page, 'Sauvegarde et import')
+    await wizardChooseManager(settings, /Bitwarden/)
     const fileInput = settings.locator('input[type="file"][accept*=".csv"]')
 
     // Export chiffré lié au compte Bitwarden : refus explicite, aucun
@@ -323,10 +354,7 @@ test.describe('import et sauvegarde', () => {
 
     await exportPassword.fill(EXPORT_PASSWORD)
     await settings.getByRole('button', { name: 'Lire l’export protégé' }).click()
-    await expect(
-      settings.getByRole('button', { name: 'Importer 1 élément' }),
-    ).toBeVisible()
-    await settings.getByRole('button', { name: 'Importer 1 élément' }).click()
+    await wizardImport(settings)
     await expect(settings.getByText(/1 élément ajouté au coffre/)).toBeVisible({
       timeout: 45_000,
     })
