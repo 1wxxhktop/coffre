@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { exportCxf, parseCxf } from './cxf'
+import { ImportError } from './import'
 import { createPasskey, toBase64Url } from './passkeys'
 import { toBase64 } from './crypto'
 import type {
@@ -638,4 +639,12 @@ describe('CXF — types étendus', () => {
       birthDate: '1815-12-10',
     })
   })
+
+  it('refuse rapidement un document surdimensionné avant JSON.parse', async () => {
+    // Plafond aligné sur les autres formats (100 Mio) : le rejet doit
+    // précéder JSON.parse, pas en dépendre.
+    const oversized = 'x'.repeat(100 * 1024 * 1024 + 1)
+    await expect(parseCxf(oversized, 'v_big')).rejects.toThrow(ImportError)
+    await expect(parseCxf(oversized, 'v_big')).rejects.toThrow(/trop volumineux/)
+  }, 60_000)
 })

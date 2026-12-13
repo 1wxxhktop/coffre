@@ -2,6 +2,23 @@
 
 ## Non publié
 
+- Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
+  robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
+  valides, puis les abîme (flips, troncatures, tailles déclarées
+  mensongères, champs remplacés, supprimés ou dupliqués) avec un corpus
+  seedé borné en taille et en durée. Oracle : réussite éventuelle, sinon
+  erreur typée seule (KdbxError/ImportError). Deux crashs prouvés par la
+  sonde sont corrigés avec tests de régression permanents : un CXF aux
+  collections profondément imbriquées (RangeError) et un en-tête KDBX
+  VariantDictionary désaligné (RangeError). Aucun format modifié.
+  Correctifs d’audit sur la même PR : paramètres Argon2 KDBX non
+  numériques ou non entiers refusés en KdbxError avant dérivation (les
+  comparaisons sur NaN laissaient argon2 lever une erreur non typée) ;
+  extraction .1pux de export.data en streaming sur les octets réellement
+  produits (les tailles déclarées des en-têtes ne bornent plus) ;
+  fichier de clé XML enveloppé en KdbxError ; plafond d’entrée CXF
+  (100 Mio, avant JSON.parse). Tests de régression permanents par cas.
+
 - Synchronisation WebDAV des pièces jointes (S01, phase 2 — tranche 1) :
   les pièces jointes stockées en blobs chiffrés séparés suivent désormais
   la synchronisation WebDAV, comme avec un dossier partagé. Les blobs sont

@@ -29,6 +29,15 @@ const CXF_MAJOR = 1
 const CXF_MINOR = 0
 
 /**
+ * Plafond de taille du document CXF, appliqué avant JSON.parse (P14,
+ * audit). 100 Mio caractères : même ordre de grandeur que les autres
+ * formats importés (KDBX et .1pux plafonnés à 100 Mio d’octets) et que
+ * le plafond du sélecteur de fichier d’import (100 Mo dans l’UI) ; en
+ * deçà, les collections des vrais exports restent lisibles.
+ */
+export const MAX_CXF_TEXT_LENGTH = 100 * 1024 * 1024
+
+/**
  * Extension propriétaire pour les types sans équivalent CXF natif. Le nom
  * respecte `EXPORTER_RP_ID/EXTENSION_NAME` ; les autres importateurs doivent
  * l’ignorer.
@@ -704,8 +713,10 @@ function totpUriFromCxf(credential: Record<string, unknown>): string {
 
 function collectionTitles(account: Record<string, unknown>): Map<string, string[]> {
   const map = new Map<string, string[]>()
-  const walk = (raw: unknown, parents: string[]) => {
-    if (!Array.isArray(raw)) return
+  // Borne de profondeur : un arbre de collections forgé ne doit pas
+  // épuiser la pile (RangeError hors ImportError, sonde P14).
+  const walk = (raw: unknown, parents: string[], depth: number) => {
+    if (!Array.isArray(raw) || depth > 100) return
     for (const entry of raw) {
       const collection = asRecord(entry)
       if (!collection) continue
@@ -719,10 +730,10 @@ function collectionTitles(account: Record<string, unknown>): Map<string, string[
         const existing = map.get(id) ?? []
         map.set(id, Array.from(new Set([...existing, ...chain])).slice(0, 30))
       }
-      walk(collection.subCollections, chain)
+      walk(collection.subCollections, chain, depth + 1)
     }
   }
-  walk(account.collections, [])
+  walk(account.collections, [], 0)
   return map
 }
 
@@ -736,6 +747,9 @@ function cxfExpiry(value: string): string {
  * `passkey` ; la clé publique COSE est recalculée localement depuis PKCS#8.
  */
 export async function parseCxf(text: string, vaultId: string): Promise<ParsedImport> {
+  if (text.length > MAX_CXF_TEXT_LENGTH) {
+    throw new ImportError('Fichier CXF trop volumineux (100 Mo maximum).')
+  }
   let raw: unknown
   try {
     raw = JSON.parse(text)
