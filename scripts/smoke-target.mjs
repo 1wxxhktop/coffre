@@ -291,6 +291,71 @@ const shortcut = `<!doctype html><html lang="fr"><body>
     </form>
   </body></html>`
 
+// A09 : connexion en deux étapes, sans rechargement (SPA). La première
+// étape ne contient que l'identifiant ; la soumission remplace le
+// formulaire par l'écran du mot de passe, qui affiche l'identifiant reçu
+// en texte et n'a aucun champ identifiant.
+const loginStepSpa = '<!doctype html><html lang="fr"><body>' +
+  '<main id="step-root">' +
+  '<h1>Connexion</h1>' +
+  '<form id="step1-form">' +
+  '<label for="step-username">Adresse e-mail</label>' +
+  '<input id="step-username" name="username" type="text" autocomplete="username" />' +
+  '<button type="submit">Suivant</button>' +
+  '</form>' +
+  '</main>' +
+  '<script>' +
+  "document.querySelector('#step1-form').addEventListener('submit', (event) => {" +
+  'event.preventDefault();' +
+  "const username = document.querySelector('#step-username').value;" +
+  'window.__coffreReceivedStep1 = username;' +
+  "document.querySelector('#step-root').innerHTML =" +
+  "'<p>Compte : <strong id=\"step-shown-user\"></strong></p>' +" +
+  "'<form id=\"step2-form\">' +" +
+  "'<label for=\"step-password\">Mot de passe</label>' +" +
+  "'<input id=\"step-password\" name=\"password\" type=\"password\" autocomplete=\"current-password\" />' +" +
+  "'<button type=\"submit\">Se connecter</button></form>';" +
+  "document.querySelector('#step-shown-user').textContent = username;" +
+  "document.querySelector('#step2-form').addEventListener('submit', (step2) => {" +
+  'step2.preventDefault();' +
+  "window.__coffreReceivedStep2 = document.querySelector('#step-password').value;" +
+  '})' +
+  '})' +
+  '</script>' +
+  '</body></html>'
+
+// A09 : même parcours avec un vrai rechargement. La première étape poste
+// vers /login-step2-reload, dont la réponse est la seconde étape (mot de
+// passe seul, identifiant reçu affiché en texte).
+const loginStep1Reload = '<!doctype html><html lang="fr"><body>' +
+  '<h1>Connexion</h1>' +
+  '<form action="/login-step2-reload" method="post">' +
+  '<label for="reload-username">Adresse e-mail</label>' +
+  '<input id="reload-username" name="username" type="text" autocomplete="username" />' +
+  '<button type="submit">Suivant</button>' +
+  '</form>' +
+  '</body></html>'
+
+const escapeHtml = (value) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+
+const loginStep2Reload = (username) =>
+  '<!doctype html><html lang="fr"><body>' +
+  '<h1>Connexion</h1>' +
+  '<p>Compte : <strong id="step-shown-user">' +
+  escapeHtml(username) +
+  '</strong></p>' +
+  '<form action="/login-done-reload" method="post" onsubmit="event.preventDefault();window.__coffreReceivedStep2=document.querySelector(\'#step-password\').value">' +
+  '<label for="step-password">Mot de passe</label>' +
+  '<input id="step-password" name="password" type="password" autocomplete="current-password" />' +
+  '<button type="submit">Se connecter</button>' +
+  '</form>' +
+  '</body></html>'
+
 const passkey = `<!doctype html><html lang="fr"><body>
     <h1>Passkey Coffre</h1>
     <button id="passkey-create" type="button">Créer une passkey</button>
@@ -430,7 +495,21 @@ const passkey = `<!doctype html><html lang="fr"><body>
 createServer((request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
   const url = request.url ?? '/'
-  if (url.startsWith('/clickjack-')) {
+  if (request.method === 'POST' && url.startsWith('/login-step2-reload')) {
+    // A09 : seconde étape après rechargement. Le corps est lu pour
+    // afficher l'identifiant reçu par la page, comme un vrai serveur.
+    const chunks = []
+    request.on('data', (chunk) => chunks.push(chunk))
+    request.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8')
+      const username = new URLSearchParams(body).get('username') ?? ''
+      response.end(loginStep2Reload(username))
+    })
+    return
+  }
+  if (url.startsWith('/login-step1-spa')) response.end(loginStepSpa)
+  else if (url.startsWith('/login-step1-reload')) response.end(loginStep1Reload)
+  else if (url.startsWith('/clickjack-')) {
     const variant = url.slice('/clickjack-'.length).split('?')[0].split('/')[0]
     response.end(clickjackForm(variant))
   } else if (url.startsWith('/register-clickjack')) response.end(registerClickjack)

@@ -1067,8 +1067,11 @@ Puis, dans Chrome ou un navigateur Chromium :
 
 Le menu s’affiche dans une iframe d’extension : la page ne peut pas lire son
 contenu. Il propose trois onglets — **Connexions**, **Cartes** et **Identités** —
-selon les champs détectés. Les connexions en plusieurs étapes réutilisent le
-dernier identifiant choisi pendant deux minutes.
+selon les champs détectés. Les connexions en plusieurs étapes sont remplies
+en deux temps : l'identifiant seul d'abord (le mot de passe n'est jamais
+envoyé à la page de première étape), puis le compte choisi est présenté en
+premier à la seconde étape, pendant deux minutes, pour le même onglet et le
+même site ; à l'enregistrement, les deux parties forment un seul compte.
 
 Après une soumission, un **bandeau d’enregistrement** apparaît en haut à droite
 de la page d’arrivée (même avec une redirection). Il vit lui aussi dans une
