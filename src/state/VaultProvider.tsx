@@ -82,7 +82,7 @@ import {
   storeVaultKey,
 } from '../lib/keychain'
 import { markExtensionOnboardingPending } from '../lib/extensionOnboarding'
-import { previewBlob } from '../lib/blobStore'
+import { previewBlob, verifyBlobPlaintext } from '../lib/blobStore'
 import {
   deleteBiometricKey,
   loadBiometricKey,
@@ -99,6 +99,7 @@ import {
 } from '../lib/shamir'
 import { clearClipboardIfLastCopied } from '../lib/clipboard'
 import {
+  davBlobIds,
   exportBlobsToDirectory,
   importBlobsFromDirectory,
   referencedBlobIds,
@@ -2903,6 +2904,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           for (let index = 0; index < binary.length; index += 1) {
             bytes[index] = binary.charCodeAt(index)
           }
+          // Aperçu complet seulement : au-delà de 16 Mio, previewBlob
+          // tronque (aperçu partiel assumé) et la vérification taille/
+          // SHA-256 des métadonnées ne s'applique pas aux octets partiels.
+          // En dessous, un même blobId aux octets divergents est détecté
+          // ici (jamais fusionné en silence par la synchronisation).
+          if (bytes.length === attachment.size || attachment.size <= 16 * 1024 * 1024) {
+            try {
+              await verifyBlobPlaintext(bytes, attachment)
+            } catch (error) {
+              bytes.fill(0)
+              throw error
+            }
+          }
           return { meta: attachment, bytes }
         }
         return openAttachment(
@@ -3700,6 +3714,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
                 'Certaines pièces jointes n’ont pas pu être envoyées au serveur WebDAV ; elles seront réessayées à la prochaine synchronisation.',
               )
             }
+            if (blobs.listingFailed) {
+              pushWarning(
+                'La liste des pièces déjà présentes sur le serveur WebDAV n’a pas pu être lue ; les téléversements ont été tentés sans cette liste, sans réécrire les pièces déjà présentes.',
+              )
+            }
           } catch {
             pushWarning(
               'Les pièces jointes n’ont pas pu être synchronisées avec le serveur WebDAV.',
@@ -3707,29 +3726,32 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           }
         }
         // Blobs des éléments et des versions archivées déchiffrées (voir
-        // referencedBlobIds) : disque plein ou conflit, aucune référence
-        // ne doit perdre son blob entre les passages.
-        const davBlobIds = async (
+        // davBlobIds dans blobStore.ts) : disque plein ou conflit, aucune
+        // référence ne doit perdre son blob entre les passages. Une
+        // version illisible pour un élément est signalée nommément dans
+        // le résultat de synchronisation au lieu d'écarter sa référence
+        // en silence ; les références courantes restent synchronisées.
+        const resolveDavBlobIds = async (
           items: VaultItem[],
           file: VaultFile,
           session: VaultSession,
         ): Promise<string[]> => {
-          const historical: AttachmentMeta[] = []
-          for (const item of items) {
-            try {
-              const versions = await listItemVersions(file, session, item.id)
-              for (const version of versions) {
-                historical.push(...(version.content.attachments ?? []))
-              }
-            } catch {
-              // Version illisible : on garde les références des éléments.
-            }
+          const { ids, unreadableItemIds } = await davBlobIds(items, async (itemId) => {
+            const versions = await listItemVersions(file, session, itemId)
+            return versions.flatMap((version) => version.content.attachments ?? [])
+          })
+          if (unreadableItemIds.length > 0) {
+            const message =
+              'Les versions archivées de ' +
+              unreadableItemIds.length +
+              ' élément(s) n’ont pas pu être lues ; leurs pièces jointes n’ont pas été incluses dans la synchronisation WebDAV de ce passage.'
+            if (!warnings.includes(message)) warnings.push(message)
           }
-          return referencedBlobIds(items, historical)
+          return ids
         }
         if (davCreds) {
           await uploadDavBlobs(
-            await davBlobIds(current.items, current.file, current.session),
+            await resolveDavBlobIds(current.items, current.file, current.session),
           )
         }
 
@@ -3805,7 +3827,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           // manifeste, il est signalé et repris au passage suivant.
           if (davCreds) {
             await uploadDavBlobs(
-              await davBlobIds(opened.items, opened.file, opened.session),
+              await resolveDavBlobIds(opened.items, opened.file, opened.session),
             )
           }
           try {
@@ -3845,7 +3867,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             const blobs = await downloadWebDavBlobs(
               davCreds,
               fileId,
-              await davBlobIds(
+              await resolveDavBlobIds(
                 opened ? opened.items : current.items,
                 opened ? opened.file : current.file,
                 opened ? opened.session : current.session,
