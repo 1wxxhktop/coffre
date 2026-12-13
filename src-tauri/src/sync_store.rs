@@ -78,7 +78,7 @@ fn canonical_directory(dir: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn validate_file_id(file_id: &str) -> Result<(), String> {
+pub(crate) fn validate_file_id(file_id: &str) -> Result<(), String> {
     if file_id.is_empty()
         || file_id.len() > 80
         || !file_id

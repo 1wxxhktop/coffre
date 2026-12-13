@@ -7,6 +7,8 @@
 # harnais de test ; aucun service tiers, aucun secret.
 #
 # Prerequis : python3 et pip. Usage : scripts/webdav-test-server.sh
+# (usage manuel : PYTHONPATH=<dossier affiche>/../../lib <binaire> ;
+#  le harnais Rust positionne PYTHONPATH lui-meme.)
 set -eu
 DEST="${COFFRE_WEBDAV_HOME:-${TMPDIR:-/tmp}/coffre-webdav-test}"
 BIN="$DEST/lib/bin/wsgidav"

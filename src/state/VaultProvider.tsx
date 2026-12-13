@@ -198,6 +198,8 @@ import {
   getWebDavFile,
   listWebDavFiles,
   putWebDavFile,
+  uploadWebDavBlobs,
+  downloadWebDavBlobs,
   testWebDavConnection as testWebDavServer,
 } from '../lib/syncService'
 import { acquireVaultLock, releaseVaultLock } from '../lib/tabLock'
@@ -3618,6 +3620,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
         const ownName = syncDeviceFileName(config)
         const fileId = current.file.id
+        let davCreds: WebDavCredentials | null = null
         let io: {
           list: () => Promise<SyncFileInfo[]>
           read: (name: string) => Promise<string | null>
@@ -3628,6 +3631,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           if (!creds) {
             throw new Error('Identifiants WebDAV introuvables dans ce coffre. Configurez-les à nouveau.')
           }
+          davCreds = creds
           io = {
             list: async () =>
               (await listWebDavFiles(creds, fileId)).map((name) => ({
@@ -3668,11 +3672,37 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         }
         syncIgnoreUntilRef.current = Date.now() + 4_000
 
+        const warnings: string[] = []
+        // Blobs d’abord : le manifeste publié ensuite ne doit référencer
+        // que des pièces jointes déjà présentes côté serveur. Un échec ici
+        // est non fatal ; le passage suivant réessaie les manquants.
+        if (davCreds) {
+          try {
+            const blobs = await uploadWebDavBlobs(
+              davCreds,
+              fileId,
+              referencedBlobIds(current.items),
+            )
+            if (blobs.missingLocal.length > 0) {
+              warnings.push(
+                'Des pièces jointes référencées sont absentes de cet appareil et n’ont pas été envoyées au serveur WebDAV.',
+              )
+            }
+            if (blobs.failed.length > 0) {
+              warnings.push(
+                'Certaines pièces jointes n’ont pas pu être envoyées au serveur WebDAV ; elles seront réessayées à la prochaine synchronisation.',
+              )
+            }
+          } catch {
+            warnings.push(
+              'Les pièces jointes n’ont pas pu être synchronisées avec le serveur WebDAV.',
+            )
+          }
+        }
+
         // Snapshot local avant lecture : les autres appareils peuvent le voir
         // même si la fusion échoue ensuite.
         await io.write(ownName, serializeVault(current.file, false))
-
-        const warnings: string[] = []
         const remotes: VaultFile[] = []
         const entries = await io.list()
         for (const entry of entries) {
@@ -3760,6 +3790,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           } catch {
             warnings.push(
               'Les documents chiffrés n’ont pas pu être synchronisés avec le dossier.',
+            )
+          }
+        } else if (config.target === 'dav' && davCreds) {
+          try {
+            const blobs = await downloadWebDavBlobs(
+              davCreds,
+              fileId,
+              referencedBlobIds(opened?.items ?? current.items),
+            )
+            if (blobs.missingRemote.length > 0) {
+              warnings.push(
+                'Certaines pièces jointes référencées par le coffre sont absentes du serveur WebDAV (par exemple un coffre synchronisé avant les pièces jointes).',
+              )
+            }
+            if (blobs.failed.length > 0) {
+              warnings.push(
+                'Certaines pièces jointes n’ont pas pu être récupérées depuis le serveur WebDAV ; elles seront réessayées à la prochaine synchronisation.',
+              )
+            }
+          } catch {
+            warnings.push(
+              'Les pièces jointes distantes n’ont pas pu être récupérées depuis le serveur WebDAV.',
             )
           }
         }

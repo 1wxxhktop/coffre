@@ -2,6 +2,18 @@
 
 ## Non publié
 
+- Synchronisation WebDAV des pièces jointes (S01, phase 2 — tranche 1) :
+  les pièces jointes stockées en blobs chiffrés séparés suivent désormais
+  la synchronisation WebDAV, comme avec un dossier partagé. Les blobs sont
+  téléversés dans `Coffre/<id>/blobs/` du serveur (octets déjà chiffrés,
+  jamais supprimés ni réécrits lorsqu’ils y sont déjà), avant l’écriture
+  du manifeste ; une coupure entre les blobs et le manifeste se termine au
+  passage suivant, sans perte. Un coffre synchronisé avant cette phase
+  peut référencer des pièces jointes absentes du serveur : la
+  synchronisation le signale au lieu d’échouer. Format `.coffre` et
+  protocole de manifestes inchangés. Reste pour S01 : conflit avancé,
+  disque plein et ancien appareil (plusieurs PR prévues).
+
 - Assistant de migration (U01) : « Réglages → Sauvegarde et import » ouvre
   sur un assistant en sept étapes — choisir son ancien gestionnaire (les
   16 sources connues, plus « Je ne sais pas / autre CSV »), voir comment
