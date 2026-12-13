@@ -171,12 +171,15 @@ export function ItemRow({
       className={`item-row item-row--${item.type} ${
         item.deletedAt ? 'item-row--trash' : ''
       } ${selected ? 'is-selected' : ''}`}
-      onClick={() => {
+      onClick={(event) => {
         if (longPressRef.current) {
           longPressRef.current = false
           return
         }
         onSelect()
+        // WebKit/Safari ne focalise pas un bouton au clic : sans ceci, les
+        // flèches de la liste restent muets après un clic sur une ligne.
+        event.currentTarget.focus({ preventScroll: true })
       }}
       onPointerDown={(event) => startLongPress(event.pointerType)}
       onPointerUp={clearLongPress}

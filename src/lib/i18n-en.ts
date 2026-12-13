@@ -419,7 +419,6 @@ export const en: Record<MessageKey, string> = {
   'vault.trash': 'Trash',
   'vault.trashNotice': 'Trash items remain encrypted and can be restored.',
   'vault.emptyTrash': 'Empty trash',
-  'vault.loadMore': 'Show the next 200 items',
   'vault.emptyTrash.title': 'Trash is empty',
   'vault.emptyTrash.copy':
     'Deleted items will appear here. You can restore them or delete them permanently.',
