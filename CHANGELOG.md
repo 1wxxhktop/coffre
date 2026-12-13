@@ -53,6 +53,17 @@
 
 
 
+- Pièces jointes 1Password (E05) : les exports `.1pux` importent aussi leurs
+  fichiers (entrées `files/<documentId>__…`, référencées par
+  `documentAttributes` ou par un champ fichier de section) dans les pièces
+  jointes de l’élément correspondant, chiffrées comme les autres. Bornes
+  alignées sur le modèle du coffre (5 Mo par pièce jointe, 10 par élément,
+  25 Mo par élément, 50 Mo au total importé), extraction comptée pendant la
+  décompression, entrées en traversée (`../`) et références non sûres
+  refusées, taille annoncée vérifiée. Une pièce jointe absente, corrompue ou
+  trop grosse est refusée nommément dans le rapport d’import, sans bloquer le
+  reste. Format `.coffre` inchangé.
+
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
   son poids brut (839 183 → 367 326 o ; gzip 265 743 → 102 976 o). Les
   catalogues anglais et l’écran du coffre déverrouillé sont chargés à la

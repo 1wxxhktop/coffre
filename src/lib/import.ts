@@ -77,11 +77,27 @@ export function importSourceLabel(source: ImportSource): string {
   return SOURCE_LABELS[source]
 }
 
+/**
+ * Pièce jointe importée en mémoire, pas encore chiffrée par le coffre.
+ * `itemIndex` désigne l’élément de `ParsedImport.items` qui la reçoit.
+ * Les octets ne sont jamais sérialisés dans le brouillon : ils sont chiffrés
+ * comme pièces jointes du coffre au moment de l’import, puis seul le
+ * contenu chiffré est conservé. Aucun format de fichier n’est modifié.
+ */
+export interface ImportedAttachment {
+  itemIndex: number
+  name: string
+  mime: string
+  bytes: Uint8Array
+}
+
 export interface ParsedImport {
   format: ImportFormat
   source: ImportSource
   items: ItemDraft[]
   warnings: string[]
+  /** Pièces jointes prêtes à chiffrer (formats qui en portent, ex. `.1pux`). */
+  attachments?: ImportedAttachment[]
 }
 
 export const MAX_IMPORT_ITEMS = 5_000

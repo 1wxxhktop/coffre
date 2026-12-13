@@ -389,8 +389,20 @@ converti en brouillons, puis chiffré par le coffre de destination.
   avec le mot de passe saisi pour l’export, distinct du mot de passe maître.
 - Les exports chiffrés d’autres gestionnaires détectés par le parseur générique
   sont refusés avec le nom du gestionnaire concerné.
-  Une archive `.1pux` est lue en mémoire ; ses pièces jointes binaires ne sont
-  pas importées.
+  Une archive `.1pux` est lue entièrement en mémoire : les entrées
+  `files/<documentId>__<nom>` référencées par l’élément (attribut
+  `documentAttributes` ou champ fichier de section) sont extraites en
+  décompression bornée — streaming compté octet par octet, contre les bombes
+  zip — et chiffrées comme les pièces jointes de l’élément correspondant, dans
+  les limites du modèle de pièces jointes du coffre (5 Mo par pièce jointe,
+  10 par élément, 25 Mo par élément, 50 Mo de pièces jointes importées au
+  total). Seules les entrées plates directement sous `files/` sont admises :
+  une entrée en traversée (`../`, sous-dossier), un `documentId` non sûr ou
+  un nom illisible est refusé, et aucun nom d’entrée ne sert de chemin de
+  sortie. La taille annoncée de chaque fichier (`decryptedSize`) est vérifiée
+  sur le contenu lu. Une pièce jointe absente, corrompue ou au-delà des bornes
+  est refusée nommément dans le rapport d’import, sans bloquer l’import du
+  reste ; les octets bruts ne sont conservés nulle part après chiffrement.
 - Les doublons sont détectés localement (même type et mêmes informations
   d’identification) et peuvent être ignorés avant l’import.
 - Les données importées restent en clair dans la mémoire du navigateur pendant

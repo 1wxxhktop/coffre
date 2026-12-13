@@ -563,12 +563,30 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const runSourceImport = async () => {
     if (!sourceItems || sourceImportCount === 0) return
     const drafts = skipDuplicates ? sourcePreview.items : sourceItems.items
+    const importedAttachments = (sourceItems.attachments ?? []).flatMap(
+      (attachment) => {
+        const sourceDraft = sourceItems.items[attachment.itemIndex]
+        const targetIndex = sourceDraft ? drafts.indexOf(sourceDraft) : -1
+        return targetIndex >= 0
+          ? [{ ...attachment, itemIndex: targetIndex }]
+          : []
+      },
+    )
+    const droppedAttachments =
+      (sourceItems.attachments?.length ?? 0) - importedAttachments.length
     setSourceBusy(true)
     setSourceError(null)
     try {
-      const report = await importItems(drafts)
+      const report = await importItems(drafts, importedAttachments)
       setSourceReport({
         ...report,
+        warnings:
+          droppedAttachments > 0
+            ? [
+                ...report.warnings,
+                `${droppedAttachments} pièce${droppedAttachments > 1 ? 's' : ''} jointe${droppedAttachments > 1 ? 's' : ''} attachée${droppedAttachments > 1 ? 's' : ''} à des doublons ignorés non importée${droppedAttachments > 1 ? 's' : ''}.`,
+              ]
+            : report.warnings,
         duplicates: skipDuplicates ? sourcePreview.duplicates.length : 0,
       })
       toast(

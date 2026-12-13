@@ -128,6 +128,7 @@ import {
   createEmergencyRecord,
   createShamirEmergencyRecord,
 } from '../lib/emergencyVault'
+import type { ImportedAttachment } from '../lib/import'
 import {
   createSharedVaultPackage,
   openSharedVaultPackage,
@@ -366,7 +367,10 @@ interface VaultContextValue extends ProviderState {
     item: VaultItem,
     attachment: AttachmentMeta,
   ) => Promise<{ meta: AttachmentMeta; bytes: Uint8Array }>
-  importItems: (drafts: ItemDraft[]) => Promise<ImportResult>
+  importItems: (
+    drafts: ItemDraft[],
+    importedAttachments?: ImportedAttachment[],
+  ) => Promise<ImportResult>
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   setRecoveryPhrase: (phrase: string | null) => Promise<void>
   recoverWithPhrase: (phrase: string, newPassword: string) => Promise<void>
@@ -2910,11 +2914,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const importItems = useCallback(
-    (drafts: ItemDraft[]) =>
+    (drafts: ItemDraft[], importedAttachments: ImportedAttachment[] = []) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
-        if (drafts.length === 0) return { imported: 0, warnings: [] }
+        if (drafts.length === 0) {
+          return {
+            imported: 0,
+            warnings: importedAttachments.map(
+              (imported) =>
+                `Pièce jointe « ${imported.name} » non importée : élément de destination introuvable dans le lot.`,
+            ),
+          }
+        }
         if (drafts.length > 5_000) {
           throw new VaultValidationError('Import limité à 5 000 éléments à la fois')
         }
@@ -2923,11 +2935,46 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         let draft = current.file
         const created: VaultItem[] = []
         const warnings: string[] = []
+        const attachmentsByItem = new Map<number, ImportedAttachment[]>()
+        for (const imported of importedAttachments) {
+          if (imported.itemIndex < 0 || imported.itemIndex >= drafts.length) {
+            warnings.push(
+              `Pièce jointe « ${imported.name} » non importée : élément de destination introuvable dans le lot.`,
+            )
+            continue
+          }
+          const grouped = attachmentsByItem.get(imported.itemIndex) ?? []
+          grouped.push(imported)
+          attachmentsByItem.set(imported.itemIndex, grouped)
+        }
 
-        for (const itemDraft of drafts) {
+        for (let index = 0; index < drafts.length; index += 1) {
+          const itemDraft = drafts[index]
           try {
-            const result = await createItem(draft, current.session, itemDraft)
+            let result = await createItem(draft, current.session, itemDraft)
             draft = result.file
+            for (const imported of attachmentsByItem.get(index) ?? []) {
+              try {
+                const withAttachment = await addAttachmentToFile(
+                  draft,
+                  current.session,
+                  result.item,
+                  {
+                    name: imported.name,
+                    mime: imported.mime,
+                    bytes: imported.bytes,
+                  },
+                )
+                draft = withAttachment.file
+                result = { file: draft, item: withAttachment.item }
+              } catch (error) {
+                warnings.push(
+                  `« ${itemDraft.title || 'Sans titre'} » : pièce jointe « ${imported.name} » non importée : ${
+                    error instanceof Error ? error.message : 'import impossible'
+                  }`,
+                )
+              }
+            }
             created.push(result.item)
           } catch (error) {
             warnings.push(
@@ -2935,6 +2982,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
                 error instanceof Error ? error.message : 'import impossible'
               }`,
             )
+            for (const imported of attachmentsByItem.get(index) ?? []) {
+              warnings.push(
+                `« ${itemDraft.title || 'Sans titre'} » : pièce jointe « ${imported.name} » non importée : élément non importé.`,
+              )
+            }
           }
         }
 
