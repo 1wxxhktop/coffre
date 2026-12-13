@@ -4,9 +4,11 @@
 
 - Extension (A16) : le menu de champ est utilisable entièrement au clavier.
   Flèche bas depuis le champ (seule touche interceptée quand le menu est
-  fermé, sans modification) pour y entrer, flèches haut/bas et Home/End
-  pour choisir (sélection annoncée aux lecteurs d’écran, même motif listbox
-  que le popup), Entrée pour remplir par le même chemin que le clic — preuve
+  fermé, sans modification, hors composition IME et répétition de touche)
+  pour y entrer, flèches haut/bas et Home/End pour choisir (sélection
+  annoncée aux lecteurs d’écran, même motif listbox que le popup), Entrée
+  sur l’option pour remplir par le même chemin que le clic (sur un bouton
+  ou un lien de l’option, le comportement natif prime) — preuve
   de visibilité P16 et confirmation des cartes/identités inchangées —,
   Échap pour refermer et rendre le focus au champ. Aucune nouvelle
   permission, format inchangé.

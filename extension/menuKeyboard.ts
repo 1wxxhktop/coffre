@@ -15,6 +15,10 @@ export interface MenuKeyLike {
   ctrlKey: boolean
   metaKey: boolean
   shiftKey: boolean
+  /** Composition IME en cours (saisie en japonais, chinois, coréen…). */
+  isComposing: boolean
+  /** Répétition automatique d'une touche maintenue. */
+  repeat: boolean
 }
 
 /**
@@ -36,7 +40,9 @@ export function fieldMenuEntry(
     !event.altKey &&
     !event.ctrlKey &&
     !event.metaKey &&
-    !event.shiftKey
+    !event.shiftKey &&
+    !event.isComposing &&
+    !event.repeat
   )
 }
 

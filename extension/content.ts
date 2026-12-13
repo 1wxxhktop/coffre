@@ -1022,7 +1022,7 @@ function handleFieldMenuKeydown(event: KeyboardEvent): void {
   event.preventDefault()
   event.stopPropagation()
   menu.iframe.contentWindow?.postMessage(
-    { type: 'coffre-menu-keyboard-enter' },
+    { type: 'coffre-menu-keyboard-enter', token: menu.token },
     MENU_ORIGIN,
   )
   menu.iframe.focus()

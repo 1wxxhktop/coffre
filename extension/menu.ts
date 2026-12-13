@@ -872,6 +872,25 @@ function handleMenuKeydown(event: KeyboardEvent): void {
   }
 
   if (event.key === 'Enter' && (inResults || (inSearch && activeIndex >= 0))) {
+    // Entrée sur un contrôle interactif descendant de l'option (bouton
+    // d'expansion, bouton « Remplir », lien des détails…) : le comportement
+    // natif de ce contrôle prime — ni remplissage par l'option, ni
+    // preventDefault. Entrée sur l'option elle-même (ou la recherche avec
+    // une sélection) remplit comme un clic.
+    const option =
+      target instanceof HTMLElement
+        ? target.closest('[role="option"]')
+        : null
+    if (option && target instanceof HTMLElement) {
+      const interactive = target.closest('button, a')
+      if (
+        target !== option &&
+        interactive &&
+        option.contains(interactive)
+      ) {
+        return
+      }
+    }
     const entry = resultEntries[activeIndex]
     if (entry) {
       event.preventDefault()
@@ -884,8 +903,12 @@ function init() {
   document.addEventListener('keydown', handleMenuKeydown)
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent || query.mode === 'save') return
-    const data = event.data as { type?: string }
+    const data = event.data as { type?: string; token?: string }
     if (data?.type !== 'coffre-menu-keyboard-enter') return
+    // La source seule est forgeable par un script de la page parente :
+    // seul le content script connaît le jeton de cette surface (posé dans
+    // l'URL du menu). Tout message sans ce jeton exact est ignoré.
+    if (!MENU_TOKEN || data.token !== MENU_TOKEN) return
     if (panel.hidden) {
       keyboardEntryPending = true
       openPanel()
