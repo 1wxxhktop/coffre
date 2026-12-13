@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fixtureBase64 from './__fixtures__/NewDatabaseBrowser.kdbx.b64?raw'
-import { KdbxError, readKdbx, writeKdbx } from './kdbx'
+import { KdbxError, parseKeePassXml, readKdbx, writeKdbx } from './kdbx'
 import type { LoginItem, NoteItem, RecoveryCodesItem, VaultItem } from './types'
 
 const NOW = '2026-11-08T10:00:00.000Z'
@@ -175,5 +175,33 @@ describe('KDBX 4', () => {
     await expect(
       writeKdbx({ password: 'correct', items: [] as VaultItem[], kdf: FAST_KDF }),
     ).rejects.toThrow(KdbxError)
+  })
+})
+
+
+describe('parseKeePassXml — bornes XML (sondes P18)', () => {
+  const doc = (inner: string) =>
+    `<?xml version="1.0" encoding="utf-8"?><KeePassFile><Meta><Generator>test</Generator></Meta><Root>${inner}</Root></KeePassFile>`
+  it('rejette proprement une imbrication profonde', () => {
+    let groups =
+      '<Entry><String><Key>Title</Key><Value>profond</Value></String></Entry>'
+    for (let i = 0; i < 500; i += 1) {
+      groups = `<Group><Name>n${i}</Name>${groups}</Group>`
+    }
+    expect(() => parseKeePassXml(doc(groups), 'v1')).toThrow(KdbxError)
+  })
+  it('borne les expansions d’entités imbriquées (billion laughs)', () => {
+    const entities = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      .map((n) =>
+        `<!ENTITY e${n} "${n === 0 ? '0123456789' : Array(10).fill(`&e${n - 1};`).join('')}">`,
+      )
+      .join('')
+    const xml =
+      `<?xml version="1.0"?><!DOCTYPE KeePassFile [${entities}]>` +
+      '<KeePassFile><Meta><Generator>test</Generator></Meta><Root><Group><Name>r</Name>' +
+      '<Entry><String><Key>Title</Key><Value>&e8;</Value></String>' +
+      '<String><Key>UserName</Key><Value>ada</Value></String></Entry></Group></Root></KeePassFile>'
+    const result = parseKeePassXml(xml, 'v1')
+    expect(String(result.items[0]?.title ?? '').length).toBeLessThan(1000)
   })
 })

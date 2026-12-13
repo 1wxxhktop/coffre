@@ -1340,4 +1340,53 @@ mod tests {
             base64_std(&decode_std(&initiator.public_key).unwrap())
         );
     }
+
+    #[test]
+    fn une_trame_alteree_par_un_intermediaire_est_rejetee() {
+        // Relais MITM sur boucle locale : le handshake Noise passe intact,
+        // puis un octet de la première trame chiffrée est retourné. Le
+        // répondeur doit rejeter la trame (échec d’authentification Noise).
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let responder_port = listener.local_addr().unwrap().port();
+        let responder = test_identity();
+        let initiator = test_identity();
+
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut stream = handshake_stream(stream, &responder, false).unwrap();
+            stream.read_frame()
+        });
+
+        let mitm_listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mitm_port = mitm_listener.local_addr().unwrap().port();
+        let mitm = std::thread::spawn(move || {
+            let (mut client_side, _) = mitm_listener.accept().unwrap();
+            let mut server_side = TcpStream::connect(("127.0.0.1", responder_port)).unwrap();
+            let relay = |from: &mut TcpStream, to: &mut TcpStream, count: usize| {
+                let mut buffer = vec![0u8; count];
+                from.read_exact(&mut buffer).unwrap();
+                to.write_all(&buffer).unwrap();
+            };
+            relay(&mut client_side, &mut server_side, NOISE_MSG1_LEN);
+            relay(&mut server_side, &mut client_side, NOISE_MSG2_LEN);
+            relay(&mut client_side, &mut server_side, NOISE_MSG3_LEN);
+            let mut length = [0u8; 4];
+            client_side.read_exact(&mut length).unwrap();
+            server_side.write_all(&length).unwrap();
+            let size = u32::from_be_bytes(length) as usize;
+            let mut chunk = vec![0u8; size];
+            client_side.read_exact(&mut chunk).unwrap();
+            let last = chunk.len() - 1;
+            chunk[last] ^= 0xff;
+            server_side.write_all(&chunk).unwrap();
+            server_side.flush().unwrap();
+        });
+
+        let stream = TcpStream::connect(("127.0.0.1", mitm_port)).unwrap();
+        let mut stream = handshake_stream(stream, &initiator, true).unwrap();
+        stream.write_frame(b"message authentifie").unwrap();
+        let result = server.join().unwrap();
+        assert!(result.is_err(), "trame altérée acceptée : {result:?}");
+        mitm.join().unwrap();
+    }
 }

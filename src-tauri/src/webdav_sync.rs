@@ -1304,4 +1304,27 @@ mod tests {
             );
         });
     }
+    #[test]
+    fn redirection_ne_transmet_pas_authorization_a_une_autre_origine() {
+        tauri::async_runtime::block_on(async {
+            let (target_url, target_requests) =
+                stub(1, |_| http_head("200 OK", "ETag: \"v9\"\r\n", "OK"));
+            let redirect_target = target_url.clone();
+            let (url, _requests) = stub(1, move |_| {
+                http_head("302 Found", &format!("Location: {redirect_target}\r\n"), "")
+            });
+            // codeql[rust/hard-coded-cryptographic-value]
+            let _result = webdav_get(url, "alice".into(), "secret".into()).await;
+            let recorded = target_requests.lock().unwrap();
+            let forwarded = recorded
+                .iter()
+                .any(|r| r.to_ascii_lowercase().contains("authorization: basic"));
+            assert!(
+                !forwarded,
+                "l'en-tete Authorization ne doit pas suivre une redirection vers une autre origine : {:?}",
+                recorded
+            );
+        });
+    }
+
 }

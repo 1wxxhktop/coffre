@@ -19,6 +19,15 @@
   protocole de manifestes inchangés. Reste pour S01 : conflit avancé,
   disque plein et ancien appareil (plusieurs PR prévues).
 
+- Revue d’attaque interne P18 (13 décembre 2026,
+  docs/AUDIT-P18-2026-12-13.md) : les cinq surfaces du périmètre d’audit
+  (pont natif, extension, synchronisation, partage, imports) ont été
+  passées en revue et les correctifs des audits internes 0.8.0/0.12.0
+  retestés. Aucun constat grave. Un écart mineur corrigé : une date
+  d’expiration illisible dans un fichier de partage hors ligne est
+  désormais refusée au lieu d’être ignorée (test de non-régression).
+
+
 - Assistant de migration (U01) : « Réglages → Sauvegarde et import » ouvre
   sur un assistant en sept étapes — choisir son ancien gestionnaire (les
   16 sources connues, plus « Je ne sais pas / autre CSV »), voir comment
