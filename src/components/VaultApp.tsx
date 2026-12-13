@@ -244,6 +244,7 @@ export function VaultApp() {
   )
   const savedScrollRef = useRef({ scope: '', top: 0 })
   const pendingFocusRef = useRef<string | null>(null)
+  const pendingFoundCountRef = useRef(0)
   // Dernière ligne focalisée (id + index dans la liste filtrée) et
   // horodatage du dernier défilement manuel (molette/tactile) : si la
   // ligne focalisée sort de la fenêtre pendant ce défilement, le focus
@@ -307,6 +308,11 @@ export function VaultApp() {
     const scope = listScopeRef.current
     const top = Math.max(0, pane.scrollTop - listBaseOffset())
     savedScrollRef.current = { scope, top: pane.scrollTop }
+    // Saut clavier en attente : la position réelle du panneau peut être
+    // clampée avant l expansion des hauteurs mesurées (WebKit) ; ne pas
+    // écraser la cible du saut avec cette position transitoire. Un geste
+    // manuel annule le saut (onManualListScroll), le garde-fou tombe.
+    if (pendingFocusRef.current) return
     const viewport = pane.clientHeight
     setListScroll((previous) =>
       previous.scope === scope && previous.top === top && previous.viewport === viewport
@@ -1086,9 +1092,30 @@ export function VaultApp() {
       '[data-item-id="' + CSS.escape(id) + '"]'
     const el = listRef.current.querySelector<HTMLElement>(selector)
     if (el) {
-      pendingFocusRef.current = null
       el.focus({ preventScroll: true })
+      // La mesure des hauteurs qui suit peut encore exclure la ligne
+      // (offsets recalculés) : ne solder le saut qu'après deux passages
+      // consécutifs avec la ligne rendue, sinon l'effet la recherchera.
+      pendingFoundCountRef.current += 1
+      if (pendingFoundCountRef.current >= 2) {
+        pendingFocusRef.current = null
+        pendingFoundCountRef.current = 0
+      }
+      return
     }
+    pendingFoundCountRef.current = 0
+    const entryIndex = listEntries.entryIndexById.get(id)
+    const pane = listPaneRef.current
+    if (entryIndex === undefined || !pane) return
+    const wanted = Math.max(0, listOffsets[entryIndex] - 8)
+    pane.scrollTop = wanted + listBaseOffset()
+    setListScroll((previous) =>
+      previous.scope === listScopeRef.current &&
+      previous.top === wanted &&
+      previous.viewport === pane.clientHeight
+        ? previous
+        : { scope: listScopeRef.current, top: wanted, viewport: pane.clientHeight },
+    )
   })
 
   // Focus perdu au démontage : pendant un défilement manuel (molette ou
@@ -1697,6 +1724,7 @@ export function VaultApp() {
     // Ligne hors fenêtre : sauter à son entrée, puis la focaliser dès
     // que le rendu l’a incluse (effet sur pendingFocusRef).
     pendingFocusRef.current = target.id
+    pendingFoundCountRef.current = 0
     const entryIndex = listEntries.entryIndexById.get(target.id)
     const pane = listPaneRef.current
     if (pane && entryIndex !== undefined) {
