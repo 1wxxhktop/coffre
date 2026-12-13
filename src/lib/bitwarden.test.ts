@@ -403,3 +403,31 @@ describe('export Bitwarden protégé par mot de passe (E06)', () => {
     expect(bitwardenEncryptedKind('pas du JSON')).toBeNull()
   })
 })
+
+describe('bitwardenEncryptedKind — marqueurs Bitwarden requis', () => {
+  it('ne classe pas un JSON chiffré autre (forme Proton) comme lié au compte', () => {
+    expect(
+      bitwardenEncryptedKind(JSON.stringify({ encrypted: true, vaults: {} })),
+    ).toBeNull()
+  })
+  it('classe un export protégé avec marqueurs Bitwarden', () => {
+    const text = JSON.stringify({
+      encrypted: true,
+      passwordProtected: true,
+      salt: 'AAAAAAAAAAAAAAAAAAAAAA==',
+      kdfType: 0,
+      encKeyValidation_DO_NOT_EDIT: '2.x|y|z',
+      data: '2.x|y|z',
+    })
+    expect(bitwardenEncryptedKind(text)).toBe('password-protected')
+  })
+  it('classe un export lié au compte avec marqueurs Bitwarden', () => {
+    const text = JSON.stringify({
+      encrypted: true,
+      passwordProtected: false,
+      encKeyValidation_DO_NOT_EDIT: '2.x|y|z',
+      data: '2.x|y|z',
+    })
+    expect(bitwardenEncryptedKind(text)).toBe('account-restricted')
+  })
+})

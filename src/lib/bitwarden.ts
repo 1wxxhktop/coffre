@@ -111,13 +111,22 @@ export function bitwardenEncryptedKind(text: string): BitwardenEncryptedKind | n
     return null
   }
   if (!isRecord(data) || data.encrypted !== true) return null
+  // Marqueurs d'un export Bitwarden chiffré ; sans eux (autre
+  // gestionnaire chiffré), ne pas classer : le détecteur d'import
+  // générique produit alors le refus adapté à ce gestionnaire.
+  const hasBwMarkers =
+    typeof data.salt === 'string' ||
+    typeof data.encKeyValidation_DO_NOT_EDIT === 'string' ||
+    (typeof data.data === 'string' &&
+      ('kdfIterations' in data || 'kdfType' in data || 'passwordProtected' in data))
+  if (!hasBwMarkers) return null
   return data.passwordProtected === true ? 'password-protected' : 'account-restricted'
 }
 
 function assertIntegerInRange(label: string, value: unknown, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
     throw new ImportError(
-      'Paramètres de dérivation de l’export Bitwarden hors limites de sécurité (' + label + ').',
+      'Paramètres de dérivation de l’export Bitwarden hors limites acceptées par Coffre (' + label + ').',
     )
   }
   return value
@@ -393,12 +402,13 @@ export async function decryptBitwardenPasswordExport(
   text: string,
   password: string,
 ): Promise<string> {
-  if (
-    typeof password !== 'string' ||
-    password.length === 0 ||
-    utf8(password).length > BITWARDEN_KDF_LIMITS.passwordMaxBytes
-  ) {
+  if (typeof password !== 'string' || password.length === 0) {
     throw new ImportError('Saisissez le mot de passe dédié de l’export Bitwarden.')
+  }
+  if (utf8(password).length > BITWARDEN_KDF_LIMITS.passwordMaxBytes) {
+    throw new ImportError(
+      'Mot de passe dédié de l’export Bitwarden trop long (4096 octets maximum).',
+    )
   }
 
   // Bornes et formats entièrement validés avant la dérivation.
