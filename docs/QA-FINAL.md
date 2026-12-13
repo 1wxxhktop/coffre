@@ -256,8 +256,8 @@ l'ancienne langue entièrement affichée tant que la nouvelle n'est pas
 prête (repli français cohérent en cas d'échec du chunk). L'écran ouvert
 après déverrouillage (`VaultApp` et son accueil, sa barre latérale, sa
 liste et ses ponts) passe en `lazy()` dans `App.tsx`, avec l'écran de
-chargement existant en repli. Les trois chunks (`VaultApp` 202,06 Ko,
-`i18n-en` 26,45 Ko, `i18n-text-en` 72,77 Ko au sens Vite) sont précachés
+chargement existant en repli. Les trois chunks (`VaultApp` 210,99 Ko,
+`i18n-en` 26,60 Ko, `i18n-text-en` 76,16 Ko au sens Vite) sont précachés
 par le service worker (38 entrées contre 34 avant) : aucun réseau n'est
 attendu, y compris hors ligne au premier lancement.
 
