@@ -1,5 +1,13 @@
 import { useRef } from 'react'
-import { CalendarClock, Check, Paperclip, ShieldAlert, Star } from 'lucide-react'
+import {
+  AlertTriangle,
+  CalendarClock,
+  Check,
+  Copy,
+  Paperclip,
+  ShieldAlert,
+  Star,
+} from 'lucide-react'
 import { ItemIcon } from './ItemIcon'
 import { useI18n } from '../state/I18nProvider'
 import { pluralKey, type MessageKey } from '../lib/i18n'
@@ -25,6 +33,71 @@ const ISSUE_KEYS: Record<ItemSecurityIssue['category'], MessageKey> = {
   old: 'security.issue.old',
   incomplete: 'security.issue.incomplete',
   duplicates: 'security.issue.duplicates',
+}
+
+/**
+ * U17 — alertes calmes dans la liste : badge seulement pour un mot de passe
+ * compromis, faible ou réutilisé. Les autres catégories restent dans la
+ * fiche, le bilan de sécurité et les listes filtrées ouvertes depuis ce bilan.
+ *
+ * Le niveau ne repose pas sur la seule couleur : chaque catégorie a sa
+ * propre icône, son libellé court traduit et sa forme de bordure
+ * (breached : pleine forte et texte en capitales ; weak : pleine ;
+ * reused : tirets). `severity` distingue breached (critique) des deux autres.
+ */
+export const LIST_BADGE_CATEGORIES = ['breached', 'weak', 'reused'] as const
+
+export type ListBadgeCategory = (typeof LIST_BADGE_CATEGORIES)[number]
+
+export interface ListBadgeDescriptor {
+  category: ListBadgeCategory
+  severity: 'critical' | 'warning'
+  icon: 'shield-alert' | 'triangle-alert' | 'copy'
+  /** Libellé court visible, texte source traduit via i18n-text. */
+  shortLabel: string
+  labelKey: MessageKey
+}
+
+const LIST_BADGE_ICONS = {
+  'shield-alert': ShieldAlert,
+  'triangle-alert': AlertTriangle,
+  copy: Copy,
+} as const
+
+const LIST_BADGE_DESCRIPTORS: Record<
+  ListBadgeCategory,
+  Omit<ListBadgeDescriptor, 'category'>
+> = {
+  breached: {
+    severity: 'critical',
+    icon: 'shield-alert',
+    shortLabel: 'Compromis',
+    labelKey: ISSUE_KEYS.breached,
+  },
+  weak: {
+    severity: 'warning',
+    icon: 'triangle-alert',
+    shortLabel: 'Faible',
+    labelKey: ISSUE_KEYS.weak,
+  },
+  reused: {
+    severity: 'warning',
+    icon: 'copy',
+    shortLabel: 'Réutilisé',
+    labelKey: ISSUE_KEYS.reused,
+  },
+}
+
+/** Badge de liste pour un problème, ou `null` s'il ne doit pas s'afficher. */
+export function listBadgeForIssue(
+  issue: ItemSecurityIssue | null | undefined,
+): ListBadgeDescriptor | null {
+  if (!issue) return null
+  if (!(LIST_BADGE_CATEGORIES as readonly string[]).includes(issue.category)) {
+    return null
+  }
+  const category = issue.category as ListBadgeCategory
+  return { category, ...LIST_BADGE_DESCRIPTORS[category] }
 }
 
 const TYPE_KEYS: Record<VaultItem['type'], MessageKey> = {
@@ -66,7 +139,9 @@ export function ItemRow({
   onSelect,
   onLongPress,
 }: ItemRowProps) {
-  const { t, intl } = useI18n()
+  const { t, tt, intl } = useI18n()
+  const badge = listBadgeForIssue(issue)
+  const BadgeIcon = badge ? LIST_BADGE_ICONS[badge.icon] : null
   const expiry = item.deletedAt ? null : nextExpiry(item)
   const showExpiry = Boolean(expiry && expiry.daysLeft <= EXPIRY_HORIZON_DAYS)
   const timerRef = useRef<number | null>(null)
@@ -154,13 +229,17 @@ export function ItemRow({
             {expiryBadgeLabel(expiry.daysLeft)}
           </span>
         )}
-        {issue && (
-          <span className="item-row__issue" title={t(ISSUE_KEYS[issue.category])}>
-            <ShieldAlert size={11} aria-hidden="true" />
+        {badge && BadgeIcon && (
+          <span
+            className={`item-row__issue item-row__issue--${badge.category}`}
+            title={t(badge.labelKey)}
+            data-severity={badge.severity}
+          >
+            <BadgeIcon size={11} aria-hidden="true" />
             <span className="item-row__issue-label" aria-hidden="true">
-              {issue.shortLabel}
+              {tt(badge.shortLabel)}
             </span>
-            <span className="sr-only">{t(ISSUE_KEYS[issue.category])}</span>
+            <span className="sr-only">{t(badge.labelKey)}</span>
           </span>
         )}
         {showVault && <span className="item-row__vault">{vaultName}</span>}

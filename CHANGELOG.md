@@ -37,6 +37,21 @@
   est rempli. Une erreur dans un champ replié déplie la section et y place
   le focus. Les autres types gardent leur structure. Format inchangé.
 
+- Alertes plus calmes (U17) : dans la liste, badge seulement pour un mot de
+  passe compromis (« Compromis », bouclier, bordure pleine forte et texte en
+  capitales), faible (« Faible », triangle) ou réutilisé (« Réutilisé », copie,
+  bordure en tirets) — le niveau se distingue par l'icône, le libellé traduit
+  et la forme, pas par la seule couleur ; les autres catégories (sans 2FA,
+  ancien, HTTP, incomplet…) n'ont plus de badge de liste mais restent dans la
+  fiche, le bilan de sécurité et les listes filtrées ouvertes depuis ce bilan.
+  En fiche, un mot de passe faible est dit une fois sous le mot de passe
+  (bandeau avec « Générer » en action principale ; la jauge et la ligne
+  « Robustesse » du bloc Sécurité ne le répètent plus) ; le bloc Sécurité
+  garde ancienneté, réutilisation, fuites connues et double authentification.
+  « Sans 2FA » devient une suggestion neutre (icône info, plus d'alerte
+  orange), dans le bandeau comme dans le bloc Sécurité. Score et contenu du
+  bilan inchangés (calcul de `security.ts` non touché).
+
 - Extension (P20, constat EXT-03) : le mode Web exige désormais un
   appairage. L’application Web et l’extension dérivent une clé de session
   (ECDH P-256 / HKDF / AES-GCM, primitives du pont natif) après autorisation

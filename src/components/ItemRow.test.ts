@@ -12,7 +12,7 @@ vi.mock('../state/I18nProvider', () => ({
   }),
 }))
 
-import { ItemRow } from './ItemRow'
+import { ItemRow, LIST_BADGE_CATEGORIES, listBadgeForIssue } from './ItemRow'
 import type { ItemSecurityIssue } from '../lib/security'
 import type { LoginItem } from '../lib/types'
 
@@ -109,6 +109,43 @@ describe('ItemRow — badge de liste (U17, alertes calmes)', () => {
       return badge?.querySelector('svg')?.getAttribute('class') ?? ''
     })
     expect(new Set(icons).size).toBe(3)
+  })
+
+  it('choix des badges : seules breached, weak et reused passent la liste', () => {
+    expect(LIST_BADGE_CATEGORIES).toEqual(['breached', 'weak', 'reused'])
+    const all = [
+      'breached',
+      'weak',
+      'reused',
+      'similar',
+      'no2fa',
+      'passkey',
+      'noHttps',
+      'old',
+      'incomplete',
+      'duplicates',
+    ] as const
+    for (const category of all) {
+      const descriptor = listBadgeForIssue(issueFor(category))
+      if (category === 'breached' || category === 'weak' || category === 'reused') {
+        expect(descriptor?.category).toBe(category)
+      } else {
+        expect(descriptor).toBeNull()
+      }
+    }
+    expect(listBadgeForIssue(null)).toBeNull()
+    expect(listBadgeForIssue(undefined)).toBeNull()
+  })
+
+  it('chaque badge a une forme distinctive : icône, sévérité et libellé propres', () => {
+    const breached = listBadgeForIssue(issueFor('breached'))
+    const weak = listBadgeForIssue(issueFor('weak'))
+    const reused = listBadgeForIssue(issueFor('reused'))
+    expect(breached).toMatchObject({ severity: 'critical', icon: 'shield-alert', shortLabel: 'Compromis' })
+    expect(weak).toMatchObject({ severity: 'warning', icon: 'triangle-alert', shortLabel: 'Faible' })
+    expect(reused).toMatchObject({ severity: 'warning', icon: 'copy', shortLabel: 'Réutilisé' })
+    expect(new Set([breached?.icon, weak?.icon, reused?.icon]).size).toBe(3)
+    expect(new Set([breached?.shortLabel, weak?.shortLabel, reused?.shortLabel]).size).toBe(3)
   })
 
   it('ne montre rien sans problème', () => {
