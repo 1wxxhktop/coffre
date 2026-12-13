@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
+  robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
+  valides, puis les abîme (flips, troncatures, tailles déclarées
+  mensongères, champs remplacés, supprimés ou dupliqués) avec un corpus
+  seedé borné en taille et en durée. Oracle : réussite éventuelle, sinon
+  erreur typée seule (KdbxError/ImportError). Deux crashs prouvés par la
+  sonde sont corrigés avec tests de régression permanents : un CXF aux
+  collections profondément imbriquées (RangeError) et un en-tête KDBX
+  VariantDictionary désaligné (RangeError). Aucun format modifié.
+
 - Synchronisation WebDAV des pièces jointes (S01, phase 2 — tranche 1) :
   les pièces jointes stockées en blobs chiffrés séparés suivent désormais
   la synchronisation WebDAV, comme avec un dossier partagé. Les blobs sont

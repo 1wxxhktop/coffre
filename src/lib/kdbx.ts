@@ -229,13 +229,15 @@ function parseVariantDictionary(bytes: Uint8Array): VariantDictionary {
         values.set(key, raw[0] !== 0)
         break
       case 0x0c:
-        values.set(key, valueLength === 4 ? new Int32Array(raw.buffer, raw.byteOffset, 1)[0] : 0)
+        // DataView (et non vues typées) : l'offset peut être désaligné
+        // dans un fichier forgé, ce qui lèverait RangeError (P14).
+        values.set(key, valueLength === 4 ? new DataView(raw.buffer, raw.byteOffset, 4).getInt32(0, true) : 0)
         break
       case 0x0d:
         values.set(
           key,
           valueLength === 8
-            ? Number(new BigInt64Array(raw.buffer, raw.byteOffset, 1)[0])
+            ? Number(new DataView(raw.buffer, raw.byteOffset, 8).getBigInt64(0, true))
             : 0,
         )
         break
@@ -673,7 +675,12 @@ export async function readKdbx(
 
     const { xml, stream, binaries } = parseInnerHeader(plaintext)
     const parser = new XMLParser(XML_PARSER_OPTIONS)
-    const document = parser.parse(new TextDecoder().decode(xml)) as Record<string, unknown>
+    let document: Record<string, unknown>
+    try {
+      document = parser.parse(new TextDecoder().decode(xml)) as Record<string, unknown>
+    } catch {
+      throw new KdbxError('Fichier XML KeePass invalide')
+    }
     try {
       return parseKeePassDocument(document, vaultId, stream, binaries)
     } finally {

@@ -704,8 +704,10 @@ function totpUriFromCxf(credential: Record<string, unknown>): string {
 
 function collectionTitles(account: Record<string, unknown>): Map<string, string[]> {
   const map = new Map<string, string[]>()
-  const walk = (raw: unknown, parents: string[]) => {
-    if (!Array.isArray(raw)) return
+  // Borne de profondeur : un arbre de collections forgé ne doit pas
+  // épuiser la pile (RangeError hors ImportError, sonde P14).
+  const walk = (raw: unknown, parents: string[], depth: number) => {
+    if (!Array.isArray(raw) || depth > 100) return
     for (const entry of raw) {
       const collection = asRecord(entry)
       if (!collection) continue
@@ -719,10 +721,10 @@ function collectionTitles(account: Record<string, unknown>): Map<string, string[
         const existing = map.get(id) ?? []
         map.set(id, Array.from(new Set([...existing, ...chain])).slice(0, 30))
       }
-      walk(collection.subCollections, chain)
+      walk(collection.subCollections, chain, depth + 1)
     }
   }
-  walk(account.collections, [])
+  walk(account.collections, [], 0)
   return map
 }
 
