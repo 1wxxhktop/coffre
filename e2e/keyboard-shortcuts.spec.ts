@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addLogin, createVault, expandMoreOptions } from './helpers'
+import { addLogin, createVault, enableSelection, expandMoreOptions } from './helpers'
 
 /**
  * U21 — copier au clavier et aide des raccourcis.
@@ -165,14 +165,16 @@ test.describe('U21 — copier au clavier', () => {
       'Fermer le dialogue, le menu ou désélectionner',
       'Choisir dans la palette ou un menu',
       'Valider dans la palette',
-      'Déplacer le focus dans le dialogue ouvert',
+      'Déplacer le focus dans le dialogue (la palette piège Tab sur place)',
+      'Première ou dernière entrée du menu',
+      'Redimensionner la colonne latérale au séparateur focalisé',
     ]) {
       await expect(help, label).toContainText(label)
     }
     const kbdTexts = (await help.locator('kbd').allTextContents()).map((text) =>
       text.trim(),
     )
-    for (const key of ['i', 'p', 't', 'o', '?']) {
+    for (const key of ['i', 'p', 't', 'o', '?', 'Home', 'End', '←', '→']) {
       expect(kbdTexts, `touche ${key}`).toContain(key)
     }
 
@@ -249,5 +251,79 @@ test.describe('U21 — copier au clavier', () => {
     expect(await copied(page)).toBe('sentinelle')
     await page.keyboard.press('p')
     await expect.poll(() => copied(page)).toBe('mot-de-passe-beta')
+  })
+
+  test('aucun raccourci répété quand la touche est maintenue (event.repeat)', async ({
+    page,
+  }) => {
+    await installClipboard(page)
+    await createVault(page)
+    await addLogin(page, 'Alpha', 'ada.alpha', 'mot-de-passe-alpha')
+    const rows = page.locator('.item-row')
+    await rows.first().focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.item-panel')).toBeVisible()
+    await setCopied(page, 'sentinelle')
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'p', repeat: true, bubbles: true }),
+      )
+    })
+    await page.waitForTimeout(300)
+    expect(await copied(page)).toBe('sentinelle')
+  })
+
+  test('aucun raccourci depuis un contenteditable sans valeur explicite', async ({ page }) => {
+    await installClipboard(page)
+    await createVault(page)
+    await addLogin(page, 'Alpha', 'ada.alpha', 'mot-de-passe-alpha')
+    const rows = page.locator('.item-row')
+    await rows.first().focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.item-panel')).toBeVisible()
+    await setCopied(page, 'sentinelle')
+    await page.evaluate(() => {
+      const zone = document.createElement('div')
+      zone.setAttribute('contenteditable', '')
+      document.body.appendChild(zone)
+      zone.focus()
+    })
+    await page.keyboard.press('p')
+    await page.waitForTimeout(200)
+    expect(await copied(page)).toBe('sentinelle')
+  })
+
+  test('aucun raccourci menu ouvert, sélection multiple ou fiche en édition', async ({
+    page,
+  }) => {
+    await installClipboard(page)
+    await createVault(page)
+    const panel = await addLogin(
+      page,
+      'Alpha',
+      'ada.alpha',
+      'mot-de-passe-alpha',
+      'https://example.com/alpha',
+    )
+    await setCopied(page, 'sentinelle')
+
+    await panel.getByRole('button', { name: 'Plus d’actions' }).click()
+    await page.keyboard.press('i')
+    await page.waitForTimeout(200)
+    expect(await copied(page)).toBe('sentinelle')
+    await page.keyboard.press('Escape')
+
+    await enableSelection(page)
+    await page.keyboard.press('i')
+    await page.waitForTimeout(200)
+    expect(await copied(page)).toBe('sentinelle')
+
+    await panel.getByRole('button', { name: 'Modifier' }).click()
+    await page.evaluate(() => {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    })
+    await page.keyboard.press('p')
+    await page.waitForTimeout(200)
+    expect(await copied(page)).toBe('sentinelle')
   })
 })

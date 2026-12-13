@@ -1465,8 +1465,11 @@ export const EN_TEXT: Record<string, string> = {
   "Palettes, menus et dialogues": "Palettes, menus and dialogs",
   "Choisir dans la palette ou un menu": "Choose in the palette or a menu",
   "Valider dans la palette": "Confirm in the palette",
-  "Déplacer le focus dans le dialogue ouvert":
-    "Move focus in the open dialog",
+  "Déplacer le focus dans le dialogue (la palette piège Tab sur place)":
+    "Move focus in the dialog (the palette traps Tab in place)",
+  "Première ou dernière entrée du menu": "First or last menu entry",
+  "Redimensionner la colonne latérale au séparateur focalisé":
+    "Resize the sidebar column at the focused separator",
   "Fermer le dialogue, le menu ou désélectionner":
     "Close the dialog or menu, or clear the selection",
 }

@@ -507,7 +507,7 @@ export function VaultApp() {
       const dialogOpen = Boolean(document.querySelector('.modal-overlay'))
       const target = event.target as HTMLElement | null
       const typing =
-        target?.matches('input, textarea, select, [contenteditable="true"]') ?? false
+        target?.matches('input, textarea, select, [contenteditable]') ?? false
 
       if (
         (event.metaKey || event.ctrlKey) &&
@@ -559,7 +559,9 @@ export function VaultApp() {
         )
         const menuOpen = Boolean(document.querySelector('.menu__panel'))
 
-        if (event.key === '?' && !hasTextSelection && !menuOpen) {
+        if (event.repeat) return
+
+        if (event.key === '?' && !hasTextSelection && !menuOpen && !selectionMode) {
           event.preventDefault()
           setShortcutsOpen(true)
           return
@@ -1169,6 +1171,7 @@ export function VaultApp() {
         { keys: ['↑', '↓'], label: tt('Parcourir la liste') },
         { keys: ['Home', 'End'], label: tt('Aller au premier ou au dernier élément') },
         { keys: ['Entrée'], label: tt('Ouvrir l’élément') },
+        { keys: ['←', '→'], label: tt('Redimensionner la colonne latérale au séparateur focalisé') },
       ],
     },
     {
@@ -1176,7 +1179,8 @@ export function VaultApp() {
       rows: [
         { keys: ['↑', '↓'], label: tt('Choisir dans la palette ou un menu') },
         { keys: ['Entrée'], label: tt('Valider dans la palette') },
-        { keys: ['Tab', '⇧+Tab'], label: tt('Déplacer le focus dans le dialogue ouvert') },
+        { keys: ['Home', 'End'], label: tt('Première ou dernière entrée du menu') },
+        { keys: ['Tab', '⇧+Tab'], label: tt('Déplacer le focus dans le dialogue (la palette piège Tab sur place)') },
         { keys: ['Échap'], label: tt('Fermer le dialogue, le menu ou désélectionner') },
       ],
     },
