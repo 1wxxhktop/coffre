@@ -361,6 +361,12 @@ async function injecteEtape(page, index) {
         '<button type="button" class="button button--primary">' + suivant + '</button>' +
         '</div></div>'
       content.prepend(wizard)
+      // Maquette mobile : progression en colonne (la ligne horizontale
+      // se chevauche en 390 px) ; le contenu reste défilable.
+      if (innerWidth < 768) {
+        const ol = wizard.querySelector('.onboarding-steps')
+        if (ol) ol.style.flexDirection = 'column'
+      }
       wizard.scrollIntoView({ block: 'start' })
     },
     {
