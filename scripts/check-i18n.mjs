@@ -14,10 +14,15 @@ const FILES = [
 const SOURCE_FILES = readdirSync('src', { recursive: true })
   .filter((name) => name.endsWith('.ts') || name.endsWith('.tsx'))
   .filter((name) => !name.endsWith('.test.ts') && !name.endsWith('.test.tsx'))
-  .filter((name) => !name.endsWith('i18n-text.ts'))
+  .filter(
+    (name) =>
+      !name.endsWith('i18n-text.ts') &&
+      !name.endsWith('i18n-text-en.ts') &&
+      !name.endsWith('i18n-en.ts'),
+  )
   .map((name) => join('src', name))
 
-const enText = readFileSync('src/lib/i18n-text.ts', 'utf8')
+const enText = readFileSync('src/lib/i18n-text-en.ts', 'utf8')
 const enKeys = new Set()
 for (const match of enText.matchAll(
   /^ {2}(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s'"\n][^:\n]*?))\s*:/gm,

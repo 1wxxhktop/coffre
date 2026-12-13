@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { intlLocale, pluralKey, translate } from './i18n'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { intlLocale, loadLocale, pluralKey, translate } from './i18n'
 
 describe('catalogues i18n', () => {
+  beforeAll(async () => {
+    await loadLocale('en')
+  })
+
   it('traduit les clés et interpolle les paramètres', () => {
     expect(translate('fr', 'auth.createTitle')).toBe('Créer votre coffre')
     expect(translate('en', 'auth.createTitle')).toBe('Create your vault')
