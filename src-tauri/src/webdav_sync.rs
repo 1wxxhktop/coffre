@@ -403,7 +403,7 @@ mod tests {
             let (url, _requests) = stub(1, move |_| {
                 http_head("302 Found", &format!("Location: {redirect_target}\r\n"), "")
             });
-            // codeql[rust/hardcoded-credential]
+            // codeql[rust/hard-coded-cryptographic-value]
             let _result = webdav_get(url, "alice".into(), "secret".into()).await;
             let recorded = target_requests.lock().unwrap();
             let forwarded = recorded
