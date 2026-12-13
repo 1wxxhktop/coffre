@@ -2,6 +2,22 @@
 
 ## Non publié
 
+- Liste fluide avec 10 000 éléments (U27) : la liste des éléments
+  n’affiche plus que les lignes visibles (fenêtrage manuel, sans
+  dépendance) au lieu d’ajouter 200 lignes à chaque défilement sans
+  jamais les retirer. Après un défilement complet sur 10 000 éléments,
+  moins de 100 lignes existent dans la page (contre 10 000 avant). Les
+  en-têtes de date restent à leur place, la sélection multiple (« Tout
+  sélectionner » vaut pour la liste filtrée complète), les flèches,
+  Début/Fin et la restauration de la position au retour sur la liste
+  sont conservés ; le bouton « Afficher les 200 éléments suivants »
+  disparaît, le défilement suffit. Après un défilement à la molette ou
+  au tactile au-delà de la fenêtre, le focus clavier est reposé sur la
+  ligne rendue la plus proche au lieu d’être perdu, et la taille de la
+  liste filtrée complète est exposée au lecteur d’écran (position de
+  chaque ligne rendue dans l’ensemble). Format `.coffre` inchangé,
+  aucune dépendance ajoutée.
+
 - Extension (A16) : le menu de champ est utilisable entièrement au clavier.
   Flèche bas depuis le champ (seule touche interceptée quand le menu est
   fermé, sans modification, hors composition IME et répétition de touche)
@@ -15,6 +31,7 @@
   (répétition automatique) ne remplit jamais : seul un appui distinct
   franchit la confirmation des cartes/identités. Aucune nouvelle
   permission, format inchangé.
+
 
 - Accueil et barre latérale allégés (U19) : sur un coffre rempli, l’accueil
   montre dans l’ordre la recherche de la barre supérieure (la frappe bascule
@@ -35,6 +52,7 @@
   affiché reste visible même vide sans modifier la préférence, la palette
   ⌘K liste chaque type et le rail 64 px garde la bascule en icône seule.
   Compteurs à zéro masqués. Format .coffre et calcul du score inchangés.
+
 
 - Import Bitwarden chiffré (E06) : l’export JSON Bitwarden protégé par un
   mot de passe dédié est lu directement dans « Importer depuis un autre

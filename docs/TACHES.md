@@ -322,7 +322,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | — |
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
 | U26 | Démarrage plus léger | P1 | 0.19 | M | Livré | #212 ; non publié ; fichier principal −56 % brut, budgets O11 abaissés d'autant |
-| U27 | Liste fluide avec 10 000 éléments | P1 | 0.19 | L | À faire | — |
+| U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |
 | U29 | Parcours complet sans souris | P1 | 0.20 | M | À faire | — |
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S | À faire | — |
 | U07 | Espagnol | P2 | 0.19 | M | À faire | — |
@@ -497,17 +497,6 @@ que les deux fenêtres se verrouillent ensemble.
 
 **Accord** : maquette et note sur l’isolement de la seconde fenêtre : permissions
 Tauri minimales et aucune copie durable du coffre. À livrer en deux PR.
-
-#### U27 — Liste fluide avec 10 000 éléments
-
-**Pourquoi.** La liste ajoute 200 lignes à chaque défilement et n’en retire
-aucune.
-
-**À faire** : n’afficher que les lignes visibles, en gardant les en-têtes de
-date, la sélection multiple, les flèches, Début et Fin, et la position au retour.
-
-**Terminé quand** moins de 100 lignes existent dans la page après un défilement
-complet et que les tests d’accessibilité passent. Dépend de O11.
 
 #### U12 — Densité et taille du texte
 
