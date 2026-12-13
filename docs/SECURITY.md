@@ -686,6 +686,23 @@ n’est ni réutilisé ni invalidé.
 - Le dernier identifiant utilisé pour un onglet est mémorisé deux minutes dans
   `storage.session` pour les connexions en plusieurs étapes ; ce n’est qu’un
   identifiant, pas un secret.
+- **Connexion en deux étapes (A09)** : quand une page ne demande d'abord que
+  l'identifiant, l'extension applique les mêmes critères qu'Android
+  (CoffreAutofillService.kt) : `autocomplete="username"` seul suffit, sinon
+  plusieurs indices concordants (type, autocomplete, nom, libellé) et un
+  contexte de connexion (titre, bouton « Suivant/Continuer », formulaire de
+  connexion) sont exigés, hors recherche, abonnement et réinitialisation de
+  mot de passe. Un champ e-mail seul de newsletter ne propose rien. Le service
+  worker sonde d'abord l'étape auprès du content script (sans secret) et, en
+  première étape, ne transmet jamais le mot de passe à la page : seul
+  l'identifiant est rempli, et le content script refuse de toute façon
+  d'écrire un mot de passe quand aucun champ de mot de passe n'est visible.
+  L'identifiant de première étape (saisi ou rempli) est conservé cinq minutes
+  au plus dans `storage.session`, par onglet et par site, sans mot de passe,
+  puis consommé à l'enregistrement pour réunir identifiant et mot de passe en
+  un seul compte ; il est purgé au verrouillage et à la fermeture de
+  l'onglet. Le compte choisi à la première étape est présenté en premier à la
+  seconde, pendant les deux minutes de la sélection récente ci-dessus.
 - Une demande de passkey en cours ne survit pas à l’arrêt du service worker :
   elle contient un résolveur de promesse lié à la page. Le navigateur reprend
   alors la main (« utiliser un autre appareil »). Le badge de propositions est
