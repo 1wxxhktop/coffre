@@ -217,3 +217,95 @@ describe('import 1PUX', () => {
     )
   })
 })
+
+describe('import 1PUX avec pièces jointes (E05)', () => {
+  it('importe les pièces jointes .1pux sur le bon élément, octet pour octet', async () => {
+    const contrat = new Uint8Array([37, 80, 68, 70, 0, 1, 2, 250, 251])
+    const recovery = new TextEncoder().encode('codes de secours\n')
+    const data = {
+      accounts: [
+        {
+          attrs: { name: 'Compte' },
+          vaults: [
+            {
+              attrs: { name: 'Privé' },
+              items: [
+                {
+                  uuid: 'login-avec-pieces',
+                  favIndex: 0,
+                  state: 'active',
+                  categoryUuid: '001',
+                  overview: { title: 'Banque' },
+                  details: {
+                    loginFields: [
+                      { value: 'ada', designation: 'username' },
+                      { value: 's3cret!', designation: 'password' },
+                    ],
+                    sections: [
+                      {
+                        title: 'Sécurité',
+                        fields: [
+                          {
+                            title: 'Codes de secours',
+                            value: {
+                              file: {
+                                fileName: 'recovery.txt',
+                                documentId: 'docrecovery123',
+                                decryptedSize: recovery.length,
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    ],
+                    documentAttributes: {
+                      fileName: 'contrat.pdf',
+                      documentId: 'doccontrat123',
+                      decryptedSize: contrat.length,
+                    },
+                  },
+                },
+                {
+                  uuid: 'note-sans-piece',
+                  favIndex: 0,
+                  state: 'active',
+                  categoryUuid: '003',
+                  overview: { title: 'Note simple' },
+                  details: { notesPlain: 'Rien à joindre.' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const bytes = zipSync({
+      'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+      'export.data': strToU8(JSON.stringify(data)),
+      'files/doccontrat123__contrat.pdf': contrat,
+      'files/docrecovery123__recovery.txt': recovery,
+    })
+    const parsed = await parse1pux(bytes, 'v_test')
+    const attachments = (
+      parsed as unknown as {
+        attachments?: Array<{
+          itemIndex: number
+          name: string
+          mime: string
+          bytes: Uint8Array
+        }>
+      }
+    ).attachments
+
+    expect(parsed.items).toHaveLength(2)
+    expect(attachments).toHaveLength(2)
+    expect(attachments?.map((entry) => entry.itemIndex)).toEqual([0, 0])
+    expect(attachments?.map((entry) => entry.name)).toEqual([
+      'contrat.pdf',
+      'recovery.txt',
+    ])
+    expect(Array.from(attachments?.[0].bytes ?? [])).toEqual(Array.from(contrat))
+    expect(Array.from(attachments?.[1].bytes ?? [])).toEqual(Array.from(recovery))
+    expect(parsed.warnings.join(' ')).not.toMatch(/non importée/)
+  })
+})
