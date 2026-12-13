@@ -132,6 +132,9 @@ test('U18 coffre vide : premiers pas à la place des statistiques, import en un 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'Sauvegarde et import' })).toBeVisible()
   await closeDialog(page)
+  // Retour à l'accueil après fermeture de la page d'import.
+  await expect(steps).toBeVisible()
+  await expect(page.locator('.dashboard')).toBeVisible()
 })
 
 test('U18 après le premier élément : étape 1 cochée, format réduit, statistiques restaurées', async ({

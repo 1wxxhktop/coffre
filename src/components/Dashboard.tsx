@@ -24,7 +24,10 @@ import { ItemIcon } from './ItemIcon'
 import { useI18n } from '../state/I18nProvider'
 import { useSettings } from '../state/SettingsProvider'
 import { useVault } from '../state/VaultProvider'
-import { extensionInstallInfo } from '../lib/extensionInstall'
+import {
+  extensionInstallInfo,
+  hasExtensionPairing,
+} from '../lib/extensionInstall'
 import {
   deriveFirstSteps,
   FIRST_STEPS_VISIBILITY_EVENT,
@@ -32,8 +35,7 @@ import {
   setFirstStepsHidden,
   type FirstStepId,
 } from '../lib/firstSteps'
-import { loadBridgeKey } from '../lib/keychain'
-import { isMobileRuntime } from '../lib/platform'
+import { isDesktopRuntime, isMobileRuntime } from '../lib/platform'
 import { formatDate, formatDateTime } from '../lib/settings'
 import {
   expiryBadgeLabel,
@@ -115,31 +117,33 @@ export function Dashboard({
   const { settings } = useSettings()
   const { file } = useVault()
   const [extensionPaired, setExtensionPaired] = useState(false)
+  // Hors desktop Tauri (web, mobile), l'étape extension n'existe pas :
+  // disponibilité fausse dès le premier rendu, sans flash transitoire.
   const [extensionAvailable, setExtensionAvailable] = useState<boolean | null>(() =>
-    isMobileRuntime() ? false : null,
+    isDesktopRuntime() ? null : false,
   )
   const [stepsHidden, setStepsHidden] = useState(() => firstStepsHidden())
   const mobileRuntime = isMobileRuntime()
 
   // État réel de l’extension : même sources qu’ExtensionOnboarding
-  // (copie gérée disponible + clé d’appairage). Sur le web et sur mobile,
+  // (copie gérée disponible + appairage existant). Sur le web et sur mobile,
   // la disponibilité retombe à faux et l’étape disparaît.
   useEffect(() => {
     if (mobileRuntime) return
     let cancelled = false
     const refresh = () =>
-      Promise.all([extensionInstallInfo(), loadBridgeKey()])
-        .then(([info, key]) => {
+      Promise.all([extensionInstallInfo(), hasExtensionPairing()])
+        .then(([info, paired]) => {
           if (cancelled) return
           setExtensionAvailable(info.available)
-          setExtensionPaired(Boolean(key))
+          setExtensionPaired(paired)
         })
         .catch(() => undefined)
     void refresh()
     const onPaired = () => {
-      void loadBridgeKey()
-        .then((key) => {
-          if (!cancelled) setExtensionPaired(Boolean(key))
+      void hasExtensionPairing()
+        .then((paired) => {
+          if (!cancelled) setExtensionPaired(paired)
         })
         .catch(() => undefined)
     }
