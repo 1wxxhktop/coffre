@@ -1555,30 +1555,6 @@ export function dedupeImport(
   return { items, duplicates }
 }
 
-/**
- * Rattache les pièces jointes importées aux brouillons réellement importés
- * (après suppression éventuelle des doublons) : une pièce dont l'élément
- * source n'est plus dans la cible est comptée dans `dropped`, jamais perdue
- * en silence. Extraite de l'interface pour être testée directement.
- */
-export function remapImportedAttachments(
-  attachments: readonly ImportedAttachment[] | undefined,
-  sourceDrafts: readonly ItemDraft[],
-  targetDrafts: readonly ItemDraft[],
-): { attachments: ImportedAttachment[]; dropped: number } {
-  const remapped = (attachments ?? []).flatMap((attachment) => {
-    const sourceDraft = sourceDrafts[attachment.itemIndex]
-    const targetIndex = sourceDraft ? targetDrafts.indexOf(sourceDraft) : -1
-    return targetIndex >= 0
-      ? [{ ...attachment, itemIndex: targetIndex }]
-      : []
-  })
-  return {
-    attachments: remapped,
-    dropped: (attachments?.length ?? 0) - remapped.length,
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* CSV générique                                                       */
 /* ------------------------------------------------------------------ */

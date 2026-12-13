@@ -5,6 +5,8 @@ import {
   buildMigrationPreview,
   buildMigrationReport,
   findMigrationDuplicateIndexes,
+  migrationConfirmationSignature,
+  migrationPreviewIdentifier,
   remapMigrationAttachments,
 } from './migration'
 import { emptyDraft, type VaultItem } from './types'
@@ -80,6 +82,150 @@ describe('aperçu de migration', () => {
     expect(preview.entries[1].attachments).toEqual([
       { name: 'releve.pdf', size: 10 },
     ])
+  })
+})
+
+describe('aperçu : aucun secret, par type (liste blanche)', () => {
+  const drafts = [
+    {
+      ...emptyDraft('card', VAULT_ID),
+      title: 'Carte Alice',
+      cardholder: 'Alice Martin',
+      number: '4111111111111111',
+      expiry: '12/30',
+      cvc: '987',
+      pin: '1357',
+      brand: 'Visa',
+      notes: 'note-secret-carte-1',
+    },
+    {
+      ...emptyDraft('bank-account', VAULT_ID),
+      title: 'Compte Alice',
+      username: 'alice.banque',
+      password: 'banque-secret-1',
+      accountHolder: 'Alice Martin',
+      iban: 'FR7612345678901234567890123',
+      accountNumber: '00012345678',
+      routingNumber: '3000102030',
+      cardholder: 'Alice Martin',
+      cardNumber: '5500005555555559',
+      cardExpiry: '11/29',
+      cardCvc: '321',
+      cardPin: '2468',
+    },
+    {
+      ...emptyDraft('passkey', VAULT_ID),
+      title: 'Passkey alice',
+      rpId: 'exemple.fr',
+      userName: 'alice@exemple.fr',
+      userHandle: 'handle-secret-1',
+      credentialId: 'credential-secret-id',
+      privateKey: 'PRIVATE-KEY-PASSKEY-SECRET',
+      publicKeyCose: 'public-cose-secret',
+    },
+    {
+      ...emptyDraft('ssh-key', VAULT_ID),
+      title: 'Clé alice',
+      comment: 'cle alice portable',
+      privateKey: 'OPENSSH-PRIVATE-KEY-SECRET',
+      publicKey: 'ssh-ed25519 PUBLIC-KEY-SECRET',
+      fingerprint: 'SHA256:FINGERPRINT-SECRET',
+    },
+    {
+      ...emptyDraft('wifi', VAULT_ID),
+      title: 'Wi-Fi maison',
+      ssid: 'Box-Maison',
+      password: 'wifi-secret-42',
+      security: 'WPA' as const,
+    },
+    {
+      ...emptyDraft('api-credential', VAULT_ID),
+      title: 'API exemple',
+      keyId: 'key-public-1',
+      secret: 'api-secret-xyz',
+      endpoint: 'https://api.exemple.fr',
+    },
+    {
+      ...emptyDraft('document', VAULT_ID),
+      title: 'Passeport',
+      issuer: 'Préfecture',
+      documentNumber: 'DOC-NUMBER-SECRET-99',
+    },
+  ]
+  const secrets = [
+    '4111111111111111',
+    '1357',
+    'note-secret-carte-1',
+    'FR7612345678901234567890123',
+    '00012345678',
+    '5500005555555559',
+    'banque-secret-1',
+    'PRIVATE-KEY-PASSKEY-SECRET',
+    'credential-secret-id',
+    'handle-secret-1',
+    'public-cose-secret',
+    'OPENSSH-PRIVATE-KEY-SECRET',
+    'PUBLIC-KEY-SECRET',
+    'FINGERPRINT-SECRET',
+    'wifi-secret-42',
+    'api-secret-xyz',
+    'DOC-NUMBER-SECRET-99',
+  ]
+
+  it('l’identifiant affiché vient de la liste blanche, jamais d’un champ secret', () => {
+    expect(drafts.map(migrationPreviewIdentifier)).toEqual([
+      'Alice Martin',
+      'alice.banque',
+      'alice@exemple.fr',
+      'cle alice portable',
+      'Box-Maison',
+      'key-public-1',
+      'Préfecture',
+    ])
+  })
+
+  it('aucun secret par type n’apparaît dans l’aperçu', () => {
+    const parsed: ParsedImport = {
+      format: 'csv',
+      source: 'generic',
+      items: drafts,
+      warnings: [],
+      attachments: [],
+    }
+    const serialized = JSON.stringify(buildMigrationPreview(parsed))
+    for (const secret of secrets) {
+      expect(serialized).not.toContain(secret)
+    }
+    // Les identifiants non secrets restent visibles.
+    expect(serialized).toContain('Alice Martin')
+    expect(serialized).toContain('Box-Maison')
+    expect(serialized).toContain('key-public-1')
+  })
+})
+
+describe('signature de confirmation (ensemble final)', () => {
+  it('change quand un choix de doublon ou la destination change', () => {
+    const parsed = parseImport(CSV, VAULT_ID)
+    const duplicates = new Set([0])
+    const skip = buildMigrationFinalDrafts(parsed.items, duplicates, {}, ' (copie)')
+    const copy = buildMigrationFinalDrafts(
+      parsed.items,
+      duplicates,
+      { 0: 'copy' },
+      ' (copie)',
+    )
+    const base = migrationConfirmationSignature(VAULT_ID, skip)
+    expect(migrationConfirmationSignature(VAULT_ID, skip)).toBe(base)
+    expect(migrationConfirmationSignature(VAULT_ID, copy)).not.toBe(base)
+    expect(migrationConfirmationSignature('v_autre', skip)).not.toBe(base)
+  })
+
+  it('ne contient aucun champ secret des brouillons', () => {
+    const parsed = parseImport(CSV, VAULT_ID)
+    const final = buildMigrationFinalDrafts(parsed.items, new Set(), {}, ' (copie)')
+    const signature = migrationConfirmationSignature(VAULT_ID, final)
+    expect(signature).not.toContain('s3cret!')
+    expect(signature).not.toContain('secret-banque')
   })
 })
 
