@@ -211,6 +211,11 @@ pub struct WebDavBlobUploadReport {
     pub present: u32,
     pub missing_local: Vec<String>,
     pub failed: Vec<String>,
+    /// Le PROPFIND listant les blobs déjà présents a échoué (panne
+    /// serveur, 5xx) : les PUT idempotents ont été tentés sans cette
+    /// liste, jamais en aveugle silencieux (un 404 reste un ensemble
+    /// vide légitime, sans ce drapeau).
+    pub listing_failed: bool,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -295,8 +300,10 @@ fn unique_ids(ids: &[String]) -> Vec<&str> {
 /// et rien n’est jamais supprimé. Une interruption entre deux blobs, ou
 /// entre les blobs et le manifeste, se termine au passage suivant : seuls
 /// les manquants sont téléversés. Les échecs par blob sont rapportés sans
-/// interrompre les autres ; seules la création des collections et la
-/// lecture de l’existant font échouer l’ensemble.
+/// interrompre les autres ; la création des collections est en meilleur
+/// effort et un listing de l’existant en échec est signalé par
+/// listing_failed, sans abandon global (disque plein serveur : chaque
+/// PUT échoue alors nommé par blob, jamais de réécriture).
 pub(crate) async fn upload_blobs(
     base: &reqwest::Url,
     username: &str,
@@ -316,10 +323,24 @@ pub(crate) async fn upload_blobs(
     let prefix = format!("{base_str}/Coffre/{file_id}");
     let blobs_url = format!("{prefix}/blobs/");
     let client = blob_client()?;
-    ensure_collection(&client, &format!("{base_str}/Coffre/"), &auth).await?;
-    ensure_collection(&client, &format!("{prefix}/"), &auth).await?;
-    ensure_collection(&client, &blobs_url, &auth).await?;
-    let existing = listed_blob_ids(&client, &blobs_url, &auth).await?;
+    // Création des collections en meilleur effort : un échec (disque
+    // plein ou quota côté serveur, lecture seule) ne doit pas abandonner
+    // l'ensemble. Chaque PUT échouera alors nommé par blob (ou réussira
+    // si la collection existait déjà), et le passage suivant réessaiera.
+    let _ = ensure_collection(&client, &format!("{base_str}/Coffre/"), &auth).await;
+    let _ = ensure_collection(&client, &format!("{prefix}/"), &auth).await;
+    let _ = ensure_collection(&client, &blobs_url, &auth).await;
+    // Listing en échec : signalé nommément (listing_failed) plutôt
+    // qu'un ensemble vide silencieux qui rapporterait de faux
+    // missing_local. Les PUT restent tentés : If-None-Match les rend
+    // idempotents, un 412 signifie alors « déjà présent ».
+    let existing = match listed_blob_ids(&client, &blobs_url, &auth).await {
+        Ok(existing) => existing,
+        Err(_) => {
+            report.listing_failed = true;
+            std::collections::HashSet::new()
+        }
+    };
 
     for id in unique {
         if !crate::blob_store::valid_id(id) {
@@ -419,7 +440,15 @@ pub(crate) async fn download_blobs(
     if unique.is_empty() {
         return Ok(report);
     }
-    std::fs::create_dir_all(local_dir).map_err(|error| error.to_string())?;
+    // Disque plein ou dossier local impossible : échecs nommés par blob
+    // plutôt qu'un abandon global — le coffre local reste intact et le
+    // passage suivant réessaiera après libération d'espace.
+    if std::fs::create_dir_all(local_dir).is_err() {
+        for id in unique {
+            report.failed.push(id.to_string());
+        }
+        return Ok(report);
+    }
     let auth = auth_header(username, password);
     let base_str = base.as_str().trim_end_matches('/');
     let prefix = format!("{base_str}/Coffre/{file_id}");
@@ -674,6 +703,71 @@ mod tests {
                 !request.contains(TEST_PASSWORD),
                 "le mot de passe ne doit pas passer en clair : {request}"
             );
+        });
+    }
+
+    #[test]
+    fn upload_signale_un_listing_en_echec_et_poursuit_les_put_idempotents() {
+        tauri::async_runtime::block_on(async {
+            let dir = temp_blob_dir("listing-echec");
+            std::fs::write(dir.0.join("blob_un"), [1u8, 2, 3]).unwrap();
+            // MKCOL x3 (201), PROPFIND en panne (500), puis le PUT (201).
+            let (url, requests) = stub(5, |request| {
+                if request.starts_with("PROPFIND") {
+                    http_head("500 Internal Server Error", "", "")
+                } else {
+                    http_head("201 Created", "", "")
+                }
+            });
+            let base = validate_url(&url).unwrap();
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_listing",
+                &["blob_un".to_string()],
+                &dir.0,
+            )
+            .await
+            .expect("un listing en échec ne doit pas abandonner le téléversement");
+            assert!(rapport.listing_failed, "{rapport:?}");
+            assert_eq!(rapport.uploaded, 1, "{rapport:?}");
+            assert_eq!(rapport.failed, Vec::<String>::new(), "{rapport:?}");
+            assert_eq!(rapport.missing_local, Vec::<String>::new(), "{rapport:?}");
+            {
+                let recorded = requests.lock().unwrap();
+                assert!(
+                    recorded.iter().any(|r| r.starts_with("PUT")),
+                    "le PUT idempotent doit être tenté : {recorded:?}"
+                );
+            }
+
+            // Listing nominal listant déjà le blob : présent, aucun PUT,
+            // listing_failed reste faux.
+            let body = "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">\
+                <d:response><d:href>/dav/Coffre/vf_listing/blobs/blob_un</d:href></d:response>\
+                </d:multistatus>";
+            let (url, _requests) = stub(4, move |request| {
+                if request.starts_with("PROPFIND") {
+                    http_head("207 Multi-Status", "", body)
+                } else {
+                    http_head("201 Created", "", "")
+                }
+            });
+            let base = validate_url(&url).unwrap();
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_listing",
+                &["blob_un".to_string()],
+                &dir.0,
+            )
+            .await
+            .unwrap();
+            assert!(!rapport.listing_failed, "{rapport:?}");
+            assert_eq!(rapport.present, 1, "{rapport:?}");
+            assert_eq!(rapport.uploaded, 0, "{rapport:?}");
         });
     }
 
@@ -1323,6 +1417,546 @@ mod tests {
                 !forwarded,
                 "l'en-tete Authorization ne doit pas suivre une redirection vers une autre origine : {:?}",
                 recorded
+            );
+        });
+    }
+
+    // --- S01 tranche 2 : conflit avancé, disque plein, ancien appareil ---
+
+    fn server_file_bytes(server: &RealWebDav, rel: &str) -> Vec<u8> {
+        std::fs::read(server.root.join(rel)).unwrap()
+    }
+
+    #[test]
+    fn reel_serveur_conflit_avance_union_des_blobs_sans_perte() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("conflit-avance");
+            let base = validate_url(&server.base_url).unwrap();
+            let url_a = format!("{}/Coffre/vf_cav/w_a.coffre", server.base_url);
+            let url_b = format!("{}/Coffre/vf_cav/w_b.coffre", server.base_url);
+            let appareil_a = temp_blob_dir("cav-a");
+            let appareil_b = temp_blob_dir("cav-b");
+            // Même base : blob_base des deux côtés. Puis divergence.
+            for dir in [&appareil_a.0, &appareil_b.0] {
+                std::fs::write(dir.join("blob_base"), blob_bytes(1)).unwrap();
+            }
+            std::fs::write(appareil_a.0.join("blob_A"), blob_bytes(10)).unwrap();
+            std::fs::write(appareil_b.0.join("blob_B"), blob_bytes(20)).unwrap();
+
+            // Passage 1 de chaque appareil depuis la même base.
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_cav",
+                &["blob_base".into(), "blob_A".into()],
+                &appareil_a.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.uploaded, 2, "{rapport:?}");
+            let etag_a = webdav_put(
+                url_a.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_base\",\"blob_A\"]}".into(),
+                None,
+            )
+            .await
+            .unwrap()
+            .expect("ETag A");
+            let rapport = upload_blobs(
+                &base,
+                "bob",
+                TEST_PASSWORD,
+                "vf_cav",
+                &["blob_base".into(), "blob_B".into()],
+                &appareil_b.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.present, 1, "{rapport:?}");
+            assert_eq!(rapport.uploaded, 1, "{rapport:?}");
+            let etag_b = webdav_put(
+                url_b.clone(),
+                "bob".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_base\",\"blob_B\"]}".into(),
+                None,
+            )
+            .await
+            .unwrap()
+            .expect("ETag B");
+
+            // Conflit de manifeste : etag périmé = 412 explicite, rien écrasé.
+            let erreur = webdav_put(
+                url_a.clone(),
+                "bob".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[]}".into(),
+                Some("\"perime\"".into()),
+            )
+            .await
+            .unwrap_err();
+            assert!(erreur.starts_with(CONFLICT_PREFIX), "{erreur}");
+            let lu = webdav_get(url_a.clone(), "alice".into(), TEST_PASSWORD.into())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                lu.contents.contains("blob_A") && !lu.contents.contains("blob_B"),
+                "{}",
+                lu.contents
+            );
+
+            // Passage 2 : union des références des deux manifestes.
+            let union = [
+                "blob_base".to_string(),
+                "blob_A".to_string(),
+                "blob_B".to_string(),
+            ];
+            // blob_B est présent côté serveur : compté présent sans lecture locale.
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_cav",
+                &union,
+                &appareil_a.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.present, 3, "{rapport:?}");
+            assert_eq!(rapport.missing_local, Vec::<String>::new(), "{rapport:?}");
+            webdav_put(
+                url_a.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_base\",\"blob_A\",\"blob_B\"]}".into(),
+                Some(etag_a),
+            )
+            .await
+            .unwrap();
+            let rapport = download_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_cav",
+                &union,
+                &appareil_a.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.downloaded, 1, "{rapport:?}");
+
+            let rapport =
+                upload_blobs(&base, "bob", TEST_PASSWORD, "vf_cav", &union, &appareil_b.0)
+                    .await
+                    .unwrap();
+            assert_eq!(rapport.present, 3, "{rapport:?}");
+            assert_eq!(rapport.missing_local, Vec::<String>::new(), "{rapport:?}");
+            webdav_put(
+                url_b.clone(),
+                "bob".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_base\",\"blob_A\",\"blob_B\"]}".into(),
+                Some(etag_b),
+            )
+            .await
+            .unwrap();
+            let rapport =
+                download_blobs(&base, "bob", TEST_PASSWORD, "vf_cav", &union, &appareil_b.0)
+                    .await
+                    .unwrap();
+            assert_eq!(rapport.downloaded, 1, "{rapport:?}");
+
+            // Convergence : octets exacts des deux côtés et côté serveur.
+            for (id, seed) in [("blob_base", 1u32), ("blob_A", 10), ("blob_B", 20)] {
+                let attendu = blob_bytes(seed);
+                assert_eq!(
+                    std::fs::read(appareil_a.0.join(id)).unwrap(),
+                    attendu,
+                    "A {id}"
+                );
+                assert_eq!(
+                    std::fs::read(appareil_b.0.join(id)).unwrap(),
+                    attendu,
+                    "B {id}"
+                );
+                assert_eq!(
+                    server_file_bytes(&server, &format!("Coffre/vf_cav/blobs/{id}")),
+                    attendu,
+                    "serveur {id}"
+                );
+            }
+            for url in [&url_a, &url_b] {
+                let lu = webdav_get(url.clone(), "alice".into(), TEST_PASSWORD.into())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                for id in ["blob_base", "blob_A", "blob_B"] {
+                    assert!(lu.contents.contains(id), "{} absent de {}", id, lu.contents);
+                }
+            }
+        });
+    }
+
+    #[cfg(unix)]
+    fn set_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reel_serveur_disque_plein_serveur_puis_convergence() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("plein-serveur");
+            let base = validate_url(&server.base_url).unwrap();
+            let appareil = temp_blob_dir("plein");
+            std::fs::write(appareil.0.join("blob_D1"), blob_bytes(51)).unwrap();
+            std::fs::write(appareil.0.join("blob_D2"), blob_bytes(52)).unwrap();
+            std::fs::create_dir_all(server.root.join("Coffre")).unwrap();
+            // Disque plein / quota simulé : Coffre en lecture seule, la
+            // création de la collection du coffre échoue (403).
+            set_mode(&server.root.join("Coffre"), 0o555);
+            let pendant = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_plein",
+                &["blob_D1".into(), "blob_D2".into()],
+                &appareil.0,
+            )
+            .await;
+            // Manifeste pendant la panne : création refusée, nommé, rien d'écrit.
+            let url_man = format!("{}/Coffre/vf_plein/w_a.coffre", server.base_url);
+            let err_man = webdav_put(
+                url_man.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_D1\"]}".into(),
+                None,
+            )
+            .await;
+            set_mode(&server.root.join("Coffre"), 0o755);
+
+            let rapport =
+                pendant.expect("les échecs par blob doivent être nommés, pas un abandon global");
+            assert_eq!(
+                rapport.failed,
+                vec!["blob_D1".to_string(), "blob_D2".to_string()],
+                "{rapport:?}"
+            );
+            assert_eq!(rapport.uploaded, 0, "{rapport:?}");
+            assert!(
+                err_man.is_err(),
+                "le manifeste ne doit pas être créé sur disque plein"
+            );
+            assert!(
+                webdav_get(url_man.clone(), "alice".into(), TEST_PASSWORD.into())
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            // Coffre local intact pendant la panne.
+            assert_eq!(
+                std::fs::read(appareil.0.join("blob_D1")).unwrap(),
+                blob_bytes(51)
+            );
+            assert_eq!(
+                std::fs::read(appareil.0.join("blob_D2")).unwrap(),
+                blob_bytes(52)
+            );
+
+            // Précision (correctif audits S01) : la « fenêtre » de la
+            // tranche 1 — manifeste publié malgré l'échec de téléversement
+            // des blobs — n'est PAS assertée par ce test pendant la panne :
+            // ici le serveur en lecture seule refuse aussi le manifeste
+            // (assert ci-dessus). Seul le retour au nominal après
+            // libération est vérifié ci-dessous.
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_plein",
+                &["blob_D1".into(), "blob_D2".into()],
+                &appareil.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.uploaded, 2, "après libération : {rapport:?}");
+            // Collection désormais pleine en lecture seule : un nouveau blob échoue nommé.
+            std::fs::write(appareil.0.join("blob_D3"), blob_bytes(53)).unwrap();
+            set_mode(&server.root.join("Coffre/vf_plein/blobs"), 0o555);
+            let bloque = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_plein",
+                &["blob_D3".into()],
+                &appareil.0,
+            )
+            .await;
+            set_mode(&server.root.join("Coffre/vf_plein/blobs"), 0o755);
+            let rapport = bloque.expect("échec nommé par blob");
+            assert_eq!(rapport.failed, vec!["blob_D3".to_string()], "{rapport:?}");
+            assert!(!server.root.join("Coffre/vf_plein/blobs/blob_D3").exists());
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_plein",
+                &["blob_D3".into()],
+                &appareil.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.uploaded, 1, "{rapport:?}");
+
+            // Convergence complète : manifeste + octets exacts pour un tiers.
+            webdav_put(
+                url_man,
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_D1\",\"blob_D2\",\"blob_D3\"]}".into(),
+                None,
+            )
+            .await
+            .unwrap();
+            let tiers = temp_blob_dir("plein-tiers");
+            let rapport = download_blobs(
+                &base,
+                "carol",
+                TEST_PASSWORD,
+                "vf_plein",
+                &["blob_D1".into(), "blob_D2".into(), "blob_D3".into()],
+                &tiers.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.downloaded, 3, "{rapport:?}");
+            for (id, seed) in [("blob_D1", 51u32), ("blob_D2", 52), ("blob_D3", 53)] {
+                assert_eq!(
+                    std::fs::read(tiers.0.join(id)).unwrap(),
+                    blob_bytes(seed),
+                    "{id}"
+                );
+                assert_eq!(
+                    std::fs::read(appareil.0.join(id)).unwrap(),
+                    blob_bytes(seed),
+                    "local {id}"
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn reel_serveur_disque_plein_local_telechargement_puis_convergence() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("plein-local");
+            let base = validate_url(&server.base_url).unwrap();
+            let source = temp_blob_dir("local-src");
+            std::fs::write(source.0.join("blob_L1"), blob_bytes(61)).unwrap();
+            upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_pleinlocal",
+                &["blob_L1".into()],
+                &source.0,
+            )
+            .await
+            .unwrap();
+
+            // Dossier local impossible (un fichier tient sa place) : l'échec
+            // doit être nommé par blob, pas un abandon global opaque.
+            let faux_dossier = temp_blob_dir("local-faux");
+            let chemin_fichier = faux_dossier.0.join("pas_un_dossier");
+            std::fs::write(&chemin_fichier, b"sentinelle").unwrap();
+            let rapport = download_blobs(
+                &base,
+                "bob",
+                TEST_PASSWORD,
+                "vf_pleinlocal",
+                &["blob_L1".into()],
+                &chemin_fichier,
+            )
+            .await
+            .expect("échec local nommé par blob");
+            assert_eq!(rapport.failed, vec!["blob_L1".to_string()], "{rapport:?}");
+            assert_eq!(std::fs::read(&chemin_fichier).unwrap(), b"sentinelle");
+
+            // Vrai dossier en lecture seule (unix) : temporaire impossible,
+            // aucun fichier partiel ni temporaire abandonné.
+            let dest = temp_blob_dir("local-dest");
+            std::fs::write(dest.0.join("sentinelle"), b"intact").unwrap();
+            let ids = ["blob_L1".to_string()];
+            #[cfg(unix)]
+            {
+                set_mode(&dest.0, 0o555);
+                let bloque =
+                    download_blobs(&base, "bob", TEST_PASSWORD, "vf_pleinlocal", &ids, &dest.0)
+                        .await;
+                set_mode(&dest.0, 0o755);
+                let rapport = bloque.expect("échec local nommé par blob");
+                assert_eq!(rapport.failed, vec!["blob_L1".to_string()], "{rapport:?}");
+                let restants: Vec<String> = std::fs::read_dir(&dest.0)
+                    .unwrap()
+                    .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect();
+                assert_eq!(
+                    restants,
+                    vec!["sentinelle".to_string()],
+                    "aucun partiel laissé : {restants:?}"
+                );
+            }
+            let _ = &ids;
+            // Après libération, convergence et octets exacts.
+            let rapport = download_blobs(
+                &base,
+                "bob",
+                TEST_PASSWORD,
+                "vf_pleinlocal",
+                &["blob_L1".into()],
+                &dest.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.downloaded, 1, "{rapport:?}");
+            assert_eq!(
+                std::fs::read(dest.0.join("blob_L1")).unwrap(),
+                blob_bytes(61)
+            );
+            assert_eq!(std::fs::read(dest.0.join("sentinelle")).unwrap(), b"intact");
+        });
+    }
+
+    #[test]
+    fn reel_serveur_ancien_appareil_sans_blobs_sans_dommage() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("ancien");
+            let base = validate_url(&server.base_url).unwrap();
+            let appareil_a = temp_blob_dir("ancien-a");
+            std::fs::write(appareil_a.0.join("blob_O1"), blob_bytes(71)).unwrap();
+            std::fs::write(appareil_a.0.join("blob_O2"), blob_bytes(72)).unwrap();
+            upload_blobs(
+                &base,
+                "alice",
+                TEST_PASSWORD,
+                "vf_ancien",
+                &["blob_O1".into(), "blob_O2".into()],
+                &appareil_a.0,
+            )
+            .await
+            .unwrap();
+            let url_a = format!("{}/Coffre/vf_ancien/w_a.coffre", server.base_url);
+            let url_old = format!("{}/Coffre/vf_ancien/w_old.coffre", server.base_url);
+            let etag_a = webdav_put(
+                url_a.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_O1\",\"blob_O2\",\"blob_fantome\"]}".into(),
+                None,
+            )
+            .await
+            .unwrap()
+            .expect("ETag A");
+
+            // Ancien appareil (phase 1) : manifeste seul (GET/PUT), aucun
+            // appel blob. Il lit les références, fusionne, réécrit son fichier.
+            let lu = webdav_get(url_a.clone(), "vieux".into(), TEST_PASSWORD.into())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(lu.contents.contains("blob_O1"), "{}", lu.contents);
+            let etag_old = webdav_put(
+                url_old.clone(),
+                "vieux".into(),
+                TEST_PASSWORD.into(),
+                "{\"refs\":[\"blob_O1\",\"blob_O2\",\"blob_fantome\"]}".into(),
+                None,
+            )
+            .await
+            .unwrap()
+            .expect("ETag ancien");
+            // Second passage de l'ancien appareil : même manifeste, etag frais.
+            let lu_old = webdav_get(url_old.clone(), "vieux".into(), TEST_PASSWORD.into())
+                .await
+                .unwrap()
+                .unwrap();
+            webdav_put(
+                url_old.clone(),
+                "vieux".into(),
+                TEST_PASSWORD.into(),
+                lu_old.contents,
+                Some(lu_old.etag.unwrap_or_default()),
+            )
+            .await
+            .unwrap();
+            let _ = etag_old;
+            let _ = etag_a;
+
+            // Aucun blob supprimé ni corrompu par les passages sans blobs.
+            assert_eq!(
+                server_file_bytes(&server, "Coffre/vf_ancien/blobs/blob_O1"),
+                blob_bytes(71)
+            );
+            assert_eq!(
+                server_file_bytes(&server, "Coffre/vf_ancien/blobs/blob_O2"),
+                blob_bytes(72)
+            );
+            assert!(server.root.join("Coffre/vf_ancien/w_a.coffre").exists());
+            assert!(server.root.join("Coffre/vf_ancien/w_old.coffre").exists());
+
+            // Appareil à jour : récupère les pièces réelles, le fantôme est
+            // signalé missingRemote sans fichier créé ; les octets sont intacts.
+            let appareil_b = temp_blob_dir("ancien-b");
+            let rapport = download_blobs(
+                &base,
+                "bob",
+                TEST_PASSWORD,
+                "vf_ancien",
+                &["blob_O1".into(), "blob_O2".into(), "blob_fantome".into()],
+                &appareil_b.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.downloaded, 2, "{rapport:?}");
+            assert_eq!(
+                rapport.missing_remote,
+                vec!["blob_fantome".to_string()],
+                "{rapport:?}"
+            );
+            assert!(!appareil_b.0.join("blob_fantome").exists());
+            assert_eq!(
+                std::fs::read(appareil_b.0.join("blob_O1")).unwrap(),
+                blob_bytes(71)
+            );
+            assert_eq!(
+                std::fs::read(appareil_b.0.join("blob_O2")).unwrap(),
+                blob_bytes(72)
+            );
+            // Et son téléversement ne corrompt rien côté serveur.
+            let rapport = upload_blobs(
+                &base,
+                "bob",
+                TEST_PASSWORD,
+                "vf_ancien",
+                &["blob_O1".into(), "blob_O2".into(), "blob_fantome".into()],
+                &appareil_b.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.present, 2, "{rapport:?}");
+            assert_eq!(
+                rapport.missing_local,
+                vec!["blob_fantome".to_string()],
+                "{rapport:?}"
+            );
+            assert_eq!(
+                server_file_bytes(&server, "Coffre/vf_ancien/blobs/blob_O1"),
+                blob_bytes(71)
             );
         });
     }

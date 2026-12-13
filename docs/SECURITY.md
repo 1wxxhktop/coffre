@@ -1824,8 +1824,48 @@ stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
   serveur ne voit que des noms de blobs aléatoires et du texte chiffré,
   comme pour les fichiers `.coffre`. Un blob référencé mais absent du
   serveur (coffre synchronisé avant cette phase) est signalé, sans
-  interrompre la synchronisation. La résolution visuelle des conflits
-  reste hors lot (S04).
+  interrompre la synchronisation. Si le `PROPFIND` listant les blobs déjà
+  présents échoue, le rapport porte `listingFailed` et la synchronisation
+  affiche un avertissement nommé : les PUT idempotents sont tentés sans
+  cette liste, jamais en réécriture (un 404 de listing reste un ensemble
+  vide légitime, sans ce signalement). Depuis la tranche 2 de S01,
+  les blobs référencés uniquement par une version archivée déchiffrée
+  (version perdante d'un conflit, restaurable) sont aussi téléversés et
+  récupérés — si les versions archivées d'un élément ne peuvent pas être
+  lues, le passage le signale nommément dans le résultat de
+  synchronisation et omet ces seules références historiques, sans perdre
+  les références courantes : deux appareils divergents convergent par union des blobs
+  sans jamais supprimer un blob référencé d'un côté ou de l'autre, et le
+  comportement du manifeste en conflit (412, jamais d'écrasement) est
+  inchangé. Un disque plein — quota ou lecture seule côté serveur,
+  dossier temporaire impossible côté local — est rapporté par blob
+  (champ failed), le coffre local reste intact et le passage suivant,
+  espace libéré, converge complètement ; pendant la panne simulée ici
+  (lecture seule), le serveur refuse aussi le manifeste et le test disque
+  plein n'assère pas la fenêtre de disponibilité pendant la panne —
+  elle reste celle documentée en tranche 1 pour le seul échec de
+  téléversement des blobs.
+  Un même `blobId` présent avec des octets différents n'est ni écrasé ni
+  fusionné côté synchronisation : déjà listé côté serveur, un blob n'est
+  jamais réécrit (PUT `If-None-Match: *`, course = 412 compté présent),
+  et un fichier local existant n'est jamais écrasé (téléchargement
+  seulement si absent, publication par liaison dure exclusive). La
+  divergence est détectée à l'ouverture de la pièce jointe : chaque bloc
+  est authentifié AES-GCM (`decrypt_preview`/`decrypt_file` dans
+  `blob_store.rs` refusent un bloc altéré), et l'aperçu
+  (`VaultProvider.readAttachment`) vérifie en plus la taille exacte et,
+  quand les métadonnées en portent une, l'empreinte SHA-256
+  (`verifyBlobPlaintext`, même refus que `openAttachment` dans
+  `vault.ts`).
+  Dans les tests de cette tranche, l'ancien appareil est simulé au
+  niveau transport — re-PUT verbatim du manifeste lu (GET/PUT avec ETag),
+  aucun appel blob, comme le client phase 1 — et non rejoué avec un
+  binaire historique réel : dans cette simulation, il ne supprime ni ne
+  corrompt aucun blob, et un appareil à jour récupère ensuite les pièces
+  intactes (référence absente du serveur = avertissement, sans pièce
+  partielle créée). Rejouer avec un binaire historique réel reste à
+  faire en recette avec le mainteneur (`docs/TACHES.md` §7). La résolution
+  visuelle des conflits reste hors lot (S04).
 
 ### 2.21 Réseaux Wi-Fi
 
