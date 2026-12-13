@@ -1,6 +1,9 @@
+import { createCipheriv, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { addLogin, closeDialog, createVault, openSettings, PASSWORD } from './helpers'
+
+const EXPORT_PASSWORD = 'mot de passe d’export Bitwarden'
 
 test.describe('import et sauvegarde', () => {
   test('importe un CSV générique dans le coffre', async ({ page }) => {
@@ -233,4 +236,103 @@ test.describe('import et sauvegarde', () => {
     await panel.getByRole('button', { name: 'Afficher Mot de passe' }).click()
     await expect(panel.getByText('s3cret!')).toBeVisible()
   })
-})
+  test('lit un export Bitwarden protégé par mot de passe et refuse celui lié au compte', async ({
+    page,
+  }) => {
+    await createVault(page)
+    const settings = await openSettings(page, 'Sauvegarde et import')
+    const fileInput = settings.locator('input[type="file"][accept*=".csv"]')
+
+    // Export chiffré lié au compte Bitwarden : refus explicite, aucun
+    // mot de passe n’est demandé.
+    await fileInput.setInputFiles({
+      name: 'bitwarden-compte.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          encrypted: true,
+          encKeyValidation_DO_NOT_EDIT: '2.dGVzdA==|dGVzdA==|dGVzdA==',
+          folders: [],
+          items: [{ type: 1, name: 'GitHub' }],
+        }),
+      ),
+    })
+    await expect(settings.getByText(/lié au compte : Coffre ne peut pas le lire/)).toBeVisible()
+
+    // Export protégé par un mot de passe dédié, construit ici selon le
+    // format publié (PBKDF2-SHA256, HKDF-Expand, AES-256-CBC + HMAC).
+    const salt = randomBytes(16).toString('base64')
+    const material = pbkdf2Sync(EXPORT_PASSWORD, salt, 100_000, 32, 'sha256')
+    const expand = (info: string) =>
+      createHmac('sha256', material)
+        .update(Buffer.concat([Buffer.from(info), Buffer.from([1])]))
+        .digest()
+    const encKey = expand('enc')
+    const macKey = expand('mac')
+    const encString = (plaintext: string) => {
+      const iv = randomBytes(16)
+      const cipher = createCipheriv('aes-256-cbc', encKey, iv)
+      const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+      const mac = createHmac('sha256', macKey)
+        .update(Buffer.concat([iv, ciphertext]))
+        .digest()
+      return [
+        '2.' + iv.toString('base64'),
+        ciphertext.toString('base64'),
+        mac.toString('base64'),
+      ].join('|')
+    }
+    const clearExport = {
+      encrypted: false,
+      folders: [{ id: 'folder-1', name: 'Travail' }],
+      items: [
+        {
+          type: 1,
+          name: 'GitHub protégé',
+          favorite: false,
+          folderId: 'folder-1',
+          login: {
+            username: 'studio26',
+            password: 's3cret!',
+            uris: [{ uri: 'https://github.com' }],
+          },
+        },
+      ],
+    }
+    const protectedExport = JSON.stringify({
+      encrypted: true,
+      passwordProtected: true,
+      salt,
+      kdfType: 0,
+      kdfIterations: 100_000,
+      encKeyValidation_DO_NOT_EDIT: encString('12345678-1234-4123-8123-123456789012'),
+      data: encString(JSON.stringify(clearExport)),
+    })
+
+    await fileInput.setInputFiles({
+      name: 'bitwarden-protege.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(protectedExport),
+    })
+
+    const exportPassword = settings.getByLabel('Mot de passe de l’export Bitwarden')
+    await expect(exportPassword).toBeVisible()
+    await exportPassword.fill('mauvais mot de passe')
+    await settings.getByRole('button', { name: 'Lire l’export protégé' }).click()
+    await expect(settings.getByText(/incorrect ou export corrompu/)).toBeVisible()
+
+    await exportPassword.fill(EXPORT_PASSWORD)
+    await settings.getByRole('button', { name: 'Lire l’export protégé' }).click()
+    await expect(
+      settings.getByRole('button', { name: 'Importer 1 élément' }),
+    ).toBeVisible()
+    await settings.getByRole('button', { name: 'Importer 1 élément' }).click()
+    await expect(settings.getByText(/1 élément ajouté au coffre/)).toBeVisible({
+      timeout: 45_000,
+    })
+    await closeDialog(page)
+
+    await expect(
+      page.locator('.item-row').filter({ hasText: 'GitHub protégé' }),
+    ).toBeVisible()
+  })})
