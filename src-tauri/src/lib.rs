@@ -882,6 +882,8 @@ pub fn run() {
             webdav_sync::webdav_propfind,
             webdav_sync::webdav_get,
             webdav_sync::webdav_put,
+            webdav_sync::webdav_blobs_upload,
+            webdav_sync::webdav_blobs_download,
             blob_store::blob_encrypt,
             blob_store::blob_list,
             blob_store::blob_export_to,

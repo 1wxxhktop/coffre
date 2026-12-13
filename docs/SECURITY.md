@@ -1804,10 +1804,28 @@ stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
   (même mot de passe maître). Désactiver la synchronisation WebDAV les
   retire de l’appareil courant ; pensez à révoquer ou faire tourner le mot
   de passe du serveur si un appareil est perdu.
-- **Fusion** : inchangée (`mergeVaultFiles`). Phase 1 : les blobs (pièces
-  jointes) ne sont pas synchronisés via WebDAV ; seuls les fichiers
-  `.coffre` le sont. La résolution visuelle des conflits reste hors lot
-  (S04).
+- **Fusion** : inchangée (`mergeVaultFiles`). Les pièces jointes en blobs
+  chiffrés séparés sont téléversées dans `Coffre/<id>/blobs/` en deux
+  passages — avant le snapshot local, puis, sur les identifiants de
+  l’état fusionné, avant l’écriture du manifeste fusionné (PUT
+  `If-None-Match: *`, jamais réécrites ni supprimées ; téléchargement
+  vers un temporaire `0600` puis publication par liaison dure exclusive,
+  jamais d’écrasement local). Garantie exacte : en nominal, le manifeste
+  publié ne référence que des pièces déjà présentes côté serveur. Ce
+  n’est pas un invariant absolu : si un téléversement échoue pendant un
+  passage, le manifeste est tout de même publié avec un avertissement
+  explicite ; il existe alors une fenêtre de disponibilité pendant
+  laquelle un autre appareil peut voir la référence avant la pièce, et
+  les blobs manquants sont réessayés au passage suivant. Ce qui est
+  toujours garanti est l’ordre nominal ci-dessus, la reprise idempotente
+  au passage suivant et l’absence de toute suppression — jamais de perte
+  définitive de blob par cette fenêtre. Les octets sont ceux du dossier
+  applicatif des blobs, déjà chiffrés par la clé de la pièce jointe : le
+  serveur ne voit que des noms de blobs aléatoires et du texte chiffré,
+  comme pour les fichiers `.coffre`. Un blob référencé mais absent du
+  serveur (coffre synchronisé avant cette phase) est signalé, sans
+  interrompre la synchronisation. La résolution visuelle des conflits
+  reste hors lot (S04).
 
 ### 2.21 Réseaux Wi-Fi
 

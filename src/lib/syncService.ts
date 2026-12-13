@@ -153,6 +153,85 @@ export async function putWebDavFile(
   })
 }
 
+
+export interface WebDavBlobUploadReport {
+  uploaded: number
+  /** Déjà présents côté serveur : jamais réécrits. */
+  present: number
+  /** Référencés par le coffre mais absents de cet appareil. */
+  missingLocal: string[]
+  /** Échecs par blob, réessayés au prochain passage. */
+  failed: string[]
+}
+
+export interface WebDavBlobDownloadReport {
+  downloaded: number
+  /** Déjà présents sur cet appareil : jamais écrasés. */
+  presentLocal: number
+  /** Référencés par le manifeste mais absents du serveur. */
+  missingRemote: string[]
+  /** Échecs par blob, réessayés au prochain passage. */
+  failed: string[]
+}
+
+function webDavBlobArgs(
+  creds: WebDavCredentials,
+  fileId: string,
+  ids: string[],
+): Record<string, unknown> {
+  return {
+    url: normalizeWebDavBaseUrl(creds.url),
+    username: creds.username,
+    password: creds.password,
+    fileId,
+    ids,
+  }
+}
+
+/**
+ * Téléverse les pièces jointes (blobs chiffrés) référencées par le coffre
+ * vers `Coffre/<id>/blobs/` du serveur WebDAV. Idempotent côté Rust :
+ * les blobs déjà présents ne sont jamais réécrits ni supprimés, donc une
+ * interruption entre les blobs et le manifeste se termine au passage
+ * suivant. Aucune pièce jointe n’est envoyée quand la liste est vide.
+ */
+export async function uploadWebDavBlobs(
+  creds: WebDavCredentials,
+  fileId: string,
+  ids: string[],
+): Promise<WebDavBlobUploadReport> {
+  if (ids.length === 0) {
+    return { uploaded: 0, present: 0, missingLocal: [], failed: [] }
+  }
+  const invalid = validateWebDavUrl(creds.url)
+  if (invalid) throw new SyncServiceError(invalid)
+  return callWebDav<WebDavBlobUploadReport>(
+    'webdav_blobs_upload',
+    webDavBlobArgs(creds, fileId, ids),
+  )
+}
+
+/**
+ * Récupère les pièces jointes absentes de cet appareil. Un blob référencé
+ * mais absent du serveur (manifeste antérieur à cette phase) est signalé
+ * dans `missingRemote` sans faire échouer les autres téléchargements.
+ */
+export async function downloadWebDavBlobs(
+  creds: WebDavCredentials,
+  fileId: string,
+  ids: string[],
+): Promise<WebDavBlobDownloadReport> {
+  if (ids.length === 0) {
+    return { downloaded: 0, presentLocal: 0, missingRemote: [], failed: [] }
+  }
+  const invalid = validateWebDavUrl(creds.url)
+  if (invalid) throw new SyncServiceError(invalid)
+  return callWebDav<WebDavBlobDownloadReport>(
+    'webdav_blobs_download',
+    webDavBlobArgs(creds, fileId, ids),
+  )
+}
+
 export class SyncServiceError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)

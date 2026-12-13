@@ -2,6 +2,23 @@
 
 ## Non publié
 
+- Synchronisation WebDAV des pièces jointes (S01, phase 2 — tranche 1) :
+  les pièces jointes stockées en blobs chiffrés séparés suivent désormais
+  la synchronisation WebDAV, comme avec un dossier partagé. Les blobs sont
+  téléversés dans `Coffre/<id>/blobs/` du serveur (octets déjà chiffrés,
+  jamais supprimés ni réécrits lorsqu’ils y sont déjà) en deux passages :
+  avant le snapshot local et, sur les identifiants de l’état fusionné,
+  avant l’écriture du manifeste fusionné — en nominal, le manifeste ne
+  référence alors que des pièces déjà présentes côté serveur. Si un
+  téléversement échoue, le manifeste est publié avec un avertissement et
+  les blobs sont réessayés au passage suivant (fenêtre de disponibilité
+  temporaire, jamais de suppression) ; une coupure entre les blobs et le
+  manifeste se termine de même au passage suivant, sans perte définitive. Un coffre synchronisé avant cette phase
+  peut référencer des pièces jointes absentes du serveur : la
+  synchronisation le signale au lieu d’échouer. Format `.coffre` et
+  protocole de manifestes inchangés. Reste pour S01 : conflit avancé,
+  disque plein et ancien appareil (plusieurs PR prévues).
+
 - Revue d’attaque interne P18 (13 décembre 2026,
   docs/AUDIT-P18-2026-12-13.md) : les cinq surfaces du périmètre d’audit
   (pont natif, extension, synchronisation, partage, imports) ont été
@@ -9,6 +26,7 @@
   retestés. Aucun constat grave. Un écart mineur corrigé : une date
   d’expiration illisible dans un fichier de partage hors ligne est
   désormais refusée au lieu d’être ignorée (test de non-régression).
+
 
 - Assistant de migration (U01) : « Réglages → Sauvegarde et import » ouvre
   sur un assistant en sept étapes — choisir son ancien gestionnaire (les

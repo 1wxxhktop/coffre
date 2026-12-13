@@ -198,6 +198,8 @@ import {
   getWebDavFile,
   listWebDavFiles,
   putWebDavFile,
+  uploadWebDavBlobs,
+  downloadWebDavBlobs,
   testWebDavConnection as testWebDavServer,
 } from '../lib/syncService'
 import { acquireVaultLock, releaseVaultLock } from '../lib/tabLock'
@@ -3618,6 +3620,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
         const ownName = syncDeviceFileName(config)
         const fileId = current.file.id
+        let davCreds: WebDavCredentials | null = null
         let io: {
           list: () => Promise<SyncFileInfo[]>
           read: (name: string) => Promise<string | null>
@@ -3628,6 +3631,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           if (!creds) {
             throw new Error('Identifiants WebDAV introuvables dans ce coffre. Configurez-les à nouveau.')
           }
+          davCreds = creds
           io = {
             list: async () =>
               (await listWebDavFiles(creds, fileId)).map((name) => ({
@@ -3668,11 +3672,47 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         }
         syncIgnoreUntilRef.current = Date.now() + 4_000
 
+        const warnings: string[] = []
+        // Téléversement des blobs avant chaque publication du manifeste
+        // (avant le snapshot local, puis avant le manifeste fusionné) :
+        // en nominal, le manifeste publié ne référence alors que des
+        // pièces déjà téléversées. Ce n’est pas un invariant absolu :
+        // si un téléversement échoue, le manifeste est tout de même
+        // publié avec un avertissement explicite — les blobs sont
+        // réessayés au passage suivant, et rien n’est jamais supprimé
+        // côté serveur. Le téléchargement des blobs distants manquants
+        // reste après la fusion, comme avant l’ajout du second passage.
+        const uploadDavBlobs = async (ids: string[]) => {
+          const creds = davCreds
+          if (!creds) return
+          const pushWarning = (message: string) => {
+            if (!warnings.includes(message)) warnings.push(message)
+          }
+          try {
+            const blobs = await uploadWebDavBlobs(creds, fileId, ids)
+            if (blobs.missingLocal.length > 0) {
+              pushWarning(
+                'Des pièces jointes référencées sont absentes de cet appareil et n’ont pas été envoyées au serveur WebDAV.',
+              )
+            }
+            if (blobs.failed.length > 0) {
+              pushWarning(
+                'Certaines pièces jointes n’ont pas pu être envoyées au serveur WebDAV ; elles seront réessayées à la prochaine synchronisation.',
+              )
+            }
+          } catch {
+            pushWarning(
+              'Les pièces jointes n’ont pas pu être synchronisées avec le serveur WebDAV.',
+            )
+          }
+        }
+        if (davCreds) {
+          await uploadDavBlobs(referencedBlobIds(current.items))
+        }
+
         // Snapshot local avant lecture : les autres appareils peuvent le voir
         // même si la fusion échoue ensuite.
         await io.write(ownName, serializeVault(current.file, false))
-
-        const warnings: string[] = []
         const remotes: VaultFile[] = []
         const entries = await io.list()
         for (const entry of entries) {
@@ -3718,13 +3758,6 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             throw error
           }
           try {
-            await io.write(ownName, serializeVault(signed, false))
-          } catch {
-            warnings.push(
-              'Le fichier fusionné n’a pas pu être réécrit dans le dossier synchronisé.',
-            )
-          }
-          try {
             opened = await openVaultFileWithMasterKey(
               signed,
               result.session.masterKey,
@@ -3735,6 +3768,26 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             lock()
             throw new Error(
               'Le coffre fusionné n’a pas pu être rouvert. Déverrouillez-le à nouveau.',
+            )
+          }
+          // Second passage, avant l’écriture du manifeste fusionné :
+          // la fusion a pu introduire une référence vers un blob présent
+          // seulement sur cet appareil (localement orphelin) que le
+          // premier passage, limité à l’état pré-fusion, ne téléversait
+          // pas. L’ouverture ci-dessus — nécessaire pour connaître les
+          // pièces référencées par l’état fusionné — précède donc
+          // l’écriture du manifeste ; un échec d’ouverture ne publie
+          // rien. Même politique d’avertissement que le premier passage :
+          // un échec de téléversement n’empêche pas la publication du
+          // manifeste, il est signalé et repris au passage suivant.
+          if (davCreds) {
+            await uploadDavBlobs(referencedBlobIds(opened.items))
+          }
+          try {
+            await io.write(ownName, serializeVault(signed, false))
+          } catch {
+            warnings.push(
+              'Le fichier fusionné n’a pas pu être réécrit dans le dossier synchronisé.',
             )
           }
         }
@@ -3760,6 +3813,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           } catch {
             warnings.push(
               'Les documents chiffrés n’ont pas pu être synchronisés avec le dossier.',
+            )
+          }
+        } else if (config.target === 'dav' && davCreds) {
+          try {
+            const blobs = await downloadWebDavBlobs(
+              davCreds,
+              fileId,
+              referencedBlobIds(opened?.items ?? current.items),
+            )
+            if (blobs.missingRemote.length > 0) {
+              warnings.push(
+                'Certaines pièces jointes référencées par le coffre sont absentes du serveur WebDAV (par exemple un coffre synchronisé avant les pièces jointes).',
+              )
+            }
+            if (blobs.failed.length > 0) {
+              warnings.push(
+                'Certaines pièces jointes n’ont pas pu être récupérées depuis le serveur WebDAV ; elles seront réessayées à la prochaine synchronisation.',
+              )
+            }
+          } catch {
+            warnings.push(
+              'Les pièces jointes distantes n’ont pas pu être récupérées depuis le serveur WebDAV.',
             )
           }
         }

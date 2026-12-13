@@ -10,6 +10,8 @@
     "allow-webdav-get",
     "allow-webdav-propfind",
     "allow-webdav-put",
+    "allow-webdav-blobs-download",
+    "allow-webdav-blobs-upload",
     "allow-android-autofill-clear",
     "allow-android-autofill-open-settings",
     "allow-android-autofill-publish",
