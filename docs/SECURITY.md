@@ -525,6 +525,28 @@ n’est ni réutilisé ni invalidé.
   placement et la visibilité de l’hôte restent contrôlés par la page, limite
   résiduelle assumée (déni de service contre le menu), et non une fenêtre
   séparée.
+- **Clavier (A16).** Depuis le champ d’ancrage, la flèche bas seule (sans
+  modification, hors composition IME et répétition automatique de touche)
+  est la seule touche interceptée quand le menu est fermé : le content
+  script joint le jeton de la surface au message d’entrée et le menu refuse
+  tout message sans ce jeton exact (la source seule serait forgeable par
+  un script de la page parente) ; elle déploie le panneau et y déplace le
+  focus ; toute autre touche reste à la page. Dans le panneau, une
+  composition IME n’est jamais interceptée (ni flèches, ni Entrée, ni
+  Échap) et une Entrée maintenue, en répétition automatique, est
+  empêchée sans remplir — elle ne peut ni réémettre un remplissage ni
+  franchir par répétition la confirmation d’une carte ou d’une identité
+  (seul un appui Entrée distinct confirme ; les flèches répétées restent
+  la navigation ordinaire) ; flèches haut/bas, Home et End déplacent la
+  sélection (motif listbox du popup :
+  `role="option"`, `aria-selected`, focus sur l’option), Entrée remplit
+  par le même chemin que le clic — preuve de visibilité P16 exigée avant
+  tout secret, confirmation explicite conservée pour les cartes et
+  identités — sauf sur un bouton ou un lien descendant de l’option, où le
+  comportement natif du contrôle prime (expansion des détails, lien
+  suivi) ; Échap referme le menu en rendant le focus au champ d’ancrage.
+  Aucune touche n’est interceptée quand le menu intégré est désactivé ou
+  que le remplissage est exclu pour le site.
 - Après une soumission, le **bandeau d’enregistrement** suit les mêmes règles :
   iframe `save-banner.html` dans un shadow root fermé, URL ne contenant qu’un
   identifiant d’offre aléatoire. Le content script ne reçoit jamais le nom
