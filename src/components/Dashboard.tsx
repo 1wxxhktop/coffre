@@ -499,7 +499,7 @@ export function Dashboard({
           <section className="dashboard-card" data-dashboard-recents>
             <header className="dashboard-card__head">
               <div>
-                <h3>{tt('Récents')}</h3>
+                <h2>{tt('Récents')}</h2>
                 <p>{tt('Vos derniers éléments utilisés.')}</p>
               </div>
               <button type="button" className="link-button" onClick={() => onOpenFilter('recent')}>
@@ -539,7 +539,7 @@ export function Dashboard({
             <section className="dashboard-card" data-security-actions>
               <header className="dashboard-card__head">
                 <div>
-                  <h3>{tt('Actions de sécurité')}</h3>
+                  <h2>{tt('Actions de sécurité')}</h2>
                   <p>{tt('Les signaux qui demandent votre attention, par priorité.')}</p>
                 </div>
                 <button type="button" className="link-button" onClick={onOpenSecurity}>

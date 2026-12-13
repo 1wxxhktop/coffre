@@ -194,6 +194,21 @@ export function Sidebar({
   const [otherExpanded, setOtherExpanded] = useState<boolean>(() =>
     otherTypesExpandedStored(),
   )
+
+  // Correctif U19 (focus) : l’activation clavier d’un type groupé extrait
+  // son bouton du groupe « Autres types » vers la liste directe ; le
+  // changement de parent React perd le focus (retour au body). Mémoriser le
+  // filtre activé au clavier (clic clavier = detail 0) et refocaliser son
+  // bouton après le rendu qui l’a déplacé.
+  const focusAfterFilterRef = useRef<ItemFilter | null>(null)
+  useEffect(() => {
+    const target = focusAfterFilterRef.current
+    if (!target) return
+    focusAfterFilterRef.current = null
+    asideRef.current
+      ?.querySelector<HTMLElement>(`[data-filter-id="${target}"]`)
+      ?.focus({ preventScroll: true })
+  })
   const otherGroupId = useId()
 
   const toggleOtherTypes = () => {
@@ -309,7 +324,9 @@ export function Sidebar({
         }
         aria-label={t(FILTER_KEYS[entry.id])}
         title={t(FILTER_KEYS[entry.id])}
-        onClick={() => {
+        data-filter-id={entry.id}
+        onClick={(event) => {
+          if (event.detail === 0) focusAfterFilterRef.current = entry.id
           onFilterChange(entry.id)
           onClose()
         }}

@@ -1256,13 +1256,20 @@ export function VaultApp() {
         { filter: 'document', icon: <FileCheck2 size={16} /> },
         { filter: 'recovery-codes', icon: <ListChecks size={16} /> },
       ] as const
-    ).map((entry) => ({
-      id: 'filter-' + entry.filter,
-      label: t(FILTER_MESSAGE_KEYS[entry.filter]),
-      keywords: 'type filtre liste ' + entry.filter,
-      icon: entry.icon,
-      run: () => openDashboardFilter(entry.filter),
-    })),
+    ).map((entry) => {
+      const label = t(FILTER_MESSAGE_KEYS[entry.filter])
+      return {
+        id: 'filter-' + entry.filter,
+        label,
+        // Correctif U19 : ne jamais exposer l’identifiant interne du filtre
+        // (« bank-account ») à la recherche palette — un fragment de nom
+        // d’élément (« banq ») matcherait l’action de type au lieu du seul
+        // élément. Seuls les mots du libellé localisé sont cherchables.
+        keywords: 'type filtre liste ' + label,
+        icon: entry.icon,
+        run: () => openDashboardFilter(entry.filter),
+      }
+    }),
     {
       id: 'trash',
       label: tt('Corbeille'),

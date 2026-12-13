@@ -122,11 +122,25 @@ test('le tableau de bord est accessible sur mobile et sans débordement', async 
     }),
   ).toBeVisible()
 
+  // Contrôle vertical restauré (correctif audit U19, supprimé par
+  // inadvertance dans le lot initial) : sur l’accueil rempli, la page
+  // mobile tient dans l’écran — aucun défilement vertical — et la carte
+  // Récents commence dans la fenêtre visible. Mesuré sur le nouveau
+  // contenu : scrollHeight == innerHeight à 375×812 comme à 390×844.
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
+    scrollHeight: document.documentElement.scrollHeight,
     innerWidth,
+    innerHeight,
   }))
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight)
+  const recentsBox = await page.locator('[data-dashboard-recents]').boundingBox()
+  expect(recentsBox).not.toBeNull()
+  if (recentsBox) {
+    expect(recentsBox.y).toBeGreaterThanOrEqual(0)
+    expect(recentsBox.y).toBeLessThan(metrics.innerHeight)
+  }
 
   await page
     .locator('.mobile-tabs')
@@ -284,8 +298,14 @@ test('U19 barre latérale : types vides groupés, type affiché visible, bascule
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(sidebar.getByRole('button', { name: 'Wi-Fi' })).toBeVisible()
 
-  await sidebar.getByRole('button', { name: 'Wi-Fi' }).click()
+  // Activation clavier du type groupé : le bouton est extrait du groupe
+  // vers la liste directe, le focus doit suivre le bouton extrait.
+  const wifiButton = sidebar.getByRole('button', { name: 'Wi-Fi' })
+  await wifiButton.focus()
+  await expect(wifiButton).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page.locator('.topbar__heading h1')).toContainText('Wi-Fi')
+  await expect(wifiButton).toBeFocused()
   // Repli : le type affiché, même vide, reste visible hors du groupe.
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -331,11 +351,21 @@ test('U19 390 px : accueil rempli sans débordement, onglet central seul bouton 
   await expect(page.locator('.dashboard__quick-actions')).toHaveCount(0)
   await expect(page.locator('.mobile-tab-create')).toBeVisible()
 
+  // Même contrôle vertical qu’à 375 px : accueil rempli sans défilement
+  // de page, bloc sécurité entièrement dans la fenêtre (bas ≤ 844 mesuré).
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
+    scrollHeight: document.documentElement.scrollHeight,
     innerWidth,
+    innerHeight,
   }))
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight)
+  const securityBox = await page.locator('[data-security-actions]').boundingBox()
+  expect(securityBox).not.toBeNull()
+  if (securityBox) {
+    expect(securityBox.y + securityBox.height).toBeLessThanOrEqual(metrics.innerHeight)
+  }
 
   // La recherche mobile bascule aussi vers la liste filtrée.
   await page.locator('.topbar').getByRole('searchbox').fill('Git')

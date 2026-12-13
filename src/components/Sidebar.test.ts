@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
@@ -78,6 +78,35 @@ function securityReport(): SecurityReport {
   }
 }
 
+// Harnais fidèle au parent réel : le filtre appliqué déclenche un nouveau
+// rendu dans le même commit que le clic clavier (extraction du bouton).
+function SidebarHarness({ items }: { items: LoginItem[] }) {
+  const [currentFilter, setCurrentFilter] = useState<ItemFilter>('all')
+  return createElement(Sidebar, {
+    vaults: [],
+    items,
+    usage: {},
+    filter: currentFilter,
+    vaultFilter: 'all',
+    open: false,
+    collapsed: false,
+    dashboardActive: false,
+    onOpenDashboard: () => undefined,
+    onFilterChange: setCurrentFilter,
+    onVaultChange: () => undefined,
+    onAddVault: () => undefined,
+    onRenameVault: () => undefined,
+    onDeleteVault: () => undefined,
+    onOpenSettings: () => undefined,
+    onOpenSecurity: () => undefined,
+    onOpenGenerator: () => undefined,
+    securityReport: securityReport(),
+    syncPending: false,
+    onLock: () => undefined,
+    onClose: () => undefined,
+  })
+}
+
 describe('Sidebar — badge des conflits de synchronisation', () => {
   let container: HTMLDivElement
   let root: Root
@@ -105,6 +134,8 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
     vaultFilter: 'all' | string = 'all',
     filter: ItemFilter = 'all',
     dashboardActive = false,
+    collapsed = false,
+    onFilterChange: (id: ItemFilter) => void = () => undefined,
   ) {
     act(() => {
       root.render(
@@ -115,10 +146,10 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
           filter,
           vaultFilter,
           open: false,
-          collapsed: false,
+          collapsed,
           dashboardActive,
           onOpenDashboard: vi.fn(),
-          onFilterChange: vi.fn(),
+          onFilterChange,
           onVaultChange: vi.fn(),
           onAddVault: vi.fn(),
           onRenameVault: vi.fn(),
@@ -269,5 +300,39 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
     render([loginItem({ id: 'i_1' })])
     // « Tous les éléments » compte 1 ; « Corbeille » à zéro n’affiche rien.
     expect(itemButton('filter.trash')?.querySelector('.sidebar__count')).toBeNull()
+  })
+
+  it('U19 rail 64 px replié : bascule « Autres types » nommée, groupe présent', () => {
+    render([loginItem({ id: 'i_1' })], 'all', 'all', false, true)
+    const button = toggle()
+    expect(button).not.toBeNull()
+    expect(button?.getAttribute('aria-label')).toBe('sidebar.otherTypes')
+    expect(button?.getAttribute('aria-expanded')).toBe('false')
+    expect(group()).not.toBeNull()
+    expect(group()?.contains(itemButton('filter.wifi') ?? null)).toBe(true)
+  })
+
+  it('U19 activation clavier d’un type groupé : le focus suit le bouton extrait', () => {
+    act(() => {
+      root.render(
+        createElement(SidebarHarness, { items: [loginItem({ id: 'i_1' })] }),
+      )
+    })
+    act(() => {
+      toggle()?.click()
+    })
+    const wifi = itemButton('filter.wifi')
+    expect(group()?.contains(wifi ?? null)).toBe(true)
+    wifi?.focus()
+    expect(document.activeElement).toBe(wifi)
+    // Entrée/Espace sur un bouton natif = clic detail 0 ; le harnais applique
+    // le filtre comme le parent réel, React extrait le bouton du groupe.
+    act(() => {
+      wifi?.click()
+    })
+    const extracted = itemButton('filter.wifi')
+    expect(extracted).toBeDefined()
+    expect(group()?.contains(extracted ?? null)).toBe(false)
+    expect(document.activeElement).toBe(extracted)
   })
 })
