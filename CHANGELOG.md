@@ -2,6 +2,15 @@
 
 ## Non publié
 
+- Extension (A16) : le menu de champ est utilisable entièrement au clavier.
+  Flèche bas depuis le champ (seule touche interceptée quand le menu est
+  fermé, sans modification) pour y entrer, flèches haut/bas et Home/End
+  pour choisir (sélection annoncée aux lecteurs d’écran, même motif listbox
+  que le popup), Entrée pour remplir par le même chemin que le clic — preuve
+  de visibilité P16 et confirmation des cartes/identités inchangées —,
+  Échap pour refermer et rendre le focus au champ. Aucune nouvelle
+  permission, format inchangé.
+
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de
   son poids brut (839 183 → 367 326 o ; gzip 265 743 → 102 976 o). Les
   catalogues anglais et l’écran du coffre déverrouillé sont chargés à la

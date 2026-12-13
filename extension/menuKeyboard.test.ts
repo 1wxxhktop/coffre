@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import menuHtml from './menu.html?raw'
 import { fillDetectedLogin, type DetectedLoginFields } from './detect'
+import { fieldMenuEntry, nextMenuIndex } from './menuKeyboard'
 
 /**
  * A16 — menu de champ utilisable au clavier.
@@ -71,8 +71,7 @@ beforeAll(async () => {
       },
     },
   })
-  const html = readFileSync(join(process.cwd(), 'extension/menu.html'), 'utf8')
-  const menuBody = html.split('<body>')[1]?.split('<script')[0] ?? ''
+  const menuBody = menuHtml.split('<body>')[1]?.split('<script')[0] ?? ''
   document.body.innerHTML =
     '<form id="page-form">' +
     '<input id="page-username" type="email" autocomplete="username" />' +
@@ -110,6 +109,16 @@ describe('A16 — navigation au clavier dans le menu de champ', () => {
     expect(first.getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(first)
     expect(keydown(first, 'ArrowDown')).toBe(true)
+  })
+
+  it('Home et End vont à la première et à la dernière option', () => {
+    const [first, second] = options()
+    expect(keydown(second, 'Home')).toBe(true)
+    expect(first.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(first)
+    expect(keydown(first, 'End')).toBe(true)
+    expect(second.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(second)
   })
 
   it('Entrée remplit la page par le même chemin que le clic', async () => {
@@ -154,5 +163,43 @@ describe('A16 — navigation au clavier dans le menu de champ', () => {
     const search = document.getElementById('search') as HTMLInputElement
     search.focus()
     expect(keydown(search, 'a')).toBe(false)
+  })
+})
+
+describe('A16 — entrée depuis le champ (content script, décision pure)', () => {
+  const plain = {
+    key: 'ArrowDown',
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+  }
+
+  it('flèche bas seule, depuis le champ d’ancrage, ouvre le menu', () => {
+    expect(fieldMenuEntry(plain, true, true, false)).toBe(true)
+  })
+
+  it('aucune autre touche ni aucun contexte fermé n’est intercepté', () => {
+    expect(fieldMenuEntry({ ...plain, key: 'a' }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry({ ...plain, key: 'Enter' }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry({ ...plain, key: 'Escape' }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry({ ...plain, ctrlKey: true }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry({ ...plain, metaKey: true }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry({ ...plain, altKey: true }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry({ ...plain, shiftKey: true }, true, true, false)).toBe(false)
+    expect(fieldMenuEntry(plain, false, true, false)).toBe(false)
+    expect(fieldMenuEntry(plain, true, false, false)).toBe(false)
+    expect(fieldMenuEntry(plain, true, true, true)).toBe(false)
+  })
+
+  it('l’index actif est borné, comme dans le popup', () => {
+    expect(nextMenuIndex('ArrowDown', -1, 3)).toBe(0)
+    expect(nextMenuIndex('ArrowUp', -1, 3)).toBe(2)
+    expect(nextMenuIndex('ArrowDown', 2, 3)).toBe(2)
+    expect(nextMenuIndex('ArrowUp', 0, 3)).toBe(0)
+    expect(nextMenuIndex('Home', 2, 3)).toBe(0)
+    expect(nextMenuIndex('End', 0, 3)).toBe(2)
+    expect(nextMenuIndex('Enter', 0, 3)).toBeNull()
+    expect(nextMenuIndex('ArrowDown', 0, 0)).toBeNull()
   })
 })

@@ -15,6 +15,7 @@ import {
 } from './details'
 import { localizeDocument, t } from './i18n'
 import { mountLogos } from './logo'
+import { nextMenuIndex } from './menuKeyboard'
 import { loadTheme } from './theme'
 
 const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome
@@ -105,6 +106,9 @@ let pendingPhishing:
   | { assessment: PhishingAssessment; action: 'fill' | 'save'; itemId?: string }
   | null = null
 let strongPassword = ''
+let resultEntries: ExtensionAutofillSummary[] = []
+let activeIndex = -1
+let keyboardEntryPending = false
 let kind: ExtensionAutofillKind =
   params.get('kind') === 'card' ||
   params.get('kind') === 'identity' ||
@@ -307,8 +311,14 @@ function resize(width: number, height: number) {
   window.parent.postMessage({ type: 'coffre-menu-resize', width, height }, '*')
 }
 
-function close() {
-  window.parent.postMessage({ type: 'coffre-menu-close' }, '*')
+function close(returnFocus = false) {
+  window.parent.postMessage(
+    {
+      type: 'coffre-menu-close',
+      ...(returnFocus ? { returnFocus: true } : {}),
+    },
+    '*',
+  )
 }
 
 function expand() {
@@ -499,6 +509,27 @@ async function toggleDetails(
   }
 }
 
+function optionElements(): HTMLElement[] {
+  return Array.from(results.querySelectorAll<HTMLElement>('[role="option"]'))
+}
+
+/** Même motif que le popup : option focusable, sélection annoncée, focus suit. */
+function setActive(index: number, focus = false): void {
+  const options = optionElements()
+  activeIndex = index >= 0 && index < options.length ? index : -1
+  options.forEach((element, position) => {
+    const active = position === activeIndex
+    element.tabIndex = active ? 0 : -1
+    element.setAttribute('aria-selected', String(active))
+    element.classList.toggle('result--active', active)
+  })
+  const current = options[activeIndex]
+  if (current) {
+    current.scrollIntoView?.({ block: 'nearest' })
+    if (focus) current.focus({ preventScroll: true })
+  }
+}
+
 function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
   hideConfirmFill()
   results.replaceChildren()
@@ -519,10 +550,21 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     return a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' })
   })
 
-  for (const entry of ordered) {
+  resultEntries = ordered
+  activeIndex = -1
+
+  for (const [index, entry] of ordered.entries()) {
     const item = document.createElement('li')
     item.className = 'result'
     item.dataset.expanded = 'false'
+    item.setAttribute('role', 'option')
+    item.setAttribute('aria-selected', 'false')
+    item.setAttribute('tabindex', '-1')
+    item.setAttribute(
+      'aria-label',
+      `${entry.title} — ${summaryText(entry)}`,
+    )
+    item.addEventListener('focusin', () => setActive(index))
 
     const head = document.createElement('div')
     head.className = 'result__head'
@@ -579,6 +621,7 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     const fillButton = document.createElement('button')
     fillButton.type = 'button'
     fillButton.className = 'button button--primary result__fill'
+    fillButton.tabIndex = -1
     fillButton.textContent = t('menu_fill')
     fillButton.title = `${t('menu_fill')} — ${entry.title}`
     fillButton.setAttribute('aria-label', `${t('menu_fill')} — ${entry.title}`)
@@ -588,6 +631,18 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
     item.append(head)
     if (details) item.append(details)
     results.append(item)
+  }
+
+  if (resultEntries.length > 0) {
+    setActive(-1)
+    const first = optionElements()[0]
+    if (first) first.tabIndex = 0
+    if (keyboardEntryPending) {
+      keyboardEntryPending = false
+      setActive(0, true)
+    }
+  } else {
+    keyboardEntryPending = false
   }
 }
 
@@ -762,7 +817,88 @@ function openPanel(): void {
   void load('')
 }
 
+function handleMenuKeydown(event: KeyboardEvent): void {
+  if (panel.hidden) return
+  const target = event.target
+  const inSearch = target === searchInput
+  const inResults =
+    target instanceof HTMLElement &&
+    Boolean(target.closest('[role="option"]'))
+
+  if (event.key === 'Escape') {
+    if (confirmBox) {
+      event.preventDefault()
+      hideConfirmFill()
+      const options = optionElements()
+      if (activeIndex >= 0 && options[activeIndex]) {
+        options[activeIndex].focus({ preventScroll: true })
+      } else {
+        searchInput.focus()
+      }
+      return
+    }
+    if (!phishing.hidden) {
+      event.preventDefault()
+      void cancelPhishing()
+      return
+    }
+    event.preventDefault()
+    close(true)
+    return
+  }
+
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+
+  if (
+    (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+    (inSearch || inResults) &&
+    !(event.shiftKey && inSearch)
+  ) {
+    const options = optionElements()
+    if (options.length === 0) return
+    event.preventDefault()
+    const next = nextMenuIndex(event.key, activeIndex, options.length)
+    if (next !== null) setActive(next, true)
+    return
+  }
+
+  if (inResults && (event.key === 'Home' || event.key === 'End')) {
+    const options = optionElements()
+    if (options.length === 0) return
+    event.preventDefault()
+    const next = nextMenuIndex(event.key, activeIndex, options.length)
+    if (next !== null) setActive(next, true)
+    return
+  }
+
+  if (event.key === 'Enter' && (inResults || (inSearch && activeIndex >= 0))) {
+    const entry = resultEntries[activeIndex]
+    if (entry) {
+      event.preventDefault()
+      void fill(entry)
+    }
+  }
+}
+
 function init() {
+  document.addEventListener('keydown', handleMenuKeydown)
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || query.mode === 'save') return
+    const data = event.data as { type?: string }
+    if (data?.type !== 'coffre-menu-keyboard-enter') return
+    if (panel.hidden) {
+      keyboardEntryPending = true
+      openPanel()
+      return
+    }
+    const options = optionElements()
+    if (options.length > 0) {
+      setActive(activeIndex >= 0 ? activeIndex : 0, true)
+    } else {
+      keyboardEntryPending = true
+      searchInput.focus()
+    }
+  })
   hostLabel.textContent = query.topHost && query.topHost !== query.host
     ? `${query.host} · ${query.topHost}`
     : query.host || t('menu_unknownSite')
@@ -797,7 +933,7 @@ function init() {
     if (query.mode === 'open') openPanel()
   }
 
-  closeButton.addEventListener('click', close)
+  closeButton.addEventListener('click', () => close())
   saveButton.addEventListener('click', () => void save())
   ignoreButton.addEventListener('click', () => void ignore())
   phishingCancel.addEventListener('click', () => void cancelPhishing())

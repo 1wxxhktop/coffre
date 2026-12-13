@@ -517,6 +517,17 @@ n’est ni réutilisé ni invalidé.
   placement et la visibilité de l’hôte restent contrôlés par la page, limite
   résiduelle assumée (déni de service contre le menu), et non une fenêtre
   séparée.
+- **Clavier (A16).** Depuis le champ d’ancrage, la flèche bas seule (sans
+  modification) est la seule touche interceptée quand le menu est fermé :
+  elle déploie le panneau et y déplace le focus ; toute autre touche reste
+  à la page. Dans le panneau, flèches haut/bas, Home et End déplacent la
+  sélection (motif listbox du popup : `role="option"`, `aria-selected`,
+  focus sur l’option), Entrée remplit par le même chemin que le clic —
+  preuve de visibilité P16 exigée avant tout secret, confirmation explicite
+  conservée pour les cartes et identités — et Échap referme le menu en
+  rendant le focus au champ d’ancrage. Aucune touche n’est interceptée
+  quand le menu intégré est désactivé ou que le remplissage est exclu pour
+  le site.
 - Après une soumission, le **bandeau d’enregistrement** suit les mêmes règles :
   iframe `save-banner.html` dans un shadow root fermé, URL ne contenant qu’un
   identifiant d’offre aléatoire. Le content script ne reçoit jamais le nom
