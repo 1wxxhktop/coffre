@@ -10,7 +10,10 @@
   sur l’option pour remplir par le même chemin que le clic (sur un bouton
   ou un lien de l’option, le comportement natif prime) — preuve
   de visibilité P16 et confirmation des cartes/identités inchangées —,
-  Échap pour refermer et rendre le focus au champ. Aucune nouvelle
+  Échap pour refermer et rendre le focus au champ. Dans le panneau, une
+  composition IME n’est jamais interceptée et une Entrée maintenue
+  (répétition automatique) ne remplit jamais : seul un appui distinct
+  franchit la confirmation des cartes/identités. Aucune nouvelle
   permission, format inchangé.
 
 - Démarrage plus léger (U26) : le fichier principal du build perd 56 % de

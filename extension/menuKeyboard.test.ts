@@ -20,12 +20,25 @@ const credentials: Record<string, { username: string; password: string }> = {
   'item-2': { username: 'bob@exemple.fr', password: 'mot-de-passe-b' },
 }
 
-function keydown(target: Element, key: string): boolean {
+function keydown(
+  target: Element,
+  key: string,
+  init: { repeat?: boolean; isComposing?: boolean } = {},
+): boolean {
   const event = new KeyboardEvent('keydown', {
     key,
     bubbles: true,
     cancelable: true,
+    repeat: init.repeat ?? false,
   })
+  // jsdom n'expose pas isComposing dans l'init KeyboardEvent : on le pose
+  // sur l'instance, comme repeat si le constructeur l'ignorait.
+  if (init.isComposing) {
+    Object.defineProperty(event, 'isComposing', { value: true })
+  }
+  if (init.repeat) {
+    Object.defineProperty(event, 'repeat', { value: true })
+  }
   target.dispatchEvent(event)
   return event.defaultPrevented
 }
@@ -251,6 +264,95 @@ describe('A16 — navigation au clavier dans le menu de champ', () => {
       token: 'jeton-de-test',
     })
     await vi.waitFor(() => expect(document.activeElement).toBe(options()[0]))
+  })
+
+  it('Entrée maintenue sur une carte : la répétition n’active pas la confirmation', async () => {
+    ;(document.getElementById('tab-login') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      expect(options()).toHaveLength(2)
+      expect(document.querySelector('.result__toggle')).not.toBeNull()
+    })
+    ;(document.getElementById('tab-card') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      expect(options()).toHaveLength(2)
+      expect(document.querySelector('.result__toggle')).toBeNull()
+    })
+    const search = document.getElementById('search') as HTMLInputElement
+    search.focus()
+    expect(keydown(search, 'ArrowDown')).toBe(true)
+    const fillsBefore = fillCount()
+    // Premier appui Entrée (distinct) : la confirmation s'ouvre, focus sur
+    // son bouton, aucun remplissage encore.
+    expect(keydown(options()[0], 'Enter')).toBe(true)
+    const confirm = document.getElementById(
+      'confirm-fill',
+    ) as HTMLButtonElement
+    expect(confirm).not.toBeNull()
+    expect(document.activeElement).toBe(confirm)
+    expect(fillCount()).toBe(fillsBefore)
+    // Pression maintenue : les répétitions arrivent sur le bouton de
+    // confirmation focalisé. Elles doivent être empêchées et ne rien
+    // remplir — jamais franchir la confirmation par répétition.
+    expect(keydown(confirm, 'Enter', { repeat: true })).toBe(true)
+    expect(keydown(confirm, 'Enter', { repeat: true })).toBe(true)
+    expect(fillCount()).toBe(fillsBefore)
+    expect(document.getElementById('confirm-fill')).toBe(confirm)
+    // Appui distinct, non répété : le gestionnaire ne l'empêche pas (dans un
+    // navigateur réel, le comportement natif du bouton le confirme) ; jsdom
+    // ne synthétise pas ce clic natif, on le rejoue explicitement.
+    expect(keydown(confirm, 'Enter')).toBe(false)
+    expect(fillCount()).toBe(fillsBefore)
+    confirm.click()
+    await vi.waitFor(() => expect(fillCount()).toBe(fillsBefore + 1))
+    const fill = sent.filter((payload) => payload.type === 'MENU_FILL').at(-1)
+    expect(fill?.itemId).toBe('item-1')
+    expect(fill?.kind).toBe('card')
+    expect(fill?.confirmed).toBe(true)
+  })
+
+  it('Entrée et Échap en composition IME dans la recherche ne sont pas interceptés', async () => {
+    ;(document.getElementById('tab-login') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      expect(options()).toHaveLength(2)
+      expect(document.querySelector('.result__toggle')).not.toBeNull()
+    })
+    const search = document.getElementById('search') as HTMLInputElement
+    search.focus()
+    expect(keydown(search, 'ArrowDown')).toBe(true)
+    search.focus()
+    const fillsBefore = fillCount()
+    // Composition IME en cours dans la recherche : ni Entrée (remplissage)
+    // ni Échap (fermeture) ne sont interceptés — la composition appartient
+    // au champ.
+    expect(keydown(search, 'Enter', { isComposing: true })).toBe(false)
+    expect(fillCount()).toBe(fillsBefore)
+    expect(document.getElementById('confirm-fill')).toBeNull()
+    expect(keydown(search, 'Escape', { isComposing: true })).toBe(false)
+    expect(document.activeElement).toBe(search)
+  })
+
+  it('flèche bas en composition IME dans la recherche n’est pas interceptée, répétition autorisée hors composition', () => {
+    const search = document.getElementById('search') as HTMLInputElement
+    search.focus()
+    const selectedBefore = options().find(
+      (option) => option.getAttribute('aria-selected') === 'true',
+    )
+    expect(
+      keydown(search, 'ArrowDown', { isComposing: true }),
+    ).toBe(false)
+    expect(document.activeElement).toBe(search)
+    expect(
+      options().find(
+        (option) => option.getAttribute('aria-selected') === 'true',
+      ),
+    ).toBe(selectedBefore)
+    // Hors composition, une flèche répétée (touche maintenue) reste une
+    // navigation normale.
+    expect(keydown(search, 'ArrowDown', { repeat: true })).toBe(true)
+    expect(document.activeElement).toBe(options()[1])
+    // Restaure la première option active.
+    expect(keydown(options()[1], 'ArrowUp')).toBe(true)
+    expect(document.activeElement).toBe(options()[0])
   })
 })
 

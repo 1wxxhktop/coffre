@@ -523,8 +523,14 @@ n’est ni réutilisé ni invalidé.
   script joint le jeton de la surface au message d’entrée et le menu refuse
   tout message sans ce jeton exact (la source seule serait forgeable par
   un script de la page parente) ; elle déploie le panneau et y déplace le
-  focus ; toute autre touche reste à la page. Dans le panneau, flèches
-  haut/bas, Home et End déplacent la sélection (motif listbox du popup :
+  focus ; toute autre touche reste à la page. Dans le panneau, une
+  composition IME n’est jamais interceptée (ni flèches, ni Entrée, ni
+  Échap) et une Entrée maintenue, en répétition automatique, est
+  empêchée sans remplir — elle ne peut ni réémettre un remplissage ni
+  franchir par répétition la confirmation d’une carte ou d’une identité
+  (seul un appui Entrée distinct confirme ; les flèches répétées restent
+  la navigation ordinaire) ; flèches haut/bas, Home et End déplacent la
+  sélection (motif listbox du popup :
   `role="option"`, `aria-selected`, focus sur l’option), Entrée remplit
   par le même chemin que le clic — preuve de visibilité P16 exigée avant
   tout secret, confirmation explicite conservée pour les cartes et

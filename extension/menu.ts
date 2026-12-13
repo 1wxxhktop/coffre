@@ -819,6 +819,19 @@ function openPanel(): void {
 
 function handleMenuKeydown(event: KeyboardEvent): void {
   if (panel.hidden) return
+  // Composition IME (saisie en japonais, chinois, coréen…) : le menu
+  // n'intercepte rien — ni flèches, ni Entrée, ni Échap — la composition
+  // appartient au champ qui la reçoit.
+  if (event.isComposing) return
+  // Entrée maintenue (répétition automatique) : empêchée, sans remplissage.
+  // Elle ne peut ni réémettre fill() sur une option ni activer par
+  // répétition le bouton de confirmation focalisé d'une carte/identité ;
+  // seul un appui Entrée distinct confirme. Les flèches répétées restent
+  // autorisées plus bas pour la navigation.
+  if (event.key === 'Enter' && event.repeat) {
+    event.preventDefault()
+    return
+  }
   const target = event.target
   const inSearch = target === searchInput
   const inResults =
@@ -905,9 +918,12 @@ function init() {
     if (event.source !== window.parent || query.mode === 'save') return
     const data = event.data as { type?: string; token?: string }
     if (data?.type !== 'coffre-menu-keyboard-enter') return
-    // La source seule est forgeable par un script de la page parente :
-    // seul le content script connaît le jeton de cette surface (posé dans
-    // l'URL du menu). Tout message sans ce jeton exact est ignoré.
+    // La source seule est forgeable par un script de la page parente.
+    // La protection est l'égalité du jeton imprévisible joint au message
+    // ciblé : jeton de cette surface (posé dans l'URL du menu, enregistré
+    // pour cet onglet), illisible par la page — iframe d'origine extension
+    // en shadow DOM fermé, origine croisée. Tout message sans ce jeton
+    // exact est ignoré.
     if (!MENU_TOKEN || data.token !== MENU_TOKEN) return
     if (panel.hidden) {
       keyboardEntryPending = true
