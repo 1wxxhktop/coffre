@@ -331,9 +331,27 @@ pub(crate) async fn upload_blobs(
             continue;
         }
         let path = local_dir.join(id);
-        let bytes = match tauri::async_runtime::spawn_blocking(move || std::fs::read(&path)).await {
+        // Taille contrôlée par métadonnée AVANT toute lecture : un
+        // fichier local de plus de 100 Mio est rejeté (failed) sans
+        // charger son contenu en mémoire. Résultat du bloc :
+        // Err(true) = trop volumineux, Err(false) = absent/illisible.
+        // Le contrôle après lecture ci-dessous reste un garde-fou si
+        // le fichier grandit entre la métadonnée et la lecture.
+        let read = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, bool> {
+            let metadata = std::fs::metadata(&path).map_err(|_| false)?;
+            if metadata.len() > MAX_BLOB_BYTES as u64 {
+                return Err(true);
+            }
+            std::fs::read(&path).map_err(|_| false)
+        })
+        .await;
+        let bytes = match read {
             Ok(Ok(bytes)) => bytes,
-            Ok(Err(_)) => {
+            Ok(Err(true)) => {
+                report.failed.push(id.to_string());
+                continue;
+            }
+            Ok(Err(false)) => {
                 report.missing_local.push(id.to_string());
                 continue;
             }
@@ -382,8 +400,9 @@ impl Drop for DownloadTemp {
 /// Récupère les blobs absents localement, sans jamais écraser l’existant.
 ///
 /// Chaque téléchargement aboutit dans un fichier temporaire local puis
-/// est renommé : un corps tronqué ou une coupure ne laisse jamais un blob
-/// partiel sous son nom définitif, et le passage suivant réessaie.
+/// est publié par liaison dure exclusive (hard_link) : un corps
+/// tronqué ou une coupure ne laisse jamais un blob partiel sous son nom
+/// définitif, et le passage suivant réessaie.
 /// Un blob absent côté serveur (ancien manifeste de phase 1, par exemple)
 /// est rapporté dans `missing_remote`, sans faire échouer les autres.
 pub(crate) async fn download_blobs(
@@ -478,15 +497,40 @@ pub(crate) async fn download_blobs(
             continue 'ids;
         }
         drop(file);
-        if target.is_file() {
-            // Un autre téléchargement a abouti entre-temps : on garde le sien.
-            report.present_local += 1;
-            continue 'ids;
-        }
-        match std::fs::rename(&temp.path, &target) {
+        // Publication sans jamais écraser : hard_link crée la cible de
+        // façon exclusive (échec AlreadyExists si un autre passage a
+        // publié entre-temps) — là où un contrôle is_file suivi d'un
+        // rename perdrait la course sous Unix (rename écrase). Le
+        // temporaire est ensuite retiré ; sur AlreadyExists, il est
+        // nettoyé par le Drop et le blob existant est conservé.
+        match std::fs::hard_link(&temp.path, &target) {
             Ok(()) => {
+                let _ = std::fs::remove_file(&temp.path);
                 temp.armed = false;
                 report.downloaded += 1;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                report.present_local += 1;
+            }
+            // Repli rename uniquement si la liaison dure est inapplicable
+            // (système de fichiers sans hard links) : le temporaire et la
+            // cible sont dans le même dossier, et le contrôle is_file
+            // juste avant réduit la fenêtre de course au minimum —
+            // aucun autre repli n'est tenté, un échec est rapporté et
+            // réessayé au passage suivant.
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
+                if target.is_file() {
+                    // Un autre téléchargement a abouti entre-temps : on garde le sien.
+                    report.present_local += 1;
+                    continue 'ids;
+                }
+                match std::fs::rename(&temp.path, &target) {
+                    Ok(()) => {
+                        temp.armed = false;
+                        report.downloaded += 1;
+                    }
+                    Err(_) => report.failed.push(id.to_string()),
+                }
             }
             Err(_) => report.failed.push(id.to_string()),
         }
@@ -1116,6 +1160,146 @@ mod tests {
             assert_eq!(rapport.missing_remote, vec!["blob_absent1".to_string()]);
             assert_eq!(rapport.downloaded, 0, "{rapport:?}");
             assert!(!appareil.0.join("blob_absent1").exists());
+        });
+    }
+
+    #[test]
+    fn reel_serveur_blob_introduit_par_la_fusion_present_avant_le_manifeste() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("fusion");
+            let base = validate_url(&server.base_url).unwrap();
+            let appareil_a = temp_blob_dir("fusion");
+            // blob_initial est référencé avant la fusion ; blob_orphelin
+            // n'existe que localement et n'est référencé qu'après la
+            // fusion — le premier passage ne le téléverse donc pas.
+            std::fs::write(appareil_a.0.join("blob_initial"), blob_bytes(41)).unwrap();
+            std::fs::write(appareil_a.0.join("blob_orphelin"), blob_bytes(42)).unwrap();
+
+            // Premier passage : seuls les blobs de l'état pré-fusion.
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                "secret",
+                "vf_fusion",
+                &["blob_initial".to_string()],
+                &appareil_a.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.uploaded, 1, "{rapport:?}");
+            assert!(
+                !server
+                    .root
+                    .join("Coffre/vf_fusion/blobs/blob_orphelin")
+                    .exists(),
+                "le blob orphelin ne doit pas être téléversé au premier passage"
+            );
+
+            // Fusion : l'état fusionné référence aussi blob_orphelin.
+            // Second passage AVANT l'écriture du manifeste fusionné
+            // (même ordre que VaultProvider après correctif S01).
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                "secret",
+                "vf_fusion",
+                &["blob_initial".to_string(), "blob_orphelin".to_string()],
+                &appareil_a.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.present, 1, "{rapport:?}");
+            assert_eq!(rapport.uploaded, 1, "{rapport:?}");
+
+            // Le blob orphelin est présent côté serveur AVANT le
+            // manifeste qui le référence, et intact des deux côtés.
+            assert_eq!(
+                std::fs::read(server.root.join("Coffre/vf_fusion/blobs/blob_orphelin")).unwrap(),
+                blob_bytes(42)
+            );
+            assert_eq!(
+                std::fs::read(appareil_a.0.join("blob_orphelin")).unwrap(),
+                blob_bytes(42),
+                "la copie locale ne doit rien perdre"
+            );
+            let manifeste_url = format!("{}/Coffre/vf_fusion/w_appareil.coffre", server.base_url);
+            webdav_put(
+                manifeste_url.clone(),
+                "alice".into(),
+                "secret".into(),
+                "{\"references\":[\"blob_initial\",\"blob_orphelin\"]}".into(),
+                None,
+            )
+            .await
+            .unwrap();
+            let lu = webdav_get(manifeste_url, "alice".into(), "secret".into())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(lu.contents.contains("blob_orphelin"), "{}", lu.contents);
+
+            // Un autre appareil récupère les deux blobs depuis le serveur.
+            let appareil_b = temp_blob_dir("fusion-b");
+            let rapport = download_blobs(
+                &base,
+                "bob",
+                "secret",
+                "vf_fusion",
+                &["blob_initial".to_string(), "blob_orphelin".to_string()],
+                &appareil_b.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rapport.downloaded, 2, "{rapport:?}");
+            assert_eq!(
+                std::fs::read(appareil_b.0.join("blob_orphelin")).unwrap(),
+                blob_bytes(42)
+            );
+        });
+    }
+
+    #[test]
+    fn upload_blob_trop_volumineux_rejete_par_metadonnee_avant_lecture() {
+        tauri::async_runtime::block_on(async {
+            // Stub : MKCOL x3 + PROPFIND = 4 requêtes ; si le rejet par
+            // métadonnée fonctionne, aucun PUT ne doit suivre.
+            let (url, requests) = stub(4, |request| {
+                if request.starts_with("PROPFIND") {
+                    http_head("207 Multi-Status", "", "")
+                } else {
+                    http_head("201 Created", "", "")
+                }
+            });
+            let base = validate_url(&url).unwrap();
+            let appareil = temp_blob_dir("tropgros");
+            // Fichier creux de 100 Mio + 1 : sa taille de métadonnée
+            // suffit au rejet, sans écrire ni lire son contenu.
+            let gros = std::fs::File::create(appareil.0.join("blob_trop_gros")).unwrap();
+            gros.set_len(MAX_BLOB_BYTES as u64 + 1).unwrap();
+            drop(gros);
+
+            let rapport = upload_blobs(
+                &base,
+                "alice",
+                "secret",
+                "vf_tropgros",
+                &["blob_trop_gros".to_string()],
+                &appareil.0,
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                rapport.failed,
+                vec!["blob_trop_gros".to_string()],
+                "{rapport:?}"
+            );
+            assert_eq!(rapport.uploaded, 0, "{rapport:?}");
+            let recorded = requests.lock().unwrap();
+            assert_eq!(recorded.len(), 4, "{recorded:?}");
+            assert!(
+                recorded.iter().all(|request| !request.starts_with("PUT")),
+                "aucun PUT pour un blob rejeté par métadonnée : {recorded:?}"
+            );
         });
     }
 }
