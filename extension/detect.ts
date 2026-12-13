@@ -17,6 +17,12 @@ export interface DetectedLoginFields {
   username: HTMLInputElement | null
   password: HTMLInputElement | null
   otp: HTMLInputElement | null
+  /**
+   * Vrai pour une première étape de connexion en deux étapes (A09) :
+   * identifiant seul, aucun champ de mot de passe visible. Le mot de passe
+   * ne doit alors jamais être transmis à la page.
+   */
+  firstStep?: boolean
 }
 
 /** Champs d’un formulaire d’inscription ou de changement de mot de passe. */
@@ -344,6 +350,141 @@ export function detectLoginFields(document: Document): DetectedLoginFields {
     password,
     otp: chooseOtp(document, password),
   }
+}
+
+/**
+ * Contexte d'une première étape de connexion, lu dans le formulaire du
+ * candidat (ou le document quand il n'y a pas de formulaire). Les liens sont
+ * exclus, comme pour l'inscription : « Mot de passe oublié ? » et « Créer un
+ * compte » accompagnent souvent une vraie connexion.
+ */
+function firstStepContext(
+  document: Document,
+  input: HTMLInputElement,
+): {
+  loginSources: number
+  blocking: boolean
+} {
+  const scope: SearchRoot = input.form ?? document
+  const headings = deepQuery<Element>(scope, 'h1, h2, h3, legend')
+    .map((element) => element.textContent ?? '')
+    .join(' ')
+  const actions = deepQuery<Element>(
+    scope,
+    'button, input[type="submit"], input[type="button"], [role="button"]',
+  )
+    .filter((element) => !element.closest('a'))
+    .map((element) =>
+      element instanceof HTMLInputElement
+        ? element.value
+        : (element.textContent ?? ''),
+    )
+    .join(' ')
+  const form = input.form
+  const formText = form
+    ? [
+        form.id,
+        form.getAttribute('name') ?? '',
+        form.getAttribute('action') ?? '',
+        form.getAttribute('aria-label') ?? '',
+        form.getAttribute('role') ?? '',
+        form.className,
+      ].join(' ')
+    : ''
+  const headingLogin =
+    /(connexion|log ?in|sign ?in|se connecter|s’identifier|s'identifier)/i.test(
+      headings,
+    ) || /log ?in|sign ?in|connexion/i.test(document.title)
+  const actionLogin =
+    /(suivant|continuer|next|continue|se connecter|log ?in|sign ?in|connexion)/i.test(
+      actions,
+    )
+  const formLogin = /(log ?in|sign ?in|sign-in|\/auth\b|auth\b)/i.test(formText)
+  const loginSources = [headingLogin, actionLogin, formLogin].filter(
+    Boolean,
+  ).length
+  // Une recherche, une réinitialisation ou un abonnement ne sont pas une
+  // première étape de connexion, même avec un champ e-mail bien nommé.
+  const blocking =
+    /(recherch|search)/i.test(headings + ' ' + actions + ' ' + formText) ||
+    /(abonn|subscribe)/i.test(headings + ' ' + actions) ||
+    /(mot de passe oubli|forgot|reset|r[ée]initialis|recover)/i.test(
+      headings + ' ' + actions + ' ' + formText,
+    )
+  return { loginSources, blocking }
+}
+
+/**
+ * Première étape d'une connexion en deux étapes (A09) : un identifiant seul,
+ * sans champ de mot de passe visible.
+ *
+ * Même prudence qu'Android (CoffreAutofillService.kt) : sur Android, sans
+ * champ de mot de passe, seuls les identifiants forts sont proposés
+ * (autocomplete="username", ou libellé « username / identifiant /
+ * utilisateur / login »), jamais un champ e-mail faible qui pourrait être une
+ * newsletter. Sur le web, la première étape est acceptée si
+ * autocomplete="username" est présent seul, ou si plusieurs indices
+ * concordants se rejoignent : sources d'identifiant (type, autocomplete,
+ * nom/id, libellé, placeholder) et contexte de connexion (titre, bouton
+ * « Suivant/Continuer », formulaire de connexion), hors contextes bloquants
+ * (recherche, abonnement, réinitialisation de mot de passe). Un champ e-mail
+ * seul de newsletter n'a aucun contexte de connexion : rien n'est proposé.
+ */
+export function detectLoginFirstStepFields(
+  document: Document,
+): DetectedLoginFields | null {
+  if (visiblePasswords(document).length > 0) return null
+  const candidates = deepQuery<HTMLInputElement>(document, 'input').filter(
+    (input) =>
+      ['text', 'email', 'tel', ''].includes(inputType(input)) &&
+      isVisible(input) &&
+      !input.disabled &&
+      !input.readOnly &&
+      !/mot de passe|password/i.test(descriptors(input)),
+  )
+  let best: HTMLInputElement | null = null
+  let bestScore = 0
+  for (const input of candidates) {
+    const tokens = (input.getAttribute('autocomplete') ?? '')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+    const autocompleteUsername = tokens.includes('username')
+    const text = descriptors(input).toLowerCase()
+    const strongLabel =
+      /(username|user name|identifiant|utilisateur|login)/i.test(text)
+    const identifierWord =
+      /(user|ident|login|account|handle|e-?mail|courriel|phone|t[ée]l|mobile|portable|utilisateur)/i
+    const identifierSources = [
+      inputType(input) === 'email' || inputType(input) === 'tel',
+      tokens.includes('email') || autocompleteUsername,
+      identifierWord.test(input.name + ' ' + input.id),
+      identifierWord.test(labelText(input)),
+      identifierWord.test(
+        (input.getAttribute('placeholder') ?? '') +
+          ' ' +
+          (input.getAttribute('aria-label') ?? ''),
+      ),
+    ].filter(Boolean).length
+    const context = firstStepContext(document, input)
+    const accepted =
+      autocompleteUsername ||
+      (!context.blocking &&
+        context.loginSources > 0 &&
+        (strongLabel || identifierSources >= 2))
+    if (!accepted) continue
+    const score =
+      (autocompleteUsername ? 8 : 0) +
+      (strongLabel ? 4 : 0) +
+      identifierSources +
+      context.loginSources * 2
+    if (score > bestScore) {
+      best = input
+      bestScore = score
+    }
+  }
+  if (!best) return null
+  return { form: best.form, username: best, password: null, otp: null, firstStep: true }
 }
 
 /**
@@ -1015,6 +1156,20 @@ export function detectAutofillFields(document: Document): DetectedAutofill | nul
         identity.city ??
         identity.phone ??
         identity.country!,
+    }
+  }
+
+  // A09 : connexion en deux étapes, première étape (identifiant seul).
+  // Placée après la connexion complète, l'inscription, la carte et
+  // l'identité : une page de paiement ou de facturation riche en champs
+  // garde sa détection d'origine, et un e-mail seul de newsletter ne
+  // satisfait pas les critères de detectLoginFirstStepFields.
+  const firstStep = detectLoginFirstStepFields(document)
+  if (firstStep?.username) {
+    return {
+      kind: 'login',
+      login: firstStep,
+      anchor: firstStep.username,
     }
   }
 
