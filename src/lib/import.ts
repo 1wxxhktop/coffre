@@ -77,6 +77,26 @@ export function importSourceLabel(source: ImportSource): string {
   return SOURCE_LABELS[source]
 }
 
+/** Les 16 sources connues, dans l'ordre proposé par l'assistant de migration (U01). */
+export const IMPORT_SOURCES: ImportSource[] = [
+  'bitwarden',
+  'protonpass',
+  'enpass',
+  '1password',
+  'lastpass',
+  'chromium',
+  'firefox',
+  'safari',
+  'dashlane',
+  'keepass',
+  'nordpass',
+  'keeper',
+  'roboform',
+  'safeincloud',
+  'cxf',
+  'generic',
+]
+
 /**
  * Pièce jointe importée en mémoire, pas encore chiffrée par le coffre.
  * `itemIndex` désigne l’élément de `ParsedImport.items` qui la reçoit.

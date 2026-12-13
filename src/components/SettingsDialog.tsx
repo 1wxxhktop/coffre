@@ -67,13 +67,24 @@ import { getAutostartEnabled, setAutostartEnabled } from '../lib/systemIntegrati
 import { ensureNotificationPermission } from '../lib/notifications'
 import { LOCALES, type Locale } from '../lib/i18n'
 import {
-  dedupeImport,
+  IMPORT_SOURCES,
   detectImportFormat,
   importSourceLabel,
   parseImport,
-  remapImportedAttachments,
+  type ImportSource,
   type ParsedImport,
 } from '../lib/import'
+import {
+  buildMigrationFinalDrafts,
+  buildMigrationPreview,
+  buildMigrationReport,
+  clearPendingMigrationDeleteReminder,
+  findMigrationDuplicateIndexes,
+  remapMigrationAttachments,
+  setPendingMigrationDeleteReminder,
+  type MigrationDuplicateChoice,
+  type MigrationReportGroup,
+} from '../lib/migration'
 import { parseCxf } from '../lib/cxf'
 import { parse1pux } from '../lib/onePassword'
 import {
@@ -94,7 +105,7 @@ import {
   firstStepsHidden,
   setFirstStepsHidden,
 } from '../lib/firstSteps'
-import { itemTypeLabel, type ThemePreference } from '../lib/types'
+import { itemTypeLabel, type ItemType, type ThemePreference } from '../lib/types'
 import type { VaultIntegrityReport } from '../lib/vault'
 
 interface SettingsDialogProps {
@@ -178,16 +189,18 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const [sourceVaultId, setSourceVaultId] = useState(vaults[0]?.id ?? '')
   const [sourceBusy, setSourceBusy] = useState(false)
   const [sourceError, setSourceError] = useState<string | null>(null)
-  const [skipDuplicates, setSkipDuplicates] = useState(true)
+  const [migrationStep, setMigrationStep] = useState(1)
+  const [migrationManager, setMigrationManager] = useState<ImportSource | 'unknown' | null>(null)
+  const [duplicateChoices, setDuplicateChoices] = useState<Record<number, MigrationDuplicateChoice>>({})
+  const [migrationConfirmed, setMigrationConfirmed] = useState(false)
+  const [abandonConfirm, setAbandonConfirm] = useState(false)
+  const [migrationReport, setMigrationReport] = useState<{
+    imported: number
+    groups: MigrationReportGroup[]
+  } | null>(null)
   const [sourceBwPassword, setSourceBwPassword] = useState('')
   const [sourceNeedsBwPassword, setSourceNeedsBwPassword] = useState(false)
   const [sourceDecryptBusy, setSourceDecryptBusy] = useState(false)
-  const [sourceReport, setSourceReport] = useState<{
-    imported: number
-    duplicates: number
-    warnings: string[]
-  } | null>(null)
-
   const [shareText, setShareText] = useState('')
   const [shareKey, setShareKey] = useState('')
   const [shareVaultId, setShareVaultId] = useState(vaults[0]?.id ?? '')
@@ -241,16 +254,165 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
   const newPasswordValid = newPassword.length >= 12 && entropy >= 50
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword
 
-  const sourcePreview = useMemo(
+  const activeSourceVaultId = vaults.some((vault) => vault.id === sourceVaultId)
+    ? sourceVaultId
+    : (vaults[0]?.id ?? '')
+  const sourceVault = vaults.find((vault) => vault.id === activeSourceVaultId)
+  const migrationPreview = useMemo(
+    () => (sourceItems ? buildMigrationPreview(sourceItems) : null),
+    [sourceItems],
+  )
+  const migrationDuplicateIndexes = useMemo(
     () =>
       sourceItems
-        ? dedupeImport(sourceItems.items, items)
-        : { items: [], duplicates: [] },
-    [sourceItems, items],
+        ? findMigrationDuplicateIndexes(
+            sourceItems.items,
+            items.filter((item) => item.vaultId === activeSourceVaultId),
+          )
+        : new Set<number>(),
+    [sourceItems, items, activeSourceVaultId],
   )
-  const sourceImportCount = skipDuplicates
-    ? sourcePreview.items.length
-    : (sourceItems?.items.length ?? 0)
+  const migrationFinal = useMemo(
+    () =>
+      sourceItems
+        ? buildMigrationFinalDrafts(
+            sourceItems.items,
+            migrationDuplicateIndexes,
+            duplicateChoices,
+            tt(' (copie)'),
+          )
+        : null,
+    [sourceItems, migrationDuplicateIndexes, duplicateChoices, tt],
+  )
+  const migrationRemap = useMemo(
+    () =>
+      sourceItems && migrationFinal
+        ? remapMigrationAttachments(
+            sourceItems.attachments,
+            migrationFinal.sourceIndexes,
+            sourceItems.items.map((draft) => draft.title),
+          )
+        : { attachments: [], dropped: [] },
+    [sourceItems, migrationFinal],
+  )
+  const hasMigrationFile = Boolean(
+    sourceFile || sourceText || sourceBytes || sourceItems || sourceNeedsBwPassword,
+  )
+  const resetMigrationWizard = () => {
+    setMigrationStep(1)
+    setMigrationManager(null)
+    setDuplicateChoices({})
+    setMigrationConfirmed(false)
+    setAbandonConfirm(false)
+    setMigrationReport(null)
+    setSourceFile(null)
+    setSourceText('')
+    setSourceBytes(null)
+    setSourceItems(null)
+    setSourceError(null)
+    setSourceBwPassword('')
+    setSourceNeedsBwPassword(false)
+    setSourceDecryptBusy(false)
+    setSourceBusy(false)
+    setSourceVaultId(vaults[0]?.id ?? '')
+  }
+  const requestMigrationAbandon = () => {
+    if (hasMigrationFile) setAbandonConfirm(true)
+    else resetMigrationWizard()
+  }
+  const migrationStepTitles = [
+    tt('Choisir votre ancien gestionnaire'),
+    tt('Voir comment exporter'),
+    tt('Aperçu avant écriture'),
+    tt('Doublons'),
+    tt('Import après confirmation'),
+    tt('Ce qui n’a pas été repris'),
+    tt('Supprimer le fichier exporté'),
+  ]
+  const migrationManagerHints: Record<ImportSource, string> = {
+    bitwarden: tt('JSON — export protégé par mot de passe dédié recommandé'),
+    protonpass: tt('JSON'),
+    enpass: tt('JSON / CSV'),
+    '1password': tt('.1pux (pièces jointes) / CSV'),
+    lastpass: tt('CSV'),
+    chromium: tt('CSV'),
+    firefox: tt('CSV'),
+    safari: tt('CSV'),
+    dashlane: tt('JSON / CSV'),
+    keepass: tt('XML — la base KDBX suit le flux séparé, plus bas'),
+    nordpass: tt('CSV'),
+    keeper: tt('CSV'),
+    roboform: tt('CSV'),
+    safeincloud: tt('CSV'),
+    cxf: tt('JSON CXF — passkeys, flux dédié'),
+    generic: tt('CSV — colonnes détectées'),
+  }
+  const migrationTypeLabels: Record<ItemType, string> = {
+    login: tt('Connexion'),
+    note: tt('Note'),
+    card: tt('Carte'),
+    identity: tt('Identité'),
+    'bank-account': tt('Compte et carte'),
+    passkey: tt('Passkey'),
+    'ssh-key': tt('Clé SSH'),
+    wifi: tt('Wi-Fi'),
+    'api-credential': tt('Identifiant d’API'),
+    'software-license': tt('Licence logicielle'),
+    document: tt('Document'),
+    'recovery-codes': tt('Codes de secours'),
+  }
+  const migrationInstruction = (): string => {
+    switch (migrationManager) {
+      case 'bitwarden':
+        return tt('Dans Bitwarden, ouvrez les réglages du coffre, puis « Exporter ». Choisissez ensuite le fichier ci-dessous.')
+      case 'protonpass':
+        return tt('Dans Proton Pass, ouvrez les réglages, puis « Exporter » pour obtenir un fichier JSON.')
+      case 'enpass':
+        return tt('Dans Enpass, exportez vos données en JSON (ou en CSV) depuis les réglages.')
+      case '1password':
+        return tt('Dans 1Password, exportez votre coffre au format .1pux : les pièces jointes sont incluses et seront listées dans l’aperçu.')
+      case 'lastpass':
+        return tt('Dans LastPass, ouvrez le tableau de bord, puis « Exporter » pour obtenir un fichier CSV.')
+      case 'chromium':
+        return tt('Dans Chrome, Edge ou Brave, ouvrez le gestionnaire de mots de passe, puis exportez les mots de passe en CSV.')
+      case 'firefox':
+        return tt('Dans Firefox, ouvrez « Identifiants et mots de passe », puis le menu pour exporter en CSV.')
+      case 'safari':
+        return tt('Dans Safari, exportez vos mots de passe depuis les réglages Safari, dans un fichier CSV.')
+      case 'dashlane':
+        return tt('Dans Dashlane, exportez vos données en JSON (ou en CSV) depuis les réglages.')
+      case 'keepass':
+        return tt('Exportez la base en XML depuis KeePass ou KeePassXC. La base KDBX s’importe avec le flux séparé, plus bas dans cette page.')
+      case 'nordpass':
+        return tt('Dans NordPass, ouvrez les réglages, puis exportez vos éléments en CSV.')
+      case 'keeper':
+        return tt('Dans Keeper, exportez vos éléments en CSV depuis le coffre.')
+      case 'roboform':
+        return tt('Dans RoboForm, exportez vos éléments en CSV depuis les options.')
+      case 'safeincloud':
+        return tt('Dans SafeInCloud, exportez vos éléments en CSV depuis les réglages.')
+      case 'cxf':
+        return tt('Exportez un fichier CXF (passkeys) depuis l’autre gestionnaire, puis choisissez-le ci-dessous.')
+      case 'generic':
+        return tt('Choisissez le fichier CSV exporté : les colonnes courantes sont détectées automatiquement.')
+      default:
+        return tt('Choisissez le fichier exporté (JSON, CSV, XML, CXF ou .1pux) : Coffre détectera son format à la lecture.')
+    }
+  }
+  const migrationFormatLabel = (format: ParsedImport['format']): string => {
+    switch (format) {
+      case 'csv':
+        return tt('CSV')
+      case '1pux':
+        return '1PUX'
+      case 'keepass-xml':
+        return tt('XML KeePass')
+      case 'cxf':
+        return 'CXF'
+      default:
+        return 'JSON'
+    }
+  }
   const activeShareVaultId = vaults.some((vault) => vault.id === shareVaultId)
     ? shareVaultId
     : vaults[0]?.id ?? ''
@@ -456,8 +618,10 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     setSourceBytes(null)
     setSourceItems(null)
     setSourceError(null)
-    setSourceReport(null)
-    setSkipDuplicates(true)
+    setMigrationReport(null)
+    setDuplicateChoices({})
+    setMigrationConfirmed(false)
+    setAbandonConfirm(false)
     setSourceBwPassword('')
     setSourceNeedsBwPassword(false)
     setSourceDecryptBusy(false)
@@ -518,7 +682,8 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
 
   const changeSourceVault = async (vaultId: string) => {
     setSourceVaultId(vaultId)
-    setSourceReport(null)
+    setDuplicateChoices({})
+    setMigrationConfirmed(false)
     if (!sourceText && !sourceBytes) return
     if (sourceNeedsBwPassword) return
     try {
@@ -550,6 +715,8 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
       setSourceItems(parsed)
       setSourceNeedsBwPassword(false)
       setSourceBwPassword('')
+      setDuplicateChoices({})
+      setMigrationConfirmed(false)
     } catch (caught) {
       setSourceError(
         caught instanceof Error
@@ -561,55 +728,49 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     }
   }
 
-  const runSourceImport = async () => {
-    if (!sourceItems || sourceImportCount === 0) return
-    const drafts = skipDuplicates ? sourcePreview.items : sourceItems.items
-    const { attachments: importedAttachments, dropped: droppedAttachments } =
-      remapImportedAttachments(
-        sourceItems.attachments,
-        sourceItems.items,
-        drafts,
-      )
+  const runMigrationImport = async () => {
+    if (!sourceItems || !migrationFinal || migrationFinal.drafts.length === 0) return
     setSourceBusy(true)
     setSourceError(null)
     try {
-      const report = await importItems(drafts, importedAttachments)
-      setSourceReport({
-        ...report,
-        warnings:
-          droppedAttachments > 0
-            ? [
-                ...report.warnings,
-                `${droppedAttachments} pièce${droppedAttachments > 1 ? 's' : ''} jointe${droppedAttachments > 1 ? 's' : ''} attachée${droppedAttachments > 1 ? 's' : ''} à des doublons ignorés non importée${droppedAttachments > 1 ? 's' : ''}.`,
-              ]
-            : report.warnings,
-        duplicates: skipDuplicates ? sourcePreview.duplicates.length : 0,
+      const report = await importItems(
+        migrationFinal.drafts,
+        migrationRemap.attachments,
+      )
+      const skippedEntries = migrationFinal.skippedDuplicateIndexes
+        .map((index) => migrationPreview?.entries[index])
+        .filter((entry) => entry !== undefined)
+      setMigrationReport({
+        imported: report.imported,
+        groups: buildMigrationReport({
+          skippedDuplicates: skippedEntries,
+          droppedAttachments: migrationRemap.dropped,
+          warnings: [...sourceItems.warnings, ...report.warnings],
+        }),
       })
+      setPendingMigrationDeleteReminder()
+      setSourceFile(null)
+      setSourceText('')
+      setSourceBytes(null)
+      setSourceItems(null)
+      setSourceBwPassword('')
+      setSourceNeedsBwPassword(false)
+      setDuplicateChoices({})
+      setMigrationConfirmed(false)
+      setMigrationStep(6)
       toast(
         report.imported > 0
-          ? `${report.imported} élément${report.imported > 1 ? 's' : ''} importé${
-              report.imported > 1 ? 's' : ''
-            }`
+          ? `${report.imported} élément${report.imported > 1 ? 's' : ''} importé${report.imported > 1 ? 's' : ''}`
           : tt('Aucun élément importé'),
         report.imported > 0 ? 'success' : 'error',
       )
-      if (report.imported > 0) {
-        setSourceItems(null)
-        setSourceFile(null)
-        setSourceText('')
-        setSourceBytes(null)
-        setSkipDuplicates(true)
-        setSourceBwPassword('')
-        setSourceNeedsBwPassword(false)
-        onImported?.()
-      }
+      if (report.imported > 0) onImported?.()
     } catch (caught) {
       setSourceError(caught instanceof Error ? caught.message : tt('Import impossible'))
     } finally {
       setSourceBusy(false)
     }
   }
-
   const importOfflineShare = async () => {
     if (!shareText.trim() || !shareKey.trim() || !activeShareVaultId) return
     setShareBusy(true)
@@ -1680,6 +1841,684 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                   </div>
                 </div>
 
+                <section
+                  className="settings-section"
+                  data-migration-wizard
+                  data-migration-step={migrationStep}
+                >
+                  <div className="settings-section__head">
+                    <span className="settings-section__icon">
+                      <FileSpreadsheet size={18} />
+                    </span>
+                    <div>
+                      <h3>{tt('Assistant de migration')}</h3>
+                      <p>
+                        {tt(
+                          'De l’ancien gestionnaire au coffre, sans rien écrire avant votre confirmation explicite.',
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <ol className="onboarding-steps migration-steps" aria-label={tt('Étapes')}>
+                    {migrationStepTitles.map((title, index) => (
+                      <li
+                        key={title}
+                        className={`onboarding-step${index + 1 < migrationStep ? ' is-done' : ''}${index + 1 === migrationStep ? ' is-active' : ''}`}
+                        aria-current={index + 1 === migrationStep ? 'step' : undefined}
+                      >
+                        <span className="onboarding-step__number" aria-hidden="true">
+                          {migrationStep > index + 1 ? '✓' : index + 1}
+                        </span>
+                        <h3>{title}</h3>
+                      </li>
+                    ))}
+                  </ol>
+
+                  {abandonConfirm && (
+                    <div className="import-report" role="alertdialog" aria-label={tt('Abandonner l’import ?')}>
+                      <p>
+                        <strong>{tt('Abandonner l’import ?')}</strong>{' '}
+                        {tt(
+                          'Le fichier lu et le mot de passe d’export ne sont pas conservés : rien n’est écrit dans le coffre.',
+                        )}
+                      </p>
+                      <div className="settings-actions settings-actions--start">
+                        <button
+                          type="button"
+                          className="button button--primary"
+                          onClick={() => setAbandonConfirm(false)}
+                        >
+                          {tt('Continuer l’import')}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button--danger"
+                          onClick={resetMigrationWizard}
+                        >
+                          {tt('Abandonner')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {migrationStep === 1 && (
+                    <>
+                      <p className="settings-copy">
+                        {tt(
+                          'Choisissez d’où vient votre fichier. Si vous ne savez pas, choisissez « Je ne sais pas / autre CSV » : le format sera détecté à la lecture.',
+                        )}
+                      </p>
+                      <div className="migration-managers">
+                        {IMPORT_SOURCES.map((source) => (
+                          <label key={source} className="checkbox">
+                            <input
+                              type="radio"
+                              name="migration-manager"
+                              checked={migrationManager === source}
+                              onChange={() => setMigrationManager(source)}
+                            />
+                            <span>
+                              <strong>{importSourceLabel(source)}</strong>
+                              {' — '}
+                              {migrationManagerHints[source]}
+                            </span>
+                          </label>
+                        ))}
+                        <label className="checkbox">
+                          <input
+                            type="radio"
+                            name="migration-manager"
+                            checked={migrationManager === 'unknown'}
+                            onChange={() => setMigrationManager('unknown')}
+                          />
+                          <span>
+                            <strong>{tt('Je ne sais pas / autre CSV')}</strong>
+                            {' — '}
+                            {tt('le format sera détecté après lecture du fichier')}
+                          </span>
+                        </label>
+                      </div>
+                    </>
+                  )}
+
+                  {migrationStep === 2 && (
+                    <>
+                      <p className="settings-copy">{migrationInstruction()}</p>
+                      {migrationManager === 'bitwarden' && (
+                        <div className="migration-protected">
+                          <strong>{tt('Préférer l’export protégé')}</strong>
+                          <p>
+                            {tt(
+                              'Exportez le JSON protégé par un mot de passe dédié : Coffre le déchiffre ici, en mémoire seulement, avec ce mot de passe seul. Évitez l’export lié au compte Bitwarden, que Coffre ne peut pas lire.',
+                            )}
+                          </p>
+                        </div>
+                      )}
+                      {(migrationManager === 'unknown' ||
+                        migrationManager === 'generic' ||
+                        migrationManager === 'lastpass' ||
+                        migrationManager === 'chromium' ||
+                        migrationManager === 'firefox' ||
+                        migrationManager === 'safari' ||
+                        migrationManager === 'nordpass' ||
+                        migrationManager === 'keeper' ||
+                        migrationManager === 'roboform' ||
+                        migrationManager === 'safeincloud') && (
+                        <p className="settings-copy">
+                          {tt(
+                            'Un export CSV est en clair : gardez le fichier le moins longtemps possible et supprimez-le à la fin (étape 7).',
+                          )}
+                        </p>
+                      )}
+
+                      <label className="file-drop">
+                        <input
+                          type="file"
+                          accept=".json,.csv,.xml,.1pux,.cxf,application/json,text/csv,application/xml,text/xml"
+                          onChange={(event) => {
+                            void selectSourceFile(event.target.files?.[0] ?? null)
+                            event.target.value = ''
+                          }}
+                          disabled={sourceBusy}
+                        />
+                        <Upload size={20} />
+                        <span>
+                          {sourceFile
+                            ? sourceFile.name
+                            : tt('Choisir le fichier exporté')}
+                        </span>
+                        <small>
+                          {tt(
+                            'Le fichier est lu ici, en mémoire seulement : ni conservé, ni envoyé.',
+                          )}
+                        </small>
+                      </label>
+
+                      <label className="field">
+                        <span className="field__label">{tt('Coffre de destination')}</span>
+                        <select
+                          className="input"
+                          value={activeSourceVaultId}
+                          onChange={(event) => void changeSourceVault(event.target.value)}
+                          disabled={sourceBusy || sourceDecryptBusy}
+                        >
+                          {vaults.map((vault) => (
+                            <option key={vault.id} value={vault.id}>
+                              {vault.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {sourceNeedsBwPassword && (
+                        <div className="form-grid">
+                          <label className="field field--full">
+                            <span className="field__label">
+                              {tt('Mot de passe de l’export Bitwarden')}
+                            </span>
+                            <input
+                              className="input"
+                              type="password"
+                              value={sourceBwPassword}
+                              onChange={(event) => setSourceBwPassword(event.target.value)}
+                              autoComplete="off"
+                              disabled={sourceDecryptBusy}
+                            />
+                            <span className="field__hint">
+                              {tt(
+                                'Mot de passe dédié choisi lors de l’export dans Bitwarden, distinct du mot de passe maître de ce coffre. Le fichier est déchiffré ici, en mémoire seulement.',
+                              )}
+                            </span>
+                          </label>
+                          <div className="settings-actions">
+                            <button
+                              type="button"
+                              className="button button--primary"
+                              onClick={() => void decryptSourceExport()}
+                              disabled={sourceDecryptBusy || !sourceBwPassword}
+                            >
+                              {sourceDecryptBusy ? (
+                                <LoaderCircle size={16} className="spin" />
+                              ) : (
+                                <Upload size={16} />
+                              )}
+                              {sourceDecryptBusy
+                                ? tt('Déchiffrement…')
+                                : tt('Lire l’export protégé')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {sourceError && (
+                        <p className="form-error" role="alert">
+                          <AlertTriangle size={16} />
+                          {sourceError}
+                        </p>
+                      )}
+
+                      {sourceItems && migrationPreview && (
+                        <div className="import-summary">
+                          <strong>{migrationPreview.total}</strong>
+                          <span>
+                            {tt('{count} éléments détectés · {format} {source}')
+                              .replace('{count}', String(migrationPreview.total))
+                              .replace('{format}', migrationFormatLabel(migrationPreview.format))
+                              .replace('{source}', importSourceLabel(migrationPreview.source))}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {migrationStep === 3 && (
+                    <>
+                      {migrationPreview ? (
+                        <>
+                          <div className="import-summary">
+                            <strong>{migrationPreview.total}</strong>
+                            <span>
+                              {tt('{count} éléments détectés · {format} {source}')
+                                .replace('{count}', String(migrationPreview.total))
+                                .replace('{format}', migrationFormatLabel(migrationPreview.format))
+                                .replace('{source}', importSourceLabel(migrationPreview.source))}
+                              {migrationDuplicateIndexes.size === 1
+                                ? tt(' · 1 doublon')
+                                : migrationDuplicateIndexes.size > 1
+                                  ? tt(' · {count} doublons').replace(
+                                      '{count}',
+                                      String(migrationDuplicateIndexes.size),
+                                    )
+                                  : ''}
+                            </span>
+                          </div>
+                          <div className="migration-bytype">
+                            {migrationPreview.byType.map((entry) => (
+                              <span key={entry.type}>
+                                {migrationTypeLabels[entry.type]} : {entry.count}
+                              </span>
+                            ))}
+                            {migrationPreview.attachmentCount > 0 && (
+                              <span>
+                                {tt('{count} pièces jointes détectées').replace(
+                                  '{count}',
+                                  String(migrationPreview.attachmentCount),
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          <ul className="migration-preview-list">
+                            {migrationPreview.entries.map((entry) => (
+                              <li key={entry.index} data-import-preview-item={entry.index}>
+                                <strong>{entry.title || tt('(sans titre)')}</strong>
+                                {entry.identifier && <span>{entry.identifier}</span>}
+                                <span>{migrationTypeLabels[entry.type]}</span>
+                                {entry.attachments.length > 0 && (
+                                  <span>
+                                    {tt('Pièces jointes : {list}').replace(
+                                      '{list}',
+                                      entry.attachments
+                                        .map((a) => `${a.name} (${formatBytes(a.size)})`)
+                                        .join(' · '),
+                                    )}
+                                  </span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                          {migrationPreview.warnings.length > 0 && (
+                            <ul className="import-warnings">
+                              {migrationPreview.warnings.map((warning, index) => (
+                                <li key={index}>{warning}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <p className="settings-copy">
+                            <strong>
+                              {tt('Rien n’est écrit dans le coffre à ce stade.')}
+                            </strong>{' '}
+                            {tt('Vous pourrez abandonner à chaque étape.')}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="settings-copy">
+                          {tt('Choisissez d’abord un fichier à l’étape 2.')}
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  {migrationStep === 4 && (
+                    <>
+                      {migrationPreview && sourceItems ? (
+                        migrationDuplicateIndexes.size === 0 ? (
+                          <>
+                            <p className="settings-copy">
+                              {tt('Aucun doublon détecté dans le coffre de destination.')}
+                            </p>
+                            <p className="settings-copy">
+                              {tt('{count} éléments seront importés.').replace(
+                                '{count}',
+                                String(sourceItems.items.length),
+                              )}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="settings-copy">
+                              {tt(
+                                'Ces éléments existent déjà dans le coffre de destination. Le choix par défaut est « Ignorer ».',
+                              )}
+                            </p>
+                            {[...migrationDuplicateIndexes]
+                              .sort((a, b) => a - b)
+                              .map((index) => {
+                                const entry = migrationPreview.entries[index]
+                                const choice = duplicateChoices[index] ?? 'skip'
+                                return (
+                                  <div
+                                    key={index}
+                                    className="migration-duplicate"
+                                    data-migration-duplicate={index}
+                                  >
+                                    <strong>{entry.title || tt('(sans titre)')}</strong>
+                                    {entry.identifier && <span>{entry.identifier}</span>}
+                                    <label className="checkbox">
+                                      <input
+                                        type="radio"
+                                        name={`migration-duplicate-${index}`}
+                                        checked={choice === 'skip'}
+                                        onChange={() =>
+                                          setDuplicateChoices((prev) => ({
+                                            ...prev,
+                                            [index]: 'skip',
+                                          }))
+                                        }
+                                      />
+                                      <span>
+                                        <strong>{tt('Ignorer')}</strong> {tt('(défaut)')}
+                                      </span>
+                                    </label>
+                                    <label className="checkbox">
+                                      <input
+                                        type="radio"
+                                        name={`migration-duplicate-${index}`}
+                                        checked={choice === 'copy'}
+                                        onChange={() =>
+                                          setDuplicateChoices((prev) => ({
+                                            ...prev,
+                                            [index]: 'copy',
+                                          }))
+                                        }
+                                      />
+                                      <span>{tt('Importer une copie')}</span>
+                                    </label>
+                                    {choice === 'copy' && (
+                                      <p className="field__hint">
+                                        {tt('Nom dans le coffre : {title}').replace(
+                                          '{title}',
+                                          (entry.title || '') + tt(' (copie)'),
+                                        )}
+                                      </p>
+                                    )}
+                                  </div>
+                                )
+                              })}
+                            <p className="field__hint">
+                              {tt(
+                                'Aucun élément n’est remplacé : « Importer une copie » crée un élément distinct, avec le nom suffixé ci-dessus.',
+                              )}
+                            </p>
+                          </>
+                        )
+                      ) : (
+                        <p className="settings-copy">
+                          {tt('Lisez d’abord un fichier à l’étape 2.')}
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  {migrationStep === 5 && (
+                    <>
+                      {migrationFinal && sourceVault ? (
+                        <>
+                          <div className="import-summary">
+                            <strong>{migrationFinal.drafts.length}</strong>
+                            <span>
+                              {tt('éléments seront ajoutés à {vault}').replace(
+                                '{vault}',
+                                sourceVault.name,
+                              )}
+                              {migrationFinal.skippedDuplicateIndexes.length === 1
+                                ? tt(' · 1 doublon ignoré')
+                                : migrationFinal.skippedDuplicateIndexes.length > 1
+                                  ? tt(' · {count} doublons ignorés').replace(
+                                      '{count}',
+                                      String(migrationFinal.skippedDuplicateIndexes.length),
+                                    )
+                                  : ''}
+                              {migrationFinal.copiedDuplicateIndexes.length === 1
+                                ? tt(' · 1 copie importée')
+                                : migrationFinal.copiedDuplicateIndexes.length > 1
+                                  ? tt(' · {count} copies importées').replace(
+                                      '{count}',
+                                      String(migrationFinal.copiedDuplicateIndexes.length),
+                                    )
+                                  : ''}
+                              {migrationRemap.attachments.length > 0
+                                ? tt(' · {count} pièces jointes avec leurs éléments').replace(
+                                    '{count}',
+                                    String(migrationRemap.attachments.length),
+                                  )
+                                : ''}
+                            </span>
+                          </div>
+                          <p className="settings-copy">
+                            {tt('Coffre de destination')} :{' '}
+                            <strong>{sourceVault.name}</strong>
+                          </p>
+                          {migrationFinal.drafts.length === 0 && (
+                            <p className="field__hint">
+                              {tt(
+                                'Tous les éléments de ce fichier sont déjà présents et ignorés. Revenez à l’étape précédente pour importer une copie, ou abandonnez.',
+                              )}
+                            </p>
+                          )}
+                          <label className="checkbox">
+                            <input
+                              type="checkbox"
+                              checked={migrationConfirmed}
+                              onChange={(event) =>
+                                setMigrationConfirmed(event.target.checked)
+                              }
+                              disabled={sourceBusy}
+                            />
+                            <span>
+                              <strong>{tt('Je confirme')}</strong>{' '}
+                              {tt(
+                                'importer ces éléments dans ce coffre. Cette confirmation explicite est l’étape d’écriture : avant elle, tout abandon ne change rien.',
+                              )}
+                            </span>
+                          </label>
+                        </>
+                      ) : (
+                        <p className="settings-copy">
+                          {tt('Lisez d’abord un fichier à l’étape 2.')}
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  {migrationStep === 6 && (
+                    <>
+                      {migrationReport ? (
+                        <>
+                          <div className="import-report" role="status">
+                            <p>
+                              <Check size={16} />
+                              {migrationReport.imported === 1
+                                ? tt('1 élément ajouté au coffre.')
+                                : tt('{count} éléments ajoutés au coffre.').replace(
+                                    '{count}',
+                                    String(migrationReport.imported),
+                                  )}
+                            </p>
+                          </div>
+                          {migrationReport.groups.length === 0 ? (
+                            <p className="settings-copy">
+                              {tt(
+                                'Tout a été repris : aucun élément, champ ni pièce jointe n’a été ignoré.',
+                              )}
+                            </p>
+                          ) : (
+                            migrationReport.groups.map((group) => (
+                              <div key={group.reason}>
+                                <h4 className="settings-subtitle">
+                                  {group.reason === 'duplicate'
+                                    ? tt('Doublons ignorés')
+                                    : group.reason === 'attachment'
+                                      ? tt('Pièces jointes non reprises')
+                                      : tt('Champs ou éléments non repris')}
+                                </h4>
+                                <ul className="import-warnings">
+                                  {group.entries.map((entry, index) => (
+                                    <li key={index} data-non-repris>
+                                      <strong>
+                                        {group.reason === 'duplicate'
+                                          ? tt('Doublon ignoré')
+                                          : group.reason === 'attachment'
+                                            ? tt('Pièce jointe non reprise')
+                                            : tt('Non repris')}
+                                      </strong>
+                                      {entry.title && <> — {entry.title}</>}
+                                      {entry.identifier && <> ({entry.identifier})</>}
+                                      {entry.detail && (
+                                        <>
+                                          {' : '}
+                                          {entry.detail}
+                                          {entry.size !== undefined &&
+                                            ` (${formatBytes(entry.size)})`}
+                                        </>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ))
+                          )}
+                        </>
+                      ) : (
+                        <p className="settings-copy">
+                          {tt('Aucun import terminé pour le moment.')}
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  {migrationStep === 7 && (
+                    <>
+                      <div className="import-report" role="status">
+                        <p>
+                          <AlertTriangle size={16} />
+                          <strong>{tt('Supprimez le fichier exporté.')}</strong>
+                        </p>
+                      </div>
+                      <p className="settings-copy">
+                        {tt(
+                          'C’est un fichier qui contient vos secrets en clair (ou protégé par un mot de passe dédié) : supprimez-le de vos Téléchargements, du Bureau et de la Corbeille.',
+                        )}
+                      </p>
+                      <ul className="import-warnings">
+                        <li>
+                          {tt('Ne le laissez pas dans un dossier synchronisé.')}
+                        </li>
+                        <li>
+                          {tt(
+                            'Si vous fermez cet assistant avant de l’avoir supprimé, ce rappel réapparaîtra sur l’accueil jusqu’à ce que vous l’acquittiez.',
+                          )}
+                        </li>
+                      </ul>
+                    </>
+                  )}
+
+                  <div className="settings-actions">
+                    {migrationStep <= 5 && (
+                      <button
+                        type="button"
+                        className="button button--ghost"
+                        onClick={requestMigrationAbandon}
+                        disabled={sourceBusy}
+                      >
+                        {tt('Abandonner — rien n’est écrit')}
+                      </button>
+                    )}
+                    {(migrationStep === 2 || migrationStep === 3 || migrationStep === 4 || migrationStep === 5) && (
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        onClick={() => setMigrationStep((step) => step - 1)}
+                        disabled={sourceBusy}
+                      >
+                        {tt('Retour')}
+                      </button>
+                    )}
+                    {migrationStep === 1 && (
+                      <button
+                        type="button"
+                        className="button button--primary"
+                        onClick={() => setMigrationStep(2)}
+                        disabled={!migrationManager}
+                      >
+                        {tt('Continuer')}
+                      </button>
+                    )}
+                    {migrationStep === 2 && (
+                      <button
+                        type="button"
+                        className="button button--primary"
+                        onClick={() => setMigrationStep(3)}
+                        disabled={!sourceItems || sourceBusy}
+                      >
+                        {tt('Voir l’aperçu')}
+                      </button>
+                    )}
+                    {migrationStep === 3 && (
+                      <button
+                        type="button"
+                        className="button button--primary"
+                        onClick={() => setMigrationStep(4)}
+                        disabled={!sourceItems}
+                      >
+                        {tt('Voir les doublons')}
+                      </button>
+                    )}
+                    {migrationStep === 4 && (
+                      <button
+                        type="button"
+                        className="button button--primary"
+                        onClick={() => setMigrationStep(5)}
+                        disabled={!sourceItems}
+                      >
+                        {tt('Continuer')}
+                      </button>
+                    )}
+                    {migrationStep === 5 && (
+                      <button
+                        type="button"
+                        className="button button--primary"
+                        onClick={() => void runMigrationImport()}
+                        disabled={
+                          sourceBusy ||
+                          !migrationConfirmed ||
+                          !migrationFinal ||
+                          migrationFinal.drafts.length === 0
+                        }
+                      >
+                        {sourceBusy ? (
+                          <LoaderCircle size={16} className="spin" />
+                        ) : (
+                          <Upload size={16} />
+                        )}
+                        {sourceBusy
+                          ? tt('Importation…')
+                          : tt('Importer définitivement')}
+                      </button>
+                    )}
+                    {migrationStep === 6 && (
+                      <button
+                        type="button"
+                        className="button button--primary"
+                        onClick={() => setMigrationStep(7)}
+                      >
+                        {tt('Continuer')}
+                      </button>
+                    )}
+                    {migrationStep === 7 && (
+                      <>
+                        <button
+                          type="button"
+                          className="button button--secondary"
+                          onClick={resetMigrationWizard}
+                        >
+                          {tt('Fermer plus tard')}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button--primary"
+                          onClick={() => {
+                            clearPendingMigrationDeleteReminder()
+                            resetMigrationWizard()
+                          }}
+                        >
+                          {tt('J’ai supprimé le fichier exporté')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </section>
+
                 <BackupSettings />
 
                 <section className="settings-section">
@@ -1976,230 +2815,6 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                         : tt('Importer la base KDBX')}
                     </button>
                   </div>
-                </section>
-
-                <section className="settings-section">
-                  <div className="settings-section__head">
-                    <span className="settings-section__icon">
-                      <FileSpreadsheet size={18} />
-                    </span>
-                    <div>
-                      <h3>{tt("Importer depuis un autre gestionnaire")}</h3>
-                      <p>
-                        Bitwarden, Proton Pass, Enpass, 1Password, LastPass, Chrome,
-                        Firefox, Safari, Dashlane, KeePass, CXF…
-                      </p>
-                    </div>
-                  </div>
-
-                  <label className="file-drop">
-                    <input
-                      type="file"
-                      accept=".json,.csv,.xml,.1pux,.cxf,application/json,text/csv,application/xml,text/xml"
-                      onChange={(event) => {
-                        void selectSourceFile(event.target.files?.[0] ?? null)
-                        event.target.value = ''
-                      }}
-                      disabled={sourceBusy}
-                    />
-                    <Upload size={20} />
-                    <span>
-                      {sourceFile ? sourceFile.name : 'Choisir un fichier JSON, CSV, XML, CXF ou 1PUX'}
-                    </span>
-                    <small>{tt("Les éléments sont ajoutés au coffre choisi, puis chiffrés.")}</small>
-                  </label>
-
-                  {sourceNeedsBwPassword && (
-                    <div className="form-grid">
-                      <label className="field field--full">
-                        <span className="field__label">
-                          {tt('Mot de passe de l’export Bitwarden')}
-                        </span>
-                        <input
-                          className="input"
-                          type="password"
-                          value={sourceBwPassword}
-                          onChange={(event) => setSourceBwPassword(event.target.value)}
-                          autoComplete="off"
-                          disabled={sourceDecryptBusy}
-                        />
-                        <span className="field__hint">
-                          {tt(
-                            'Mot de passe dédié choisi lors de l’export dans Bitwarden, distinct du mot de passe maître de ce coffre. Le fichier est déchiffré ici, en mémoire seulement.',
-                          )}
-                        </span>
-                      </label>
-
-                      <label className="field">
-                        <span className="field__label">{tt('Coffre de destination')}</span>
-                        <select
-                          className="input"
-                          value={sourceVaultId}
-                          onChange={(event) => changeSourceVault(event.target.value)}
-                          disabled={sourceDecryptBusy}
-                        >
-                          {vaults.map((vault) => (
-                            <option key={vault.id} value={vault.id}>
-                              {vault.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <div className="settings-actions">
-                        <button
-                          type="button"
-                          className="button button--primary"
-                          onClick={() => void decryptSourceExport()}
-                          disabled={sourceDecryptBusy || !sourceBwPassword}
-                        >
-                          {sourceDecryptBusy ? (
-                            <LoaderCircle size={16} className="spin" />
-                          ) : (
-                            <Upload size={16} />
-                          )}
-                          {sourceDecryptBusy
-                            ? tt('Déchiffrement…')
-                            : tt('Lire l’export protégé')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {sourceError && (
-                    <p className="form-error" role="alert">
-                      <AlertTriangle size={16} />
-                      {sourceError}
-                    </p>
-                  )}
-
-                  {sourceItems && (
-                    <>
-                      <div className="import-summary">
-                        <strong>{sourceItems.items.length}</strong>
-                        <span>
-                          élément{sourceItems.items.length > 1 ? 's' : ''} détecté
-                          {sourceItems.items.length > 1 ? 's' : ''} ·{' '}
-                          {sourceItems.format === 'csv'
-                            ? 'CSV'
-                            : sourceItems.format === '1pux'
-                              ? '1PUX'
-                              : sourceItems.format === 'keepass-xml'
-                                ? 'XML KeePass'
-                                : sourceItems.format === 'cxf'
-                                  ? 'CXF'
-                                  : 'JSON'}{' '}
-                          {importSourceLabel(sourceItems.source)}
-                          {sourcePreview.duplicates.length > 0 &&
-                            ` · ${sourcePreview.duplicates.length} doublon${
-                              sourcePreview.duplicates.length > 1 ? 's' : ''
-                            }`}
-                        </span>
-                      </div>
-
-                      <label className="field">
-                        <span className="field__label">{tt("Coffre de destination")}</span>
-                        <select
-                          className="input"
-                          value={sourceVaultId}
-                          onChange={(event) => changeSourceVault(event.target.value)}
-                          disabled={sourceBusy}
-                        >
-                          {vaults.map((vault) => (
-                            <option key={vault.id} value={vault.id}>
-                              {vault.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      {sourcePreview.duplicates.length > 0 && (
-                        <label className="checkbox">
-                          <input
-                            type="checkbox"
-                            checked={skipDuplicates}
-                            onChange={(event) => setSkipDuplicates(event.target.checked)}
-                            disabled={sourceBusy}
-                          />
-                          <span>
-                            <strong>{tt("Ignorer les doublons.")}</strong>{' '}
-                            {sourcePreview.duplicates.length} élément
-                            {sourcePreview.duplicates.length > 1 ? 's' : ''} semble
-                            {sourcePreview.duplicates.length > 1 ? 'nt' : ''} déjà présent
-                            {sourcePreview.duplicates.length > 1 ? 's' : ''} dans le coffre.
-                          </span>
-                        </label>
-                      )}
-
-                      {sourcePreview.duplicates.length > 0 &&
-                        sourceImportCount === 0 &&
-                        skipDuplicates && (
-                          <p className="field__hint">
-                            Tous les éléments de ce fichier sont déjà présents. Décochez
-                            « Ignorer les doublons » pour les importer quand même.
-                          </p>
-                        )}
-
-                      {sourceItems.warnings.length > 0 && (
-                        <ul className="import-warnings">
-                          {sourceItems.warnings.map((warning, index) => (
-                            <li key={index}>{warning}</li>
-                          ))}
-                        </ul>
-                      )}
-
-                      <div className="settings-actions">
-                        <button
-                          type="button"
-                          className="button button--primary"
-                          onClick={() => void runSourceImport()}
-                          disabled={sourceBusy || sourceImportCount === 0}
-                        >
-                          {sourceBusy ? (
-                            <LoaderCircle size={16} className="spin" />
-                          ) : (
-                            <Upload size={16} />
-                          )}
-                          {sourceBusy
-                            ? 'Importation…'
-                            : `Importer ${sourceImportCount} élément${
-                                sourceImportCount > 1 ? 's' : ''
-                              }`}
-                        </button>
-                      </div>
-                    </>
-                  )}
-
-                  {sourceReport && (
-                    <div className="import-report" role="status">
-                      <p>
-                        <Check size={16} />
-                        {sourceReport.imported} élément
-                        {sourceReport.imported > 1 ? 's' : ''} ajouté
-                        {sourceReport.imported > 1 ? 's' : ''} au coffre.
-                      </p>
-                      {sourceReport.duplicates > 0 && (
-                        <p>
-                          {sourceReport.duplicates} doublon
-                          {sourceReport.duplicates > 1 ? 's' : ''} ignoré
-                          {sourceReport.duplicates > 1 ? 's' : ''}.
-                        </p>
-                      )}
-                      {sourceReport.warnings.length > 0 && (
-                        <details>
-                          <summary>
-                            {sourceReport.warnings.length} ligne
-                            {sourceReport.warnings.length > 1 ? 's' : ''} ignorée
-                            {sourceReport.warnings.length > 1 ? 's' : ''}
-                          </summary>
-                          <ul className="import-warnings">
-                            {sourceReport.warnings.map((warning, index) => (
-                              <li key={index}>{warning}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                    </div>
-                  )}
                 </section>
 
                 <section className="settings-section">

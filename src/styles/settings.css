@@ -256,6 +256,118 @@
   cursor: pointer;
 }
 
+/* Assistant de migration (U01) */
+.migration-steps {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.migration-steps .onboarding-step {
+  flex: 1 1 140px;
+}
+
+.migration-managers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.migration-bytype {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.migration-bytype span {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-full);
+  background: var(--surface-subtle);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.migration-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.migration-preview-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.migration-preview-list strong {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.migration-preview-list span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.migration-duplicate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.migration-duplicate > strong {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.migration-duplicate > span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.migration-protected {
+  padding: var(--space-3);
+  border: 1px solid var(--state-warn-line);
+  border-radius: var(--radius-md);
+  background: var(--state-warn-soft);
+}
+
+.migration-protected strong {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.migration-protected p {
+  margin-top: var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+@media (max-width: 767px) {
+  .migration-steps {
+    flex-direction: column;
+  }
+}
+
 .settings-actions {
   display: flex;
   justify-content: flex-end;
