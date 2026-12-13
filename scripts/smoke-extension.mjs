@@ -1738,6 +1738,96 @@ try {
   )
   await a09Reload.close()
 
+  // A09 enregistrement avec rechargement : même enchaînement que le segment
+  // SPA d'enregistrement ci-dessous, mais la première étape est postée (vrai
+  // rechargement, nouveau document, même onglet). L'identifiant saisi par
+  // l'utilisateur doit survivre au rechargement et être réuni au mot de
+  // passe de la seconde étape dans un seul compte du coffre.
+  const a09ReloadSave = await context.newPage()
+  await a09ReloadSave.goto(new URL('/login-step1-reload', TARGET_URL).toString())
+  await a09ReloadSave.locator('#reload-username').waitFor()
+  await a09ReloadSave.locator('#reload-username').fill('sophie@example.com')
+  await a09ReloadSave.getByRole('button', { name: 'Suivant' }).click()
+  await a09ReloadSave.locator('#step-password').waitFor({ timeout: 10_000 })
+  assert.equal(
+    await a09ReloadSave.locator('#step-shown-user').innerText(),
+    'sophie@example.com',
+  )
+  await a09ReloadSave.locator('#step-password').fill('mot-de-passe-sophie!')
+  await a09ReloadSave.getByRole('button', { name: 'Se connecter' }).click()
+  await a09ReloadSave.waitForFunction(
+    () => window.__coffreReceivedStep2 === 'mot-de-passe-sophie!',
+    null,
+    { timeout: 10_000 },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+  const a09ReloadSaveTab = await a09TabForMarker('/login-step2-reload')
+  const a09ReloadPending = await extensionPage.evaluate(
+    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+    a09ReloadSaveTab.id,
+  )
+  assert.equal(
+    a09ReloadPending.pending?.username,
+    'sophie@example.com',
+    'A09 rechargement enregistrement : l’identifiant de première étape n’est pas réuni au mot de passe',
+  )
+  assert.ok(a09ReloadPending.pending?.id, 'A09 rechargement enregistrement : proposition absente')
+  const a09ReloadStored = await extensionPage.evaluate(async () => {
+    const key = 'coffre.pendingSaves.v1'
+    const values = await chrome.storage.session.get(key)
+    return values[key]
+  })
+  const a09ReloadEntry = (Array.isArray(a09ReloadStored) ? a09ReloadStored : []).find(
+    (entry) => entry.username === 'sophie@example.com',
+  )
+  assert.ok(
+    a09ReloadEntry,
+    'A09 rechargement enregistrement : aucun compte réuni dans la session',
+  )
+  assert.equal(a09ReloadEntry.password, 'mot-de-passe-sophie!')
+  const a09ReloadBanner = await context.newPage()
+  await a09ReloadBanner.goto(
+    'chrome-extension://' +
+      extensionId +
+      '/save-banner.html?offer=' +
+      encodeURIComponent(a09ReloadPending.pending.id),
+  )
+  await a09ReloadBanner.waitForFunction(
+    () => document.querySelector('#banner-username')?.value === 'sophie@example.com',
+    null,
+    { timeout: 10_000 },
+  )
+  await a09ReloadBanner.locator('#banner-save').click()
+  await a09ReloadBanner
+    .locator('#banner-message')
+    .filter({ hasText: /Enregistré|Saved/ })
+    .waitFor({ timeout: 10_000 })
+  await a09ReloadBanner.close()
+  const a09ReloadSearch = await extensionPage.evaluate(
+    ({ query }) => chrome.runtime.sendMessage({ type: 'SEARCH', query }),
+    { query: 'sophie@example.com' },
+  )
+  const a09ReloadSaved = a09ReloadSearch.items?.find(
+    (entry) => entry.username === 'sophie@example.com',
+  )
+  assert.ok(a09ReloadSaved, 'A09 rechargement enregistrement : le compte réuni est absent du coffre')
+  const a09ReloadDetails = await extensionPage.evaluate(
+    ({ id, detailsHost, url }) =>
+      chrome.runtime.sendMessage({
+        type: 'DETAILS',
+        itemId: id,
+        host: detailsHost,
+        url,
+      }),
+    {
+      id: a09ReloadSaved.id,
+      detailsHost: new URL(TARGET_URL).hostname,
+      url: TARGET_URL,
+    },
+  )
+  assert.equal(a09ReloadDetails.details?.password, 'mot-de-passe-sophie!')
+  await a09ReloadSave.close()
+
   // A09 enregistrement : l'utilisateur saisit lui-même un nouvel
   // identifiant à la première étape, puis un mot de passe à la seconde.
   // La proposition doit réunir les deux en un seul compte.

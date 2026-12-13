@@ -186,8 +186,9 @@ const recentSelectionStore = new RecentSelectionStore(
  * par onglet et par site, cinq minutes au plus, jamais avec un mot de
  * passe. Il sert à réunir identifiant et mot de passe en un seul compte à
  * l'enregistrement. L'état survit à l'arrêt du service worker, disparaît à
- * la fermeture du navigateur, au verrouillage et à la fermeture de
- * l'onglet.
+ * la fermeture du navigateur, à la fermeture de l'onglet (purge réelle,
+ * tabs.onRemoved) et — paresseusement, à la prochaine lecture de statut
+ * verrouillé, le TTL de cinq minutes faisant borne — au verrouillage.
  */
 const FIRST_STEP_USERNAMES_STORAGE_KEY = 'coffre.firstStepUsernames.v1'
 const FIRST_STEP_USERNAME_TTL_MS = 5 * 60_000
@@ -1595,11 +1596,16 @@ async function fill(
   if (!data) return { error: 'not-found' }
   if (data.kind !== 'login') return { error: 'no-fields' }
 
-  // A09 : en première étape, le remplissage passe par le content script
-  // avec l'identifiant seul — le mot de passe n'est pas transmis à la page
-  // (ni par un message, ni par le script injecté du chemin popup).
+  // A09 : la sonde tranche l'étape sans aucun secret. En première étape,
+  // le remplissage passe par le content script avec l'identifiant seul — le
+  // mot de passe n'est pas transmis à la page (ni par un message, ni par le
+  // script injecté du chemin popup). Le script injecté du repli ne reçoit
+  // mot de passe et TOTP que si la sonde a explicitement répondu « full » :
+  // une page dont l'étape n'est pas prouvée complète ne reçoit jamais de
+  // secret, même si la sonde est muette ou le content script injoignable.
+  let step: 'first' | 'full' | 'none' = 'none'
   if (await ensureContentScript(targetId, 0)) {
-    const step = await probeLoginStep(targetId, 0, host)
+    step = await probeLoginStep(targetId, 0, host)
     if (step === 'first' && !data.username) {
       return { error: 'no-fields' }
     }
@@ -1628,7 +1634,17 @@ async function fill(
     }
   }
 
-  const injected = await injectCredentials(targetId, data, host)
+  // Repli injecté : saisie complète seulement sur preuve explicite
+  // (« full »). Sonde inconclusive (« none » : content script absent ou page
+  // changée) ou injoignable : on dégrade comme en première étape, avec
+  // l'identifiant seul — le repli reste utile sur une vraie page de
+  // connexion complète où le content script n'a pas pu être joint, sans
+  // jamais exposer le secret à une page non prouvée.
+  const injected = await injectCredentials(
+    targetId,
+    step === 'full' ? data : { ...data, password: '', totp: '' },
+    host,
+  )
   if (injected.ok) {
     const plainHost = hostFromUrl(host) || host
     await recentSelectionStore.set(targetId, itemId, plainHost)
@@ -1806,9 +1822,10 @@ async function menuSearch(
  * A09 : demande au content script à quelle étape de connexion la page en
  * est, sans aucun secret. 'first' = identifiant seul visible : dans ce cas
  * le mot de passe ne doit pas quitter ce service worker vers la page.
- * 'none' (page changée, content script absent) retombe sur le chemin
- * habituel, dont le content script refuse le mot de passe en première
- * étape par sa propre détection.
+ * 'full' = champ de mot de passe visible : seul cas où le repli injecté du
+ * popup peut recevoir les secrets. 'none' (page changée, content script
+ * absent ou réponse inattendue) = étape non prouvée : le repli injecté est
+ * alors dégradé à l'identifiant seul, comme en première étape.
  */
 async function probeLoginStep(
   tabId: number,

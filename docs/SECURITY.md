@@ -700,8 +700,11 @@ n’est ni réutilisé ni invalidé.
   L'identifiant de première étape (saisi ou rempli) est conservé cinq minutes
   au plus dans `storage.session`, par onglet et par site, sans mot de passe,
   puis consommé à l'enregistrement pour réunir identifiant et mot de passe en
-  un seul compte ; il est purgé au verrouillage et à la fermeture de
-  l'onglet. Le compte choisi à la première étape est présenté en premier à la
+  un seul compte ; au verrouillage, il est purgé paresseusement — à la
+  prochaine lecture d'un statut verrouillé (la lecture purge alors l'état
+  de session), le TTL de cinq minutes faisant borne dans l'intervalle — et
+  il est purgé réellement à la fermeture de l'onglet (tabs.onRemoved).
+  Le compte choisi à la première étape est présenté en premier à la
   seconde, pendant les deux minutes de la sélection récente ci-dessus.
 - Une demande de passkey en cours ne survit pas à l’arrêt du service worker :
   elle contient un résolveur de promesse lié à la page. Le navigateur reprend
