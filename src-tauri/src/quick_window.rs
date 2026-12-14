@@ -263,14 +263,31 @@ fn position_on_cursor_screen<R: Runtime>(app: &AppHandle<R>, window: &tauri::Web
     {
         let origin = monitor.position();
         let area = monitor.size();
-        let x = origin.x + ((area.width.saturating_sub(size.width)) / 2) as i32;
-        let slack = area.height.saturating_sub(size.height) as i32;
-        let y = origin.y + (slack / 3).max(0);
+        let (x, y) = quick_window_position(
+            (origin.x, origin.y),
+            (area.width, area.height),
+            (size.width, size.height),
+        );
         if window.set_position(PhysicalPosition::new(x, y)).is_ok() {
             return;
         }
     }
     let _ = window.center();
+}
+
+/// Position physique de la mini-fenêtre sur un écran : centrée
+/// horizontalement, au tiers supérieur verticalement. Une fenêtre plus
+/// grande que l’écran est plaquée à l’origine de l’écran (saturation).
+#[cfg(desktop)]
+fn quick_window_position(
+    monitor_origin: (i32, i32),
+    monitor_size: (u32, u32),
+    window_size: (u32, u32),
+) -> (i32, i32) {
+    let x = monitor_origin.0 + ((monitor_size.0.saturating_sub(window_size.0)) / 2) as i32;
+    let slack = monitor_size.1.saturating_sub(window_size.1) as i32;
+    let y = monitor_origin.1 + (slack / 3).max(0);
+    (x, y)
 }
 
 /// Événements de la mini-fenêtre : fermeture interceptée (masquage) et
@@ -309,6 +326,8 @@ pub fn handle_window_event<R: Runtime>(app: &AppHandle<R>, label: &str, event: &
 
 #[cfg(test)]
 mod tests {
+    #[cfg(desktop)]
+    use super::quick_window_position;
     use super::{
         Activation, READY_TIMEOUT_MS, parse_mode, resolve_activation, should_show_pending,
     };
@@ -325,6 +344,28 @@ mod tests {
         assert!(parse_mode("fenetre").is_err());
         assert!(parse_mode("MINI").is_err());
     }
+    #[cfg(desktop)]
+    #[test]
+    fn position_centree_au_tiers_superieur() {
+        assert_eq!(
+            quick_window_position((0, 0), (1920, 1080), (680, 440)),
+            (620, 213)
+        );
+        assert_eq!(
+            quick_window_position((-1920, 0), (1920, 1080), (680, 440)),
+            (-1300, 213)
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn position_saturee_si_fenetre_plus_grande_que_l_ecran() {
+        assert_eq!(
+            quick_window_position((100, 50), (320, 200), (680, 440)),
+            (100, 50)
+        );
+    }
+
     #[test]
     fn routage_avant_synchro_reste_classic() {
         assert_eq!(resolve_activation(false, false), Activation::Classic);

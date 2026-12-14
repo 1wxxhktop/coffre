@@ -190,6 +190,9 @@ export function QuickSearchBridge() {
           return
         }
         recordItemUsage(item.id)
+        // La fenêtre principale relit son compteur d’usage pour que la
+        // palette et les récents restent cohérents après une copie rapide.
+        window.dispatchEvent(new CustomEvent('coffre:quick-usage-recorded'))
         void emitTo(QUICK_LABEL, 'coffre:quick-copied', {
           label: `${label} · ${item.title} · ${translate('copié')}`,
         }).catch(() => undefined)

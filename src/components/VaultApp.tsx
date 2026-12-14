@@ -585,6 +585,14 @@ export function VaultApp() {
     setUsage(recordItemUsage(itemId))
   }, [])
 
+  // U23 : une copie depuis la mini-fenêtre enregistre l’usage côté pont de
+  // la fenêtre principale ; l’état local des récents suit sans rechargement.
+  useEffect(() => {
+    const reload = () => setUsage(loadUsage())
+    window.addEventListener('coffre:quick-usage-recorded', reload)
+    return () => window.removeEventListener('coffre:quick-usage-recorded', reload)
+  }, [])
+
   useEffect(() => {
     if (!isTauriRuntime()) return
     let unlisten: (() => void) | undefined
