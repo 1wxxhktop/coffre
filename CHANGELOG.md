@@ -2,6 +2,19 @@
 
 ## Non publié
 
+- Parcours complet sans souris (U29) : un nouveau parcours e2e rejoue au
+  clavier seul (Tab, flèches, Entrée, Échap, frappe — aucun clic) la création
+  d’un coffre, l’ajout, la recherche, la copie, la modification, la
+  suppression et le verrouillage/déverrouillage en français (le parcours
+  anglais rejoué couvre la bascule de langue et le verrouillage), avec un
+  anneau de focus vérifié aux étapes clés, ainsi que les
+  premières étapes de l’assistant de migration. Deux pertes de focus sont
+  corrigées : après l’enregistrement ou l’annulation d’une modification de
+  fiche, le focus revient au bouton « Modifier » au lieu de tomber sur la
+  page ; après la fermeture d’un dialogue ouvert depuis une entrée de menu
+  disparue (suppression depuis « Plus d’actions »), il revient au champ de
+  recherche signalé comme repli au lieu d’être perdu. Aucun format modifié.
+
 - Ajout de la 2FA depuis une image de QR code (U24) : dans l’édition d’une
   connexion, choisir, coller ou déposer l’image du QR code affiché par le
   site remplit le champ TOTP, après une lecture entièrement locale (l’image
@@ -12,6 +25,7 @@
   n’est pas un lien 2FA). Le décodeur (jsQR, Apache-2.0) est chargé à la
   demande depuis le formulaire : il ne pèse rien au démarrage. La caméra
   reste hors périmètre. Aucun format modifié.
+
 
 - Mini-fenêtre d’accès rapide (U23, tranche 1) : le raccourci global de
   recherche (⌘⇧Espace / Ctrl+Shift+Espace) et l’entrée « Recherche rapide »

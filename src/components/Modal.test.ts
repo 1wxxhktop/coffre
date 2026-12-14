@@ -18,6 +18,11 @@ function Harness() {
     createElement(
       'div',
       { id: 'root' },
+      createElement('input', {
+        id: 'search',
+        'data-focus-fallback': '',
+        placeholder: 'Rechercher',
+      }),
       createElement(
         'button',
         { id: 'outside', onClick: () => setOpenA(true) },
@@ -40,6 +45,49 @@ function Harness() {
             // oxlint-disable-next-line react/no-children-prop -- createElement sans JSX
             { title: 'B', onClose: () => setOpenB(false), children: null },
             createElement('button', { id: 'inside-b' }, 'ok'),
+          ),
+      ),
+  )
+}
+
+/** Modale imbriquée dont le déclencheur (dans la parente) peut disparaître par l’état React quand la modale enfant est ouverte. */
+function NestedHarness() {
+  const [openA, setOpenA] = useState(false)
+  const [openB, setOpenB] = useState(false)
+  const [showTrigger, setShowTrigger] = useState(true)
+  return createElement(
+    'div',
+    null,
+    createElement(
+      'div',
+      { id: 'root' },
+      createElement(
+        'button',
+        { id: 'outside', onClick: () => setOpenA(true) },
+        'open',
+      ),
+    ),
+    openA &&
+      createElement(
+        Modal,
+        // oxlint-disable-next-line react/no-children-prop -- createElement sans JSX
+        { title: 'A', onClose: () => setOpenA(false), children: null },
+        showTrigger &&
+          createElement(
+            'button',
+            { id: 'trigger-b', onClick: () => setOpenB(true) },
+            'B',
+          ),
+        openB &&
+          createElement(
+            Modal,
+            // oxlint-disable-next-line react/no-children-prop -- createElement sans JSX
+            { title: 'B', onClose: () => setOpenB(false), children: null },
+            createElement(
+              'button',
+              { id: 'drop-trigger', onClick: () => setShowTrigger(false) },
+              'drop',
+            ),
           ),
       ),
   )
@@ -96,5 +144,60 @@ describe('Modal', () => {
     })
     expect(document.activeElement).toBe(outside)
     expect(document.getElementById('root')?.hasAttribute('inert')).toBe(false)
+  })
+
+  it('bascule au repli quand le déclencheur est devenu disabled à la fermeture', () => {
+    act(() => root.render(createElement(Harness)))
+    const outside = document.getElementById('outside')! as HTMLButtonElement
+    outside.focus()
+    act(() => outside.click())
+    expect(document.querySelector('.modal')).not.toBeNull()
+
+    outside.disabled = true
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(document.getElementById('search')).not.toBeNull()
+    expect(document.activeElement).toBe(document.getElementById('search'))
+  })
+
+  it('bascule au repli quand le déclencheur est devenu masqué à la fermeture', () => {
+    act(() => root.render(createElement(Harness)))
+    const outside = document.getElementById('outside')! as HTMLButtonElement
+    outside.focus()
+    act(() => outside.click())
+    expect(document.querySelector('.modal')).not.toBeNull()
+
+    outside.style.display = 'none'
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(document.getElementById('search'))
+  })
+
+  it('modale imbriquée dont le déclencheur a disparu : focus au panneau parent', () => {
+    act(() => root.render(createElement(NestedHarness)))
+    const outside = document.getElementById('outside')!
+    outside.focus()
+    act(() => outside.click())
+
+    const trigger = document.getElementById('trigger-b')!
+    trigger.focus()
+    act(() => trigger.click())
+    const drop = document.getElementById('drop-trigger')!
+    act(() => drop.click())
+    expect(document.getElementById('trigger-b')).toBeNull()
+
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(document.getElementById('drop-trigger')).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('.modal'))
   })
 })

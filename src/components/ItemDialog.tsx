@@ -254,6 +254,22 @@ function loginMoreOptionsFilled(
   )
 }
 
+/**
+ * Faut-il acquitter un `pendingFocus` après l’effet qui le consomme ?
+ * Oui dès que la cible a reçu le focus. Cas particulier du bouton
+ * « Modifier » (`editButton`) : il n’est pas rendu pour les fiches passkey,
+ * donc un `pendingFocus` resté en attente ressusciterait plus tard, quand
+ * un bouton réapparaîtrait ; on l’acquitte alors même sans cible. Les autres
+ * cibles (`title`, `password`, `autotype`) peuvent dépendre d’un rendu
+ * différé (options dépliées) : tant qu’elles sont absentes, on attend.
+ */
+export function shouldAcknowledgePendingFocus(
+  pendingFocus: 'title' | 'password' | 'autotype' | 'editButton',
+  targetFound: boolean,
+): boolean {
+  return targetFound || pendingFocus === 'editButton'
+}
+
 export function ItemDialog({
   item,
   initialType = 'login',
@@ -347,6 +363,7 @@ export function ItemDialog({
   const titleInputRef = useRef<HTMLInputElement>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
   const autotypeInputRef = useRef<HTMLInputElement>(null)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
   // U16 : le titre déduit du site ne s'impose plus dès que l'utilisateur
   // a tapé lui-même dans le champ titre.
   const titleTouchedRef = useRef(Boolean(item))
@@ -354,7 +371,7 @@ export function ItemDialog({
     item?.type === 'login' ? loginMoreOptionsFilled(item) : false,
   )
   const [pendingFocus, setPendingFocus] = useState<
-    'title' | 'password' | 'autotype' | 'optionsError' | null
+    'title' | 'password' | 'autotype' | 'optionsError' | 'editButton' | null
   >(() => (initialEditing ? 'title' : null))
   const typePickerRef = useRef<HTMLDivElement>(null)
   const [typePickerWidth, setTypePickerWidth] = useState(0)
@@ -389,9 +406,13 @@ export function ItemDialog({
         ? titleInputRef.current
         : pendingFocus === 'password'
           ? passwordInputRef.current
-          : autotypeInputRef.current
-    if (element) {
-      element.focus()
+          : pendingFocus === 'editButton'
+            ? editButtonRef.current
+            : autotypeInputRef.current
+    if (element) element.focus()
+    // `editButton` absent (fiche passkey : pas de bouton « Modifier ») :
+    // acquitter quand même pour ne pas ressusciter le focus plus tard.
+    if (shouldAcknowledgePendingFocus(pendingFocus, element !== null)) {
       setPendingFocus(null)
     }
   }, [pendingFocus, moreOptionsOpen, draft.type])
@@ -1005,6 +1026,10 @@ export function ItemDialog({
         onSaved?.(created)
         toast(tt('Élément créé'), 'success')
       }
+      // U29 : après l'enregistrement d'une fiche existante, le focus revient
+      // au bouton « Modifier » au lieu de tomber sur <body> (le bouton
+      // « Enregistrer » disparaît avec le formulaire).
+      if (current) setPendingFocus('editButton')
       setEditing(false)
     } catch (caught) {
       setMoreOptionsOpen(true)
@@ -1157,7 +1182,7 @@ export function ItemDialog({
     setMoreOptionsOpen(
       current.type === 'login' && loginMoreOptionsFilled(current),
     )
-    setPendingFocus(null)
+    setPendingFocus('editButton')
     setEditing(false)
     setError(null)
   }
@@ -1176,6 +1201,7 @@ export function ItemDialog({
         setDraft({ ...current })
         setTotpQrPreview(null)
         setTagsInput(current.tags.join(', '))
+        setPendingFocus('editButton')
         setEditing(false)
         setError(null)
       } else {
@@ -1453,6 +1479,7 @@ export function ItemDialog({
     </button>
   ) : current?.type !== 'passkey' ? (
     <button
+      ref={editButtonRef}
       type="button"
       className="button button--secondary"
       onClick={startEditing}
