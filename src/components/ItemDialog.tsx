@@ -92,10 +92,14 @@ import { safeExternalUrl as safeUrl } from '../lib/url'
 import { isTauriRuntime, openExternal } from '../lib/external'
 import { hostFromUrl } from '../lib/extensionProtocol'
 import {
-  normalizeHostname,
-  registrableDomain,
-  titleFromSiteUrl,
-} from '../lib/domains'
+  SIGN_IN_METHOD_FIELD_MAX_LENGTH,
+  SIGN_IN_METHOD_SUGGESTIONS,
+  loginPasskeyAssociation,
+  signInMethodOf,
+  upsertSignInMethodField,
+  type LoginPasskeyAssociation,
+} from '../lib/loginMethod'
+import { titleFromSiteUrl } from '../lib/domains'
 import { generatePassword } from '../lib/generator'
 import { loadGeneratorPreferences } from '../lib/generatorOptions'
 import {
@@ -453,22 +457,16 @@ export function ItemDialog({
     () => (current ? itemSecurityFacts(current, report) : null),
     [current, report],
   )
-  const hasPasskeyForItem = useMemo(() => {
-    if (!current || current.type !== 'login') return false
-    const domains = new Set(
-      current.urls
-        .map(hostFromUrl)
-        .filter(Boolean)
-        .map((host) => registrableDomain(host)),
-    )
-    if (domains.size === 0) return false
-    return items.some(
-      (candidate) =>
-        candidate.type === 'passkey' &&
-        !candidate.deletedAt &&
-        domains.has(registrableDomain(normalizeHostname(candidate.rpId))),
-    )
+  // A18 : association en lecture seule (R1 lien, R2 même compte et domaine,
+  // R3 domaine seul sans identifiant comparable). `hasPasskeyForItem` suit
+  // cette sémantique resserrée, et non l’ancien calcul large par domaine :
+  // le bandeau « Passkey disponible » réapparaît quand la seule passkey du
+  // même domaine porte un autre identifiant (autre compte, aucun badge).
+  const passkeyAssociation = useMemo<LoginPasskeyAssociation | null>(() => {
+    if (!current || current.type !== 'login') return null
+    return loginPasskeyAssociation(items, current)
   }, [current, items])
+  const hasPasskeyForItem = passkeyAssociation !== null
 
   /**
    * Liens directs et inverses. Un élément associé depuis l’autre fiche reste
@@ -1800,6 +1798,43 @@ export function ItemDialog({
                     </span>
                   </label>
 
+                  {/* A18 : rangée dédiée reliée au champ personnalisé
+                      conventionnel « Je me connecte avec » (création ou mise
+                      à jour de l’unique champ, jamais de doublon). */}
+                  <label className="field field--full">
+                    <span className="field__label">{tt('Je me connecte avec')}</span>
+                    <input
+                      className="input"
+                      value={signInMethodOf(
+                        draft.customFields ?? [],
+                        SIGN_IN_METHOD_FIELD_MAX_LENGTH,
+                      )}
+                      list="sign-in-method-suggestions"
+                      onChange={(event) =>
+                        patch({
+                          customFields: upsertSignInMethodField(
+                            draft.customFields ?? [],
+                            event.target.value,
+                            () => randomId('f'),
+                          ),
+                        })
+                      }
+                      placeholder={tt('Passkey, mot de passe, Continuer avec Google…')}
+                      maxLength={SIGN_IN_METHOD_FIELD_MAX_LENGTH}
+                      autoComplete="off"
+                    />
+                    <datalist id="sign-in-method-suggestions">
+                      {SIGN_IN_METHOD_SUGGESTIONS.map((suggestion) => (
+                        <option key={suggestion} value={tt(suggestion)} />
+                      ))}
+                    </datalist>
+                    <span className="field__hint">
+                      {tt(
+                        'Affiché dans le menu et la popup de l’extension, sans jamais bloquer la saisie.',
+                      )}
+                    </span>
+                  </label>
+
                   {showPasswordSuggestion && (
                     <div className="field field--full password-suggestion">
                       <span className="field__hint">
@@ -3110,6 +3145,7 @@ export function ItemDialog({
                 vaultReadOnly={vault?.role === 'read'}
                 issue={issue}
                 hasPasskeyForItem={hasPasskeyForItem}
+                passkeyAssociation={passkeyAssociation}
                 relatedItems={relatedItems}
                 onAssociate={() => openRelatedPicker('detail')}
                 canAssociate={!trashed && vault?.role !== 'read'}
@@ -3319,7 +3355,6 @@ export function ItemDialog({
     </>
   )
 }
-
 /** Saisie d’une valeur de champ personnalisé, adaptée à son type. */
 function CustomFieldInput({
   field,

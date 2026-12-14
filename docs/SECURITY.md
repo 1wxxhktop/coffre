@@ -795,6 +795,29 @@ n’est ni réutilisé ni invalidé.
   mise à jour à chaque release ; elle ne remplace pas la Public Suffix List
   complète. L’import/export FIDO CXF n’est pas encore disponible, et
   l’interception n’est pas revendiquée comme un authentificateur matériel.
+- Badge et méthode A18 (tranche 1) : les résumés de connexion peuvent porter
+  deux champs optionnels non secrets, calculés côté application en lecture
+  seule — la présence d’une passkey associée (lien explicite, ou même domaine
+  enregistrable avec le même identifiant ; à défaut d’identifiant comparable,
+  domaine commun seul, badge neutre sans priorité) et la méthode habituelle
+  lue dans un champ personnalisé conventionnel non secret, tronquée à
+  120 caractères. Aucune donnée de clé, aucun rpId ni identifiant de
+  credential ne transite. L’ordre de présentation peut placer une entrée à
+  passkey avant les autres (après les favoris, hors recherche texte), mais
+  aucun nouveau chemin ne libère de secret : le remplissage et les détails
+  gardent exactement les mêmes preuves P16 et confirmations, et l’assertion
+  passkey reste celle du site via WebAuthn. Limite résiduelle : un badge fondé
+  sur le seul domaine commun peut être faux pour un autre compte du même
+  domaine partagé — il ne délivre aucun secret, mais peut induire à chercher
+  une passkey inexistante pour le compte affiché ; les deux premiers niveaux
+  exigent un lien ou le même identifiant. Un `relatedIds` forgé à l’import
+  (lien fabriqué dans un fichier ou une synchronisation malveillante) ne
+  peut qu’influencer cet ordre de présentation et ces badges, au pire R1 à
+  tort : il ne crée aucun remplissage nouveau. Les chemins `fill()` des
+  ponts et les preuves P16 (visibilité, preuve fraîche, confirmations) sont
+  inchangés et restent exigés avant toute libération de secret, exactement
+  comme sans badge. La méthode suit la convention de libellé : renommer le
+  champ la rend simplement non détectée, sans perte.
 - Limites : le menu dans les champs et l’interception WebAuthn ne sont pas
   validés en exécution réelle sur Firefox ni empaquetés pour Safari.
   Protection contre le clickjacking : outre le shadow root fermé, le z-index

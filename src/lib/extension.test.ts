@@ -293,3 +293,93 @@ describe('service de page (schéma et port)', () => {
     expect(loginAllowsHost(saved, 'http://localhost:3000')).toBe(true)
   })
 })
+
+describe('passkey et méthode dans les résumés (A18)', () => {
+  const pk = {
+    id: 'pk1',
+    vaultId: 'v1',
+    type: 'passkey' as const,
+    title: 'Passkey · github.com',
+    favorite: false,
+    notes: '',
+    tags: [],
+    customFields: [],
+    attachments: [],
+    relatedIds: [] as string[],
+    deletedAt: null,
+    expiresAt: '',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    rpId: 'github.com',
+    userHandle: 'h',
+    userName: 'studio26',
+    credentialId: 'c',
+    privateKey: 'JAMAIS-EN-RESUME',
+    publicKeyCose: 'pub',
+    signCount: 0,
+  }
+
+  it('expose hasPasskey/passkeyPriority/signInMethod sans donnée de clé', () => {
+    const withMethod = login('10', 'GitHub', 'studio26', ['https://github.com'], {
+      customFields: [
+        { id: 'f1', label: 'Je me connecte avec', value: 'Passkey', type: 'text', expiresAt: '' },
+      ],
+    })
+    const results = searchLogins([withMethod, pk as unknown as VaultItem], 'github.com')
+    expect(results).toHaveLength(1)
+    expect(results[0]).toMatchObject({
+      id: '10',
+      hasPasskey: true,
+      passkeyPriority: true,
+      signInMethod: 'Passkey',
+    })
+    expect(JSON.stringify(results)).not.toContain('JAMAIS-EN-RESUME')
+    expect(JSON.stringify(results)).not.toContain('credentialId')
+  })
+
+  it('préséance douce : après les favoris, avant récence, hors recherche texte', () => {
+    const passkeyLogin = login('p', 'Compte Alpha', 'studio26', ['https://github.com'], {
+      updatedAt: '2025-01-01T00:00:00.000Z',
+    })
+    const favorite = login('f', 'Compte Zeta', 'fav-user', ['https://github.com'], {
+      favorite: true,
+      updatedAt: '2024-01-01T00:00:00.000Z',
+    })
+    const recent = login('r', 'Compte Milieu', 'recent-user', ['https://github.com'], {
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    })
+    const all = [recent, passkeyLogin, favorite, pk as unknown as VaultItem]
+    // Requête d’hôte (site courant) : favori, puis passkey, puis récent.
+    expect(searchLogins(all, 'github.com').map((e) => e.id)).toEqual(['f', 'p', 'r'])
+    // Liste complète : même préséance.
+    expect(searchLogins(all, '').slice(0, 3).map((e) => e.id)).toEqual(['f', 'p', 'r'])
+    // Recherche texte libre (« compte » matche les titres) : aucun effet,
+    // la récence reprend la main après le favori.
+    expect(searchLogins(all, 'compte').map((e) => e.id)).toEqual(['f', 'r', 'p'])
+  })
+
+  it('R3 domaine seul : hasPasskey neutre, sans priorité d’ordre', () => {
+    const noName = login('n', 'SansNom', '', ['https://github.com'], {
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    const withName = login('m', 'AvecNom', 'studio26', ['https://github.com'], {
+      updatedAt: '2025-01-01T00:00:00.000Z',
+    })
+    const results = searchLogins([withName, noName, pk as unknown as VaultItem], 'github.com')
+    const byId = new Map(results.map((e) => [e.id, e]))
+    expect(byId.get('n')).toMatchObject({ hasPasskey: true })
+    expect(byId.get('n')?.passkeyPriority).toBeUndefined()
+    expect(byId.get('m')).toMatchObject({ hasPasskey: true, passkeyPriority: true })
+    // Le compte prioritaire passe devant malgré sa date plus ancienne.
+    expect(results.map((e) => e.id)).toEqual(['m', 'n'])
+  })
+
+  it('compte sans site ou sans identifiant : résumé présent, aucun blocage ajouté', () => {
+    const noSite = login('s', 'SansSite', 'ada', [])
+    const noUser = login('u', 'SansId', '', ['https://sans-id.example.com'])
+    const results = searchLogins([noSite, noUser], '')
+    expect(results.map((e) => e.id).sort()).toEqual(['s', 'u'])
+    expect(results.find((e) => e.id === 'u')).toMatchObject({ username: '', host: 'sans-id.example.com' })
+    expect(results.find((e) => e.id === 's')).toMatchObject({ host: '' })
+  })
+})

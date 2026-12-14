@@ -7,6 +7,7 @@
  * active. Aucun message ne quitte la machine.
  */
 
+import { loginPasskeyAssociation, signInMethodOf } from './loginMethod'
 import type { PhishingAssessment, PhishingQuery } from './phishing'
 import type { CardItem, IdentityItem, LoginItem, VaultItem } from './types'
 import { isIpAddress, isPublicSuffix } from './publicSuffix'
@@ -34,6 +35,16 @@ export interface ExtensionLoginSummary {
   /** Renseigné par les ponts récents ; absent d’un ancien pont. */
   favorite?: boolean
   updatedAt?: string
+  /**
+   * Passkey associée détectée en lecture seule (A18, R1/R2/R3). Optionnel :
+   * un ancien pont l’omet et l’ancienne extension l’ignore — aucun bump de
+   * version du pont pour ces champs. Aucune donnée de clé ne transite.
+   */
+  hasPasskey?: boolean
+  /** R1/R2 seulement : préséance douce après les favoris, hors recherche texte. */
+  passkeyPriority?: boolean
+  /** Méthode habituelle lue du champ conventionnel, tronquée à 120 caractères. */
+  signInMethod?: string
 }
 
 export interface ExtensionCardSummary {
@@ -72,6 +83,10 @@ export interface ExtensionCredentials {
   username: string
   password: string
   totp: string
+  /** Non secrets (A18), pour le panneau de détails de l’extension. */
+  hasPasskey?: boolean
+  passkeyPriority?: boolean
+  signInMethod?: string
 }
 
 export interface ExtensionCardValues {
@@ -390,6 +405,12 @@ function normalize(value: string): string {
 /**
  * Classe les connexions correspondant à une URL ou à un texte libre.
  * Sans requête, renvoie les connexions les plus récentes (limitées).
+ *
+ * Préséance douce A18 : une passkey prioritaire (R1/R2) passe après les
+ * favoris mais avant la récence et l’ordre alphabétique — jamais devant
+ * le score de correspondance. Sans effet quand l’utilisateur a saisi une
+ * recherche en texte libre ; une requête d’hôte (site courant) et la liste
+ * complète conservent la préséance. R3 (domaine seul) ne change pas l’ordre.
  */
 export function searchLogins(
   items: VaultItem[],
@@ -414,22 +435,31 @@ export function searchLogins(
           // sous-domaine par simple inclusion de texte.
           (!host && hosts.some((entry) => entry.includes(text))))
       const score = hostMatch ? 2 : textMatch ? 1 : 0
-      return { item, hosts, score }
+      const passkey = loginPasskeyAssociation(items, item)
+      const signInMethod = signInMethodOf(item.customFields)
+      return { item, hosts, score, passkey, signInMethod }
     })
 
   const matches = scored.filter((entry) => entry.score > 0)
   const selected = raw ? matches : scored
+  // Recherche texte libre de l’utilisateur : aucun effet de la passkey sur
+  // l’ordre. Requête d’hôte (site courant) ou liste complète : préséance.
+  const passkeyPrecedence = !raw || host !== ''
 
   return selected
     .sort(
       (a, b) =>
         b.score - a.score ||
         Number(b.item.favorite) - Number(a.item.favorite) ||
+        (passkeyPrecedence
+          ? Number(b.passkey?.priority ?? false) -
+            Number(a.passkey?.priority ?? false)
+          : 0) ||
         b.item.updatedAt.localeCompare(a.item.updatedAt) ||
         a.item.title.localeCompare(b.item.title, 'fr', { sensitivity: 'base' }),
     )
     .slice(0, EXTENSION_MAX_RESULTS)
-    .map(({ item, hosts }) => ({
+    .map(({ item, hosts, passkey, signInMethod }) => ({
       id: item.id,
       title: item.title,
       username: item.username,
@@ -438,6 +468,13 @@ export function searchLogins(
       urls: item.urls.map((url) => url.trim()).filter(Boolean).slice(0, 30),
       favorite: item.favorite,
       updatedAt: item.updatedAt,
+      ...(passkey
+        ? {
+            hasPasskey: true,
+            ...(passkey.priority ? { passkeyPriority: true } : {}),
+          }
+        : {}),
+      ...(signInMethod ? { signInMethod } : {}),
     }))
 }
 

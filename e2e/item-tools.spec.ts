@@ -20,6 +20,29 @@ test.describe('outils des éléments', () => {
     await expect(panel.getByLabel('Clé TOTP (2FA)')).toHaveValue('JBSW Y3DP EHPK 3PXP')
   })
 
+  test('rangée « Je me connecte avec » : création puis mise à jour sans doublon (A18)', async ({
+    page,
+  }) => {
+    await createVault(page)
+    const panel = await addLogin(page)
+
+    // addLogin ne renseigne pas d’URL : signalement sans blocage dans la fiche.
+    await expect(panel.getByText('Site absent')).toBeVisible()
+
+    const methodInput = panel.locator('input[list="sign-in-method-suggestions"]')
+    await panel.getByRole('button', { name: 'Modifier' }).click()
+    await methodInput.fill('Continuer avec Google')
+    await panel.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(panel.getByText('Continuer avec Google')).toBeVisible()
+
+    await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expect(methodInput).toHaveValue('Continuer avec Google')
+    await methodInput.fill('Passkey')
+    await panel.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(panel.getByText('Continuer avec Google')).toHaveCount(0)
+    await expect(panel.getByText('Passkey')).toBeVisible()
+  })
+
   test('duplique un élément en un clic et ouvre la copie en modification', async ({
     page,
   }) => {

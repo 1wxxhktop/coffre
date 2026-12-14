@@ -16,6 +16,7 @@ import {
 import { localizeDocument, t } from './i18n'
 import { mountLogos } from './logo'
 import { nextMenuIndex } from './menuKeyboard'
+import { loginSubtitle, orderMenuEntries, type LoginSummaryLabels } from './popupModel'
 import { loadTheme } from './theme'
 
 const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome
@@ -445,7 +446,16 @@ function summaryText(entry: ExtensionAutofillSummary): string {
   if ('kind' in entry && entry.kind === 'custom') {
     return `${entry.fieldCount} ${t('menu_fieldCount')}`
   }
-  return entry.username || entry.host || t('menu_noLogin')
+  return loginSubtitle(entry, summaryLabels())
+}
+
+function summaryLabels(): LoginSummaryLabels {
+  return {
+    noUsername: t('menu_noLogin'),
+    withoutUsername: t('menu_withoutUsername'),
+    passkeyFirst: t('menu_passkeyFirst'),
+    passkeyOnSite: t('menu_passkeyOnSite'),
+  }
 }
 
 async function toggleDetails(
@@ -544,11 +554,14 @@ function renderResults(items: ExtensionAutofillSummary[], recentId?: string) {
           ? t('menu_emptyCustom')
           : t('menu_emptyLogins')
 
-  const ordered = [...items].sort((a, b) => {
-    if (a.id === recentId) return -1
-    if (b.id === recentId) return 1
-    return a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' })
-  })
+  // A18 : préséance douce hors recherche saisie (voir orderMenuEntries).
+  // Le premier focusable suit cet ordre : Entrée remplit donc l’entrée
+  // passkey quand elle passe en tête, par le même chemin prouvé qu’un clic.
+  const ordered = orderMenuEntries(
+    items,
+    recentId,
+    searchInput.value.trim() !== '',
+  )
 
   resultEntries = ordered
   activeIndex = -1

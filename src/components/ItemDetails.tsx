@@ -63,6 +63,7 @@ import {
   type RecoveryCode,
   type VaultItem,
 } from '../lib/types'
+import type { LoginPasskeyAssociation } from '../lib/loginMethod'
 
 function mask(value: string): string {
   return '•'.repeat(Math.min(Math.max(value.length, 6), 24))
@@ -146,6 +147,7 @@ interface ItemDetailsProps {
   vaultReadOnly?: boolean
   issue: ItemSecurityIssue | null
   hasPasskeyForItem: boolean
+  passkeyAssociation: LoginPasskeyAssociation | null
   relatedItems: VaultItem[]
   onAssociate?: () => void
   canAssociate?: boolean
@@ -180,6 +182,7 @@ export function ItemDetails({
   vaultReadOnly = false,
   issue,
   hasPasskeyForItem,
+  passkeyAssociation,
   relatedItems,
   onAssociate,
   canAssociate = false,
@@ -362,6 +365,56 @@ export function ItemDetails({
                 <PasswordStrength entropy={estimateEntropy(item.password)} />
               )}
               {passwordIssue && issueBanner(passwordIssue, true)}
+
+          {/* A18 : badge passkey de la fiche détail seulement (pas la liste).
+              Prioritaire (R1/R2) : boutons vers les passkeys associées.
+              R3 (domaine seul) : mention neutre, sans priorité ni bouton. */}
+          {passkeyAssociation?.priority && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt('Passkey')}</span>
+              <div className="detail-row__value detail-row__links">
+                <span>{tt('Passkey d’abord sur ce site')}</span>
+                {onOpenItem &&
+                  passkeyAssociation.passkeys.map((passkey) => (
+                    <button
+                      key={passkey.id}
+                      type="button"
+                      className="link-button"
+                      onClick={() => onOpenItem(passkey.id)}
+                    >
+                      {passkey.title}
+                      <ExternalLink size={12} />
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+          {passkeyAssociation && !passkeyAssociation.priority && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt('Passkey')}</span>
+              <div className="detail-row__value">
+                <span>{tt('Passkey sur ce site')}</span>
+              </div>
+            </div>
+          )}
+          {/* A18 : signalement sans blocage — jamais un refus d’enregistrer,
+              d’éditer ou de remplir. */}
+          {!item.username.trim() && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt('Identifiant absent')}</span>
+              <div className="detail-row__value">
+                <span>{tt('Non renseigné')}</span>
+              </div>
+            </div>
+          )}
+          {item.urls.filter(Boolean).length === 0 && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt('Site absent')}</span>
+              <div className="detail-row__value">
+                <span>{tt('Non renseigné')}</span>
+              </div>
+            </div>
+          )}
             </div>
           )}
           {item.urls.filter(Boolean).length > 0 && (
