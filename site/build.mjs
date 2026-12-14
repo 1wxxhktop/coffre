@@ -20,10 +20,11 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  lstatSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -110,15 +111,45 @@ function normalizePosix(p) {
   return out.join('/')
 }
 
+const COPY_EXTENSIONS = new Set([
+  '.md',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.svg',
+  '.webp',
+  '.ico',
+  '.txt',
+  '.css',
+  '.pdf',
+])
+
+function isCopyableFile(rel) {
+  const segments = rel.split('/')
+  if (segments.some((seg) => seg.startsWith('.') && seg !== '.github')) return false
+  if (rel === 'site/dist' || rel.startsWith('site/dist/')) return false
+  const dot = rel.lastIndexOf('.')
+  if (dot < 0) return segments.length === 1
+  return COPY_EXTENSIONS.has(rel.slice(dot).toLowerCase())
+}
+
 function copyPath(rel) {
   const abs = join(ROOT, ...rel.split('/'))
-  const info = statSync(abs)
+  const info = lstatSync(abs)
+  if (info.isSymbolicLink()) {
+    throw new Error(`copie refusée (symlink) : ${rel}`)
+  }
   if (info.isDirectory()) {
     if (state.copiedDirs.has(rel)) return
     state.copiedDirs.add(rel)
     for (const name of readdirSync(abs).sort()) {
-      if (name === '.DS_Store') continue
-      copyPath(rel === '' ? name : `${rel}/${name}`)
+      if (name.startsWith('.') && name !== '.github') continue
+      const childRel = rel === '' ? name : `${rel}/${name}`
+      const childAbs = join(ROOT, ...childRel.split('/'))
+      const childInfo = lstatSync(childAbs)
+      if (childInfo.isSymbolicLink()) continue
+      if (childInfo.isDirectory() || isCopyableFile(childRel)) copyPath(childRel)
     }
     return
   }
@@ -166,9 +197,20 @@ function resolveHref(dest, sourceRel, isImage) {
   }
   const abs = join(ROOT, ...resolved.split('/'))
   if (existsSync(abs)) {
+    const lst = lstatSync(abs)
+    const blocked =
+      resolved === '' ||
+      resolved === 'site/dist' ||
+      resolved.startsWith('site/dist/') ||
+      lst.isSymbolicLink() ||
+      resolved.split('/').some((seg) => seg.startsWith('.') && seg !== '.github') ||
+      (!lst.isDirectory() && !isCopyableFile(resolved))
+    if (blocked) {
+      state.deadLinks.push(`${sourceRel} → ${raw} (copie refusée : ${resolved})`)
+      return '#'
+    }
     copyPath(resolved)
-    const isDir = statSync(abs).isDirectory()
-    return `${encodeURI(resolved)}${isDir && !resolved.endsWith('/') ? '/' : ''}${suffix}`
+    return `${encodeURI(resolved)}${lst.isDirectory() && !resolved.endsWith('/') ? '/' : ''}${suffix}`
   }
   state.deadLinks.push(`${sourceRel} → ${raw} (introuvable : ${resolved})`)
   return '#'
@@ -256,7 +298,7 @@ function renderText(text) {
       trail = `)${trail}`
       u = u.slice(0, -1)
     }
-    return `<a href="${u}">${u}</a>${trail}`
+    return `<a href="${escapeAttr(u)}">${u}</a>${trail}`
   })
   return s
 }
@@ -712,7 +754,7 @@ function serve(port) {
       let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '')
       if (rel === '') rel = 'index.html'
       const abs = join(DIST_DIR, ...rel.split('/'))
-      if (!abs.startsWith(DIST_DIR) || !existsSync(abs)) {
+      if (!(abs === DIST_DIR || abs.startsWith(DIST_DIR + sep)) || !existsSync(abs)) {
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
         res.end('Page introuvable.\n')
         return
