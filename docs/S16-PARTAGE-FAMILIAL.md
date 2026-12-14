@@ -366,7 +366,7 @@ familyLinks[]: {
   lui-même (`src/state/VaultProvider.tsx:1536-1541`). La révocation d’un
   enfant, d’un adolescent ou d’un autre adulte suit le même chemin (§ 1.4).
   Un désaccord entre parents se règle donc, en v1, par l’unique
-  administrateur ; l’autre parent ne peut ni révoquer ni promouvoir (§ 2.7).
+  administrateur ; l’autre parent ne peut ni révoquer ni promouvoir (§ 2.6).
 
 ### 2.4 Rôles des enfants (mapping sur l’existant)
 
