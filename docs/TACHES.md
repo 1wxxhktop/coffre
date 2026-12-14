@@ -320,7 +320,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
 | U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | #227 tranches 1+2 (implémentation, correctifs d’audit et durcissement headless testé) ; reste recette manuelle du mainteneur en Tauri réel (critère < 3 s, captures par OS, focus réel) — note §9.4 |
-| U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
+| U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | Livré | #230 ; non publié. Reste : caméra (hors périmètre de la fiche), recette Tauri réel du mainteneur |
 | U26 | Démarrage plus léger | P1 | 0.19 | M | Livré | #212 ; non publié ; fichier principal −56 % brut, budgets O11 abaissés d'autant |
 | U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |
 | U29 | Parcours complet sans souris | P1 | 0.20 | M | Livré | #231 ; parcours clavier seul prouvé en e2e headless Chromium : FR complet (création du coffre, ajout, recherche, copie, modification, suppression, verrouillage/déverrouillage, principales étapes de la migration), EN limité à la bascule de langue puis verrouillage/déverrouillage ; anneau de focus vérifié explicitement après l’enregistrement de la modification et après la suppression, et à plusieurs autres étapes du parcours FR (`tabUntil` peut retrouver une cible après une perte transitoire de focus) ; sauté en WebKit/Playwright (Tab sans tabulation complète) ; reste : essai lecteur d’écran (U06) et recette Tauri réelle |
@@ -367,7 +367,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | À faire | — |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
-| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228 ; tranche 1 lecture livrée en PR, reste édition/pièces jointes/historique |
+| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228, #229 ; tranches 1 lecture et 2 édition livrées en PR (refactors mécaniques sans changement visible), reste historique et écriture des pièces jointes |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |

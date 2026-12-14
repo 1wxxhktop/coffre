@@ -1213,6 +1213,28 @@ export const EN_TEXT: Record<string, string> = {
     "Unusual value for this field type.",
   "Clé TOTP (2FA)":
     "TOTP key (2FA)",
+  "Lire un QR code depuis une image": "Read a QR code from an image",
+  "Lecture du QR code…": "Reading the QR code…",
+  "ou collez ou déposez une image du QR code ici.":
+    "or paste or drop an image of the QR code here.",
+  "Image du QR code à lire": "Image of the QR code to read",
+  "QR code lu": "QR code read",
+  "compte 2FA": "2FA account",
+  "Vérifiez avant d’enregistrer.": "Check it before saving.",
+  "Image trop volumineuse : 10 Mio maximum.":
+    "Image too large: 10 MiB maximum.",
+  "Image trop grande à lire : réduisez sa taille puis réessayez.":
+    "Image too large to read: make it smaller and try again.",
+  "Le fichier choisi n’est pas une image.":
+    "The selected file is not an image.",
+  "Image illisible : choisissez une autre image.":
+    "Unreadable image: choose another image.",
+  "Aucun QR code lisible dans cette image.":
+    "No readable QR code in this image.",
+  "Ce QR code ne contient pas un lien otpauth:// de 2FA.":
+    "This QR code does not contain a 2FA otpauth:// link.",
+  "Le QR code contient un lien otpauth:// invalide.":
+    "The QR code contains an invalid otpauth:// link.",
   "Clé invalide : lettres A à Z et chiffres 2 à 7 (au moins 8 caractères), ou lien otpauth://.":
     "Invalid key: letters A to Z and digits 2 to 7 (at least 8 characters), or an otpauth:// link.",
   "Saisissez la clé affichée par le site lors de l’activation de la 2FA (souvent sous le QR code). Un lien otpauth:// fonctionne aussi.":
