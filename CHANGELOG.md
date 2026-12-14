@@ -5,8 +5,9 @@
 - Parcours complet sans souris (U29) : un nouveau parcours e2e rejoue au
   clavier seul (Tab, flèches, Entrée, Échap, frappe — aucun clic) la création
   d’un coffre, l’ajout, la recherche, la copie, la modification, la
-  suppression et le verrouillage/déverrouillage, en français et en anglais,
-  avec un anneau de focus visible vérifié à chaque étape, ainsi que les
+  suppression et le verrouillage/déverrouillage en français (le parcours
+  anglais rejoué couvre la bascule de langue et le verrouillage), avec un
+  anneau de focus vérifié aux étapes clés, ainsi que les
   premières étapes de l’assistant de migration. Deux pertes de focus sont
   corrigées : après l’enregistrement ou l’annulation d’une modification de
   fiche, le focus revient au bouton « Modifier » au lieu de tomber sur la
