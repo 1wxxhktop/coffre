@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Mini-fenêtre d’accès rapide (U23, tranche 1) : le raccourci global de
+  recherche (⌘⇧Espace / Ctrl+Shift+Espace) et l’entrée « Recherche rapide »
+  de la barre de menus ouvrent par défaut une petite fenêtre créée à la
+  demande, centrée sur l’écran du curseur, qui cherche et copie au clavier
+  (Entrée = mot de passe ; Alt+I/P/T ou i/p/t hors saisie = identifiant,
+  mot de passe, code 2FA) sans quitter l’application précédente. Après une
+  copie, elle reste ouverte pour une seconde copie. Déverrouillage sur
+  place par mot de passe maître ou biométrie déléguée à la fenêtre
+  principale ; les deux fenêtres se verrouillent ensemble. La mini-fenêtre
+  ne détient ni coffre ni secret (capacité Tauri minimale vérifiée,
+  protection des captures quand le système le permet) et l’ancien
+  comportement reste disponible dans les réglages. Reste (tranche 2) :
+  durcissement et recette en Tauri réel, dont le critère « copier en moins
+  de 3 secondes ». Aucun format modifié.
+
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
   valides, puis les abîme (flips, troncatures, tailles déclarées

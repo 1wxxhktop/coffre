@@ -335,3 +335,85 @@ sur la vraie fenêtre en PR-C) ; les deux fenêtres se verrouillent
 ensemble ; option pour l’ancien comportement ; fenêtre absente des
 captures partagées quand le système le permet ; permissions Tauri
 minimales et aucune copie durable du coffre (§ 4.2-4.3).
+## 9. Implémentation — tranche 1 livrée dans cette PR (arbitrages mainteneur)
+
+Les douze questions du § 7 ont été arbitrées par le mainteneur ; elles
+prévalent sur la note en cas d’écart. La première tranche du § 6 (socle +
+fonctionnel, fusionnées sur arbitrage) est livrée ici ; la seconde tranche
+(durcissement et retours de recette, § 9.3) reste à faire et la ligne U23
+reste « À faire » tant que le critère de la fiche n’est pas prouvé en
+Tauri réel.
+
+### 9.1 Arbitrages appliqués
+
+- **Défaut** : la mini-fenêtre est le nouveau défaut du raccourci global
+  existant (⌘⇧Espace / Ctrl+Shift+Espace, distinct de la saisie
+  automatique) ; l’ancien comportement est conservé en option des
+  réglages existants (`quickSearchMode`, énumération non secrète, défaut
+  `mini`). Rust porte le mode (`quick_set_mode`, fenêtre principale
+  uniquement) : raccourci et icône de barre de menus suivent le même
+  routage. L’entrée « Recherche rapide » de la barre de menus ouvre donc
+  la mini-fenêtre par défaut.
+- **Copie** : Entrée = mot de passe ; i/p/t comme U21 (voir écart 9.2).
+  Après copie, la fenêtre **reste ouverte** pour une seconde copie avec un
+  bref retour « copié » (arbitrage explicite, contraire à la fermeture
+  immédiate de la fiche, amendée dans la fiche du § 5 de TACHES.md).
+- **Déverrouillage sur place** : mot de passe maître et bouton biométrie
+  délégué à la fenêtre principale, dès cette tranche.
+- **Focus** : perte de focus = masquage + effacement, sauf si le réglage
+  « verrouiller à la perte de focus » est actif (alors verrouillage
+  conjoint, décidé par la fenêtre principale).
+- **Métadonnées** : identifiant et adresse visibles comme la palette.
+- **Position** : écran du curseur quand Tauri le permet
+  (`cursor_position` + `monitor_from_point`, tiers supérieur centré),
+  sinon écran principal, sinon centrage Tauri.
+- **Création** : à la demande (aucune surface au repos), par le constructeur
+  Rust à la première activation ; la fenêtre masquée est ensuite réutilisée.
+- **Captures** : protection de contenu demandée à la création
+  (`content_protected(true)`) sans désactiver la fonctionnalité quand le
+  système ne l’honore pas ; limites documentées dans SECURITY.md § 2.33.
+
+### 9.2 Écarts d’API Tauri réelle par rapport à la note
+
+1. **Déclaration de la fenêtre** : la note proposait une fenêtre déclarée
+   dans `tauri.conf.json` créée masquée. L’arbitrage « création à la
+   demande » prime : la fenêtre est construite par
+   `WebviewWindowBuilder` dans Rust (`quick_window.rs`) à la première
+   activation. Aucune entrée statique dans la configuration.
+   Conséquence : avant la première activation, aucune surface n’existe ;
+   après, la WebView masquée est réutilisée (pas de destruction/recréation).
+2. **Touches i/p/t pendant la saisie** : dans la mini-fenêtre, le champ de
+   recherche a le focus ; les lettres nues y sont donc de la frappe de
+   requête (U21 ne s’applique que hors saisie). Implémentation : i/p/t
+   directs quand le champ n’a pas le focus (liste focalisée après un clic,
+   contexte U21), Alt+I / Alt+P / Alt+T pendant la saisie, Entrée = mot de
+   passe. L’aide en pied de fenêtre l’indique.
+3. **Pont par événements ciblés** : `emit_to` Rust et `emitTo` JS confirmés
+   dans l’API épinglée (tauri 2.12.5). Le pont vit dans
+   `QuickSearchBridge`, monté en permanence dans la fenêtre principale y
+   compris verrouillé (VaultApp, lui, n’existe que déverrouillé).
+   L’entrée distincte `?window=quick` ne monte ni `VaultProvider` ni
+   déchiffrement ; seuls thème et langue des réglages existants sont lus.
+4. **Masquage depuis la mini-fenêtre** : sa capacité inclut
+   `allow-hide`/`allow-close` (masquage et fermeture interceptée côté
+   Rust = masquage), pas de `show`/`set-focus` : Rust montre et focalise.
+5. **Verrouillage conjoint** : un numéro d’époque de session côté pont
+   rejette les réponses d’une époque révolue ; tout passage à l’état
+   verrouillé émet `coffre:quick-locked` puis fait masquer la fenêtre par
+   la commande `quick_hide` (fenêtre principale uniquement).
+
+Isolation vérifiée mécaniquement : `scripts/check-tauri-commands.mjs`
+étendu — la capacité `quick` doit viser exactement la fenêtre `quick` et
+n’autoriser que `core:event:default`, `core:window:allow-hide` et
+`core:window:allow-close` ; toute permission de coffre, presse-papiers,
+trousseau ou biométrie y serait un échec de lint.
+
+### 9.3 Tranche 2 (reste nommé)
+
+Durcissement et retours de la note, après recette manuelle du mainteneur
+en Tauri réel : mesure du critère « copier en moins de 3 secondes au
+clavier » (machine et méthode notées), focus réel entre applications,
+multi-écran, exclusion des captures par OS (macOS/Windows honoré ? Linux),
+retour à l’application précédente, captures avant/après réelles de
+l’implémentation. La ligne U23 passera à « Livré » dans une PR ultérieure
+si et seulement si ce critère est prouvé.
