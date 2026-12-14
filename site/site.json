@@ -29,6 +29,7 @@
     { "slug": "release", "source": "docs/RELEASE.md", "label": "Release macOS" },
     { "slug": "release-readiness", "source": "docs/RELEASE-READINESS.md" },
     { "slug": "roadmap", "source": "docs/ROADMAP.md" },
+    { "slug": "s16-partage-familial", "source": "docs/S16-PARTAGE-FAMILIAL.md" },
     { "slug": "security", "source": "docs/SECURITY.md", "label": "Sécurité de Coffre (détail)" },
     { "slug": "stores", "source": "docs/STORES.md" },
     { "slug": "taches", "source": "docs/TACHES.md" },
@@ -64,6 +65,7 @@
         "release",
         "release-readiness",
         "roadmap",
+        "s16-partage-familial",
         "taches",
         "u23-mini-fenetre"
       ]
