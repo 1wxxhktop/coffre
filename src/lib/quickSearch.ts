@@ -69,3 +69,64 @@ export function quickCopyFieldForKey(key: string): QuickCopyField | null {
       return null
   }
 }
+
+/**
+ * Touche de copie avec Alt enfoncé, identifiée par event.code
+ * (KeyI/KeyP/KeyT) plutôt que event.key : sur macOS, Alt+i/p/t compose
+ * d'autres caractères, donc key ne contient pas la lettre. Le code
+ * physique reste stable. Pendant une composition IME, aucun raccourci.
+ */
+export function quickCopyFieldForAltCode(
+  code: string,
+  composing = false,
+): QuickCopyField | null {
+  if (composing) return null
+  switch (code) {
+    case 'KeyI':
+      return 'username'
+    case 'KeyP':
+      return 'password'
+    case 'KeyT':
+      return 'totp'
+    default:
+      return null
+  }
+}
+
+/** Décide si une réponse du pont est périmée pour la mini-fenêtre. */
+export function isStaleQuickResponse(
+  response: { epoch: number; requestId?: number },
+  currentEpoch: number,
+  currentRequestId: number,
+): boolean {
+  if (response.epoch < currentEpoch) return true
+  if (response.epoch > currentEpoch) return false
+  return (
+    typeof response.requestId === 'number' &&
+    response.requestId < currentRequestId
+  )
+}
+
+/**
+ * État partagé minimal (fenêtre principale) : la mini-fenêtre est-elle
+ * visible ? Le pont le marque à l'ouverture ; useAutoLock l'exempte du
+ * verrouillage au blur quand il est vrai, sans quoi ouvrir la mini depuis
+ * la fenêtre principale focalisée verrouillerait immédiatement le coffre.
+ */
+let quickWindowVisible = false
+
+export function setQuickWindowVisibleForBlurLock(visible: boolean): void {
+  quickWindowVisible = visible
+}
+
+export function isQuickWindowVisibleForBlurLock(): boolean {
+  return quickWindowVisible
+}
+
+/** Le blur de la fenêtre principale doit-il verrouiller maintenant ? */
+export function shouldLockOnMainBlur(
+  lockOnFocusLoss: boolean,
+  quickVisible: boolean,
+): boolean {
+  return lockOnFocusLoss && !quickVisible
+}

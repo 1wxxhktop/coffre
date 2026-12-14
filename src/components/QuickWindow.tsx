@@ -20,6 +20,8 @@ import { useI18n } from '../state/I18nProvider'
 import { useSettings } from '../state/SettingsProvider'
 import { biometricSupported } from '../lib/biometrics'
 import {
+  isStaleQuickResponse,
+  quickCopyFieldForAltCode,
   quickCopyFieldForKey,
   type QuickCopyField,
   type QuickItemMeta,
@@ -29,6 +31,7 @@ interface QuickStatePayload {
   epoch: number
   locked: boolean
   items: QuickItemMeta[]
+  requestId?: number
 }
 
 interface QuickCopiedPayload {
@@ -77,6 +80,22 @@ export function QuickWindow() {
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }
 
+  // Purge déterministe avant tout masquage : mot de passe saisi,
+  // requête, métadonnées affichées et retours de copie disparaissent
+  // avant le hide (Échap côté JS ; blur/fermeture via coffre:quick-purge).
+  const purgeSensitiveState = () => {
+    setQuery('')
+    setItems([])
+    setSelected(0)
+    setPassword('')
+    setCopiedLabel(null)
+    setCopyFailed(false)
+    setUnlockFailed(false)
+    setUnlockBusy(false)
+    requestIdRef.current += 1
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
+  }
+
   const requestCopy = (field: QuickCopyField, indexOverride?: number) => {
     const { items: current, selected: index, locked: isLocked } = stateRef.current
     if (isLocked !== false) return
@@ -90,22 +109,26 @@ export function QuickWindow() {
   useEffect(() => {
     let disposed = false
     const cleanups: Array<() => void> = []
+    const registrations: Array<Promise<unknown>> = []
     const on = <T,>(event: string, handler: (payload: T) => void) => {
-      void listen<T>(event, (tauriEvent) => handler(tauriEvent.payload))
+      registrations.push(listen<T>(event, (tauriEvent) => handler(tauriEvent.payload))
         .then((cleanup) => {
           if (disposed) cleanup()
           else cleanups.push(cleanup)
         })
-        .catch(() => undefined)
+        .catch(() => undefined))
     }
 
     on('coffre:quick-opened', () => {
       resetForOpen()
-      emitToMain('coffre:quick-ready', {})
+      emitToMain('coffre:quick-ready', { requestId: requestIdRef.current })
     })
     on<QuickStatePayload>('coffre:quick-results', (payload) => {
       if (!payload || typeof payload.epoch !== 'number') return
-      if (payload.epoch < epochRef.current) return
+      if (isStaleQuickResponse(payload, epochRef.current, requestIdRef.current)) return
+      if (payload.epoch > epochRef.current && typeof payload.requestId === 'number') {
+        requestIdRef.current = payload.requestId
+      }
       epochRef.current = payload.epoch
       setLocked(Boolean(payload.locked))
       setUnlockBusy(false)
@@ -119,15 +142,13 @@ export function QuickWindow() {
       }
     })
     on('coffre:quick-blurred', () => {
-      // Perte de focus : Rust masque la fenêtre ; l’interface s’efface
-      // (requête, sélection et mot de passe maître) sans verrouiller.
-      setQuery('')
-      setItems([])
-      setSelected(0)
-      setPassword('')
-      setCopiedLabel(null)
-      setCopyFailed(false)
-      setUnlockFailed(false)
+      // Perte de focus : Rust masque la fenêtre ; purge avant masquage.
+      purgeSensitiveState()
+    })
+    on('coffre:quick-purge', () => {
+      // Rust demande une purge avant masquage (fermeture interceptée) :
+      // même purge déterministe, acquittement synchrone impossible.
+      purgeSensitiveState()
     })
     on('coffre:quick-locked', () => {
       epochRef.current += 1
@@ -162,6 +183,16 @@ export function QuickWindow() {
       setUnlockBusy(false)
     })
 
+    // Handshake de montage : une fois les écouteurs enregistrés, la
+    // mini-fenêtre notifie sa préparation et demande l’état courant
+    // au pont. À la première création, coffre:quick-opened peut être
+    // émis avant cet enregistrement et être perdu : cet envoi le supplée.
+    void Promise.allSettled(registrations).then(() => {
+      if (!disposed) {
+        emitToMain('coffre:quick-ready', { requestId: requestIdRef.current })
+      }
+    })
+
     return () => {
       disposed = true
       for (const cleanup of cleanups) cleanup()
@@ -173,6 +204,7 @@ export function QuickWindow() {
   }, [])
 
   const hideWindow = () => {
+    purgeSensitiveState()
     // La capacité de cette fenêtre n’autorise que le masquage (et les
     // événements) : la destruction reste du ressort de Rust à la demande.
     void getCurrentWindow()
@@ -226,8 +258,16 @@ export function QuickWindow() {
       document.activeElement === inputRef.current ||
       document.activeElement instanceof HTMLTextAreaElement
 
+    // Entrée hors champ (liste focalisée) : même copie que dans le champ.
+    if (event.key === 'Enter' && !typing && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault()
+      requestCopy('password')
+      return
+    }
+
     if (event.altKey && !event.metaKey && !event.ctrlKey) {
-      const field = quickCopyFieldForKey(event.key)
+      // macOS : event.code (KeyI/KeyP/KeyT), jamais event.key composée.
+      const field = quickCopyFieldForAltCode(event.code, event.nativeEvent.isComposing)
       if (field) {
         event.preventDefault()
         requestCopy(field)

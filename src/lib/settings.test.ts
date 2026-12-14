@@ -105,6 +105,27 @@ describe('préférences de sauvegarde', () => {
   })
 })
 
+describe('recherche rapide (U23)', () => {
+  it('vaut mini par défaut', () => {
+    stubSettings({})
+    expect(loadSettings().quickSearchMode).toBe('mini')
+  })
+
+  it('retombe sur mini pour une valeur inconnue', () => {
+    stubSettings({ quickSearchMode: 'fenetre' })
+    expect(loadSettings().quickSearchMode).toBe('mini')
+    stubSettings({ quickSearchMode: 42 })
+    expect(loadSettings().quickSearchMode).toBe('mini')
+  })
+
+  it('persiste classic et mini explicites', () => {
+    stubSettings({ quickSearchMode: 'classic' })
+    expect(loadSettings().quickSearchMode).toBe('classic')
+    stubSettings({ quickSearchMode: 'mini' })
+    expect(loadSettings().quickSearchMode).toBe('mini')
+  })
+})
+
 describe('préférences de mise à jour', () => {
   it('désactive la recherche par défaut, comme toute fonction réseau', () => {
     stubSettings({})

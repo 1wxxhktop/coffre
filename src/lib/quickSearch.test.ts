@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isQuickWindowVisibleForBlurLock,
+  isStaleQuickResponse,
+  quickCopyFieldForAltCode,
   quickCopyFieldForKey,
   quickItemMeta,
   searchQuickItems,
+  setQuickWindowVisibleForBlurLock,
+  shouldLockOnMainBlur,
 } from './quickSearch'
 import type { VaultItem } from './types'
 import type { UsageMap } from './usage'
@@ -91,5 +96,50 @@ describe('quickCopyFieldForKey', () => {
     expect(quickCopyFieldForKey('Enter')).toBeNull()
     expect(quickCopyFieldForKey('x')).toBeNull()
     expect(quickCopyFieldForKey('ArrowDown')).toBeNull()
+  })
+})
+
+describe('quickCopyFieldForAltCode (macOS, Alt composée)', () => {
+  it('utilise event.code, jamais la touche composée', () => {
+    expect(quickCopyFieldForAltCode('KeyI')).toBe('username')
+    expect(quickCopyFieldForAltCode('KeyP')).toBe('password')
+    expect(quickCopyFieldForAltCode('KeyT')).toBe('totp')
+    expect(quickCopyFieldForAltCode('KeyX')).toBeNull()
+    expect(quickCopyFieldForAltCode('i')).toBeNull()
+  })
+
+  it('ne déclenche rien pendant une composition IME', () => {
+    expect(quickCopyFieldForAltCode('KeyP', true)).toBeNull()
+    expect(quickCopyFieldForAltCode('KeyP', false)).toBe('password')
+  })
+})
+
+describe('isStaleQuickResponse (requestId de même époque)', () => {
+  it('rejette une époque révolue', () => {
+    expect(isStaleQuickResponse({ epoch: 1, requestId: 9 }, 2, 3)).toBe(true)
+  })
+
+  it('accepte une époque nouvelle quel que soit le requestId', () => {
+    expect(isStaleQuickResponse({ epoch: 3, requestId: 0 }, 2, 7)).toBe(false)
+    expect(isStaleQuickResponse({ epoch: 3 }, 2, 7)).toBe(false)
+  })
+
+  it('rejette même époque avec requestId inférieur au courant', () => {
+    expect(isStaleQuickResponse({ epoch: 2, requestId: 4 }, 2, 7)).toBe(true)
+    expect(isStaleQuickResponse({ epoch: 2, requestId: 7 }, 2, 7)).toBe(false)
+    expect(isStaleQuickResponse({ epoch: 2, requestId: 8 }, 2, 7)).toBe(false)
+    expect(isStaleQuickResponse({ epoch: 2 }, 2, 7)).toBe(false)
+  })
+})
+
+describe('exemption blur-lock pendant la mini-fenêtre visible', () => {
+  it('ne verrouille pas au blur de main quand la mini est visible', () => {
+    setQuickWindowVisibleForBlurLock(true)
+    expect(isQuickWindowVisibleForBlurLock()).toBe(true)
+    expect(shouldLockOnMainBlur(true, isQuickWindowVisibleForBlurLock())).toBe(false)
+    setQuickWindowVisibleForBlurLock(false)
+    expect(isQuickWindowVisibleForBlurLock()).toBe(false)
+    expect(shouldLockOnMainBlur(true, isQuickWindowVisibleForBlurLock())).toBe(true)
+    expect(shouldLockOnMainBlur(false, false)).toBe(false)
   })
 })

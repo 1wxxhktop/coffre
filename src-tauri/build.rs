@@ -92,6 +92,7 @@ fn main() {
             "tray_set_keep_on_close",
             "quick_set_mode",
             "quick_hide",
+            "quick_ready",
             "updater_info",
             "updater_check",
             "updater_download",

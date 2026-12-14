@@ -417,3 +417,30 @@ multi-écran, exclusion des captures par OS (macOS/Windows honoré ? Linux),
 retour à l’application précédente, captures avant/après réelles de
 l’implémentation. La ligne U23 passera à « Livré » dans une PR ultérieure
 si et seulement si ce critère est prouvé.
+
+### 9.4 Correctifs suite aux audits de la tranche 1
+
+- **Course d'initialisation.** À la première activation, l'événement
+  d'ouverture pouvait partir avant l'enregistrement des écouteurs JS
+  (`locked=null` durable). Désormais la mini-fenêtre notifie sa
+  préparation au montage et demande l'état courant au pont ; Rust
+  attend cette préparation (`quick_ready`, repli borné 1,5 s puis
+  affichage quand même) pour une fenêtre nouvellement créée. Une
+  fenêtre déjà chargée s'affiche immédiatement. Résidu Tauri réel :
+  les délais réels de chargement de WebView restent à confirmer en
+  recette (tranche 2).
+- **Alt+I/P/T sur macOS.** Le raccourci en saisie utilise `event.code`
+  (`KeyI`/`KeyP`/`KeyT`), jamais la touche composée par Alt ; rien ne
+  part pendant une composition IME. Les touches nues restent pour le
+  contexte hors saisie, via `event.key`.
+- **Blur de la fenêtre principale.** Tant que la mini-fenêtre est
+  visible (marqueur du pont, signalé par Rust avant focalisation),
+  le blur de main n'applique pas le verrouillage à la perte de focus.
+- **Purge avant masquage.** Échap et toute demande de masquage
+  purgent mot de passe, requête et métadonnées avant le hide
+  (§2.33 de SECURITY.md pour le résidu sans acquittement synchrone).
+- **Protocole daté et routage initial.** Le `requestId` émis par la
+  mini est porté par les réponses et comparé côté mini (réponse
+  périmée de même époque rejetée) ; avant la première synchronisation
+  du réglage, Rust retombe sur le mode classique au lieu d'ouvrir la
+  mini ; Entrée hors champ copie comme Entrée dans le champ.

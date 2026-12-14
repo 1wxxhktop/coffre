@@ -917,6 +917,7 @@ pub fn run() {
             tray::tray_set_keep_on_close,
             quick_window::quick_set_mode,
             quick_window::quick_hide,
+            quick_window::quick_ready,
             updater::updater_info,
             updater::updater_check,
             updater::updater_download,

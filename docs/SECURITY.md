@@ -2267,6 +2267,24 @@ focalisée.
   époque révolue sont rejetées). La perte de focus de la mini-fenêtre la
   masque et l’efface ; elle ne verrouille le coffre que si le réglage
   « verrouiller à la perte de focus » est actif.
+- **Première ouverture et purge avant masquage.** À la première
+  création, la fenêtre n'est affichée qu'après la préparation de
+  l'interface (elle la notifie au montage et demande l'état courant
+  `locked`/époque au pont) ; un repli borné affiche quand même au bout
+  du délai si la préparation tarde. Échap purge mot de passe saisi,
+  requête et métadonnées affichées avant le masquage côté interface ;
+  sur une demande de fermeture interceptée ou une perte de focus, Rust
+  émet la purge avant de masquer — résidu : aucun acquittement
+  synchrone n'est possible, la WebView masquée purge à réception et la
+  réinitialisation à la réouverture sert de filet. Ouvrir la
+  mini-fenêtre depuis la fenêtre principale focalisée n'entraîne pas
+  le verrouillage au blur de celle-ci (exemption tant que la mini est
+  visible) ; avant la première synchronisation du réglage de mode,
+  le raccourci retombe sur l'ancien comportement plutôt que d'ouvrir
+  la mini à tort.
+- **Réponses datées.** Chaque requête de la mini-fenêtre porte un
+  identifiant incrémental que le pont renvoie dans l'état ; une réponse
+  périmée de même époque est rejetée côté mini.
 - **Après copie.** La fenêtre reste ouverte pour une seconde copie
   (arbitrage mainteneur, contraire à la fermeture immédiate de la fiche
   initiale) : seul un bref retour « copié » s’affiche.

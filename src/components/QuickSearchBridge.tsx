@@ -23,6 +23,7 @@ import { generateTotp, parseTotpUri } from '../lib/totp'
 import { recordItemUsage, loadUsage } from '../lib/usage'
 import {
   searchQuickItems,
+  setQuickWindowVisibleForBlurLock,
   type QuickCopyField,
   type QuickItemMeta,
 } from '../lib/quickSearch'
@@ -47,6 +48,7 @@ interface QuickStatePayload {
   epoch: number
   locked: boolean
   items: QuickItemMeta[]
+  requestId: number
 }
 
 export function QuickSearchBridge() {
@@ -55,6 +57,7 @@ export function QuickSearchBridge() {
   const { tt } = useI18n()
 
   const epochRef = useRef(0)
+  const lastRequestIdRef = useRef(0)
   const latestRef = useRef({ vault, settings, tt })
   useEffect(() => {
     latestRef.current = { vault, settings, tt }
@@ -67,6 +70,7 @@ export function QuickSearchBridge() {
   useEffect(() => {
     if (!isTauriRuntime()) return
     if (status === 'locked') {
+      setQuickWindowVisibleForBlurLock(false)
       epochRef.current += 1
       void emitTo(QUICK_LABEL, 'coffre:quick-locked', {}).catch(() => undefined)
       void invoke('quick_hide').catch(() => undefined)
@@ -101,6 +105,7 @@ export function QuickSearchBridge() {
       const locked = current.status !== 'unlocked'
       const payload: QuickStatePayload = {
         epoch: epochRef.current,
+        requestId: lastRequestIdRef.current,
         locked,
         items: locked
           ? []
@@ -111,8 +116,25 @@ export function QuickSearchBridge() {
       )
     }
 
-    on('coffre:quick-ready', () => sendState(''))
+    on('coffre:quick-opening', () => {
+      // Rust signale l’ouverture avant de focaliser la mini-fenêtre :
+      // le blur de main qui suit ne doit pas verrouiller (U23).
+      setQuickWindowVisibleForBlurLock(true)
+    })
+    on<{ requestId?: number }>('coffre:quick-ready', (payload) => {
+      if (typeof payload?.requestId === 'number') {
+        lastRequestIdRef.current = payload.requestId
+      }
+      setQuickWindowVisibleForBlurLock(true)
+      // Preparation confirmee a Rust : une activation en attente (premiere
+      // creation) peut afficher la fenêtre.
+      void invoke('quick_ready').catch(() => undefined)
+      sendState('')
+    })
     on<QuickQueryPayload>('coffre:quick-query', (payload) => {
+      if (typeof payload?.requestId === 'number') {
+        lastRequestIdRef.current = payload.requestId
+      }
       if (typeof payload?.query === 'string') sendState(payload.query)
     })
 
@@ -213,6 +235,7 @@ export function QuickSearchBridge() {
     })
 
     on('coffre:quick-close-request', () => {
+      setQuickWindowVisibleForBlurLock(false)
       void invoke('quick_hide').catch(() => undefined)
     })
 
@@ -220,6 +243,7 @@ export function QuickSearchBridge() {
     // verrouille conjointement que si le réglage de verrouillage à la perte
     // de focus est actif.
     on('coffre:quick-focus-lost', () => {
+      setQuickWindowVisibleForBlurLock(false)
       const { vault: current, settings: currentSettings } = latestRef.current
       if (currentSettings.lockOnFocusLoss) current.lock()
     })

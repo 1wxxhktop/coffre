@@ -78,6 +78,7 @@
     "allow-lan-update-peer-host",
     "allow-open-external-url",
     "allow-quick-hide",
+    "allow-quick-ready",
     "allow-quick-set-mode",
     "allow-ssh-agent-respond",
     "allow-ssh-agent-start",
