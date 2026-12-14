@@ -7,6 +7,7 @@ chiffré sur votre appareil. Aucun compte, aucun serveur Coffre, aucune télém�
 La synchronisation et la vérification des fuites sont optionnelles ; cette
 dernière, désactivée par défaut, n’envoie qu’un préfixe SHA-1 de 5 caractères.
 L’interface est disponible en français et en anglais.
+La même documentation est aussi assemblée en site statique depuis ce dépôt : `bun run docs:build` le génère sans dépendance supplémentaire, `bun run docs:serve` le sert en local (voir [site/README.md](site/README.md)).
 
 > **État du projet — 0.18.0 (Android, synchronisation WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow roots ouverts, manifeste 3).**
 > La version web/PWA est fonctionnelle et couverte par plus de 1000 tests unitaires et

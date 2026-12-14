@@ -1,0 +1,117 @@
+{
+  "title": "Documentation Coffre",
+  "pages": [
+    { "slug": "readme", "source": "README.md", "label": "Présentation" },
+    { "slug": "changelog", "source": "CHANGELOG.md", "label": "Journal des changements" },
+    { "slug": "security-policy", "source": "SECURITY.md", "label": "Politique de sécurité" },
+    { "slug": "contributing", "source": "CONTRIBUTING.md", "label": "Contribuer" },
+    { "slug": "agents", "source": "AGENTS.md", "label": "Règles pour les agents" },
+    { "slug": "a18-note-conception", "source": "docs/A18-NOTE-CONCEPTION.md" },
+    { "slug": "accessibility-manual", "source": "docs/ACCESSIBILITY-MANUAL.md" },
+    { "slug": "accessibility", "source": "docs/ACCESSIBILITY.md" },
+    { "slug": "android", "source": "docs/ANDROID.md", "label": "Android (alpha)" },
+    { "slug": "audit-2026-11-07", "source": "docs/AUDIT-2026-11-07.md" },
+    { "slug": "audit-2026-11-11", "source": "docs/AUDIT-2026-11-11.md" },
+    { "slug": "audit-p18-2026-12-13", "source": "docs/AUDIT-P18-2026-12-13.md" },
+    { "slug": "audit-remediation", "source": "docs/AUDIT-REMEDIATION.md" },
+    { "slug": "audit-scope", "source": "docs/AUDIT-SCOPE.md" },
+    { "slug": "beta-pr", "source": "docs/BETA-PR.md" },
+    { "slug": "cxf-cxp", "source": "docs/CXF-CXP.md" },
+    { "slug": "design-verification", "source": "docs/DESIGN-VERIFICATION.md" },
+    { "slug": "design", "source": "docs/DESIGN.md" },
+    { "slug": "dev-fast", "source": "docs/DEV-FAST.md" },
+    { "slug": "extension-audit-2026-11-15", "source": "docs/EXTENSION-AUDIT-2026-11-15.md" },
+    { "slug": "fastmail-alias-etude", "source": "docs/FASTMAIL-ALIAS-ETUDE.md" },
+    { "slug": "macos-autofill", "source": "docs/MACOS-AUTOFILL.md" },
+    { "slug": "privacy", "source": "docs/PRIVACY.md", "label": "Confidentialité" },
+    { "slug": "proton-pass", "source": "docs/PROTON-PASS.md" },
+    { "slug": "qa-final", "source": "docs/QA-FINAL.md" },
+    { "slug": "release", "source": "docs/RELEASE.md", "label": "Release macOS" },
+    { "slug": "release-readiness", "source": "docs/RELEASE-READINESS.md" },
+    { "slug": "roadmap", "source": "docs/ROADMAP.md" },
+    { "slug": "security", "source": "docs/SECURITY.md", "label": "Sécurité de Coffre (détail)" },
+    { "slug": "stores", "source": "docs/STORES.md" },
+    { "slug": "taches", "source": "docs/TACHES.md" },
+    { "slug": "u23-mini-fenetre", "source": "docs/U23-MINI-FENETRE.md" },
+    { "slug": "versioning", "source": "docs/VERSIONING.md", "label": "Versions et compatibilité" }
+  ],
+  "categories": [
+    { "label": "Prise en main", "pages": ["readme", "android", "stores"] },
+    { "label": "Sécurité", "pages": ["security-policy", "security", "privacy"] },
+    { "label": "Accessibilité", "pages": ["accessibility", "accessibility-manual"] },
+    { "label": "Versions", "pages": ["changelog", "versioning"] },
+    {
+      "label": "Projet et développement",
+      "pages": [
+        "contributing",
+        "agents",
+        "a18-note-conception",
+        "audit-2026-11-07",
+        "audit-2026-11-11",
+        "audit-p18-2026-12-13",
+        "audit-remediation",
+        "audit-scope",
+        "beta-pr",
+        "cxf-cxp",
+        "design",
+        "design-verification",
+        "dev-fast",
+        "extension-audit-2026-11-15",
+        "fastmail-alias-etude",
+        "macos-autofill",
+        "proton-pass",
+        "qa-final",
+        "release",
+        "release-readiness",
+        "roadmap",
+        "taches",
+        "u23-mini-fenetre"
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "title": "Installer",
+      "text": "Choisir une plateforme, télécharger la version adaptée et démarrer.",
+      "links": [
+        { "page": "readme", "anchor": "plateformes", "label": "Plateformes et téléchargements" },
+        { "page": "android", "label": "Android (APK alpha)" },
+        { "page": "stores", "label": "Extension navigateur : publication" }
+      ]
+    },
+    {
+      "title": "Migrer",
+      "text": "Importer des coffres et des exports d'autres gestionnaires.",
+      "links": [
+        { "page": "readme", "anchor": "formats-dimport", "label": "Formats d’import acceptés" },
+        { "page": "cxf-cxp", "label": "Portabilité CXF 1.0 et CXP" }
+      ]
+    },
+    {
+      "title": "Synchroniser",
+      "text": "Partager un coffre chiffré entre appareils, sans serveur Coffre.",
+      "links": [
+        { "page": "readme", "anchor": "synchronisation-locale-directe", "label": "Synchronisation locale directe" },
+        { "page": "privacy", "label": "Ce que Coffre ne transmet jamais" }
+      ]
+    },
+    {
+      "title": "Récupérer",
+      "text": "Sauvegardes, phrase de récupération et kit d’urgence papier.",
+      "links": [
+        { "page": "readme", "anchor": "sauvegardes-locales", "label": "Sauvegardes locales" },
+        { "page": "readme", "anchor": "phrase-de-récupération", "label": "Phrase de récupération" },
+        { "page": "readme", "anchor": "kit-durgence-et-parts-shamir", "label": "Kit d’urgence et parts Shamir" }
+      ]
+    },
+    {
+      "title": "Dépanner",
+      "text": "Limites connues et vérification manuelle, notamment au clavier et avec un lecteur d’écran.",
+      "links": [
+        { "page": "readme", "anchor": "limites-connues", "label": "Limites connues" },
+        { "page": "accessibility-manual", "label": "Vérification manuelle de l’accessibilité" },
+        { "page": "qa-final", "label": "Recette finale : jalons restants" }
+      ]
+    }
+  ]
+}
