@@ -319,7 +319,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U20 | Annuler une suppression | P1 | 0.19.0 | S | Livré | #205 ; non publié |
 | U21 | Copier au clavier et aide des raccourcis | P1 | 0.19.0 | M | Livré | #211 ; non publié |
 | U22 | Recherche qui tolère les fautes | P1 | 0.19.0 | S | Livré | #206 ; non publié |
-| U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | #227 tranche 1 (fenêtre + raccourci + recherche/copie + réglage, arbitrages mainteneur appliqués) ; reste tranche 2 : durcissement et recette Tauri réel (critère < 3 s, captures, focus multi-écran) |
+| U23 | Mini-fenêtre d’accès rapide | P1 | 0.20 | L | À faire | #227 tranches 1+2 (implémentation, correctifs d’audit et durcissement headless testé) ; reste recette manuelle du mainteneur en Tauri réel (critère < 3 s, captures par OS, focus réel) — note §9.4 |
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
 | U26 | Démarrage plus léger | P1 | 0.19 | M | Livré | #212 ; non publié ; fichier principal −56 % brut, budgets O11 abaissés d'autant |
 | U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |

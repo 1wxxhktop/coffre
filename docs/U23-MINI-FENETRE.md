@@ -444,3 +444,11 @@ si et seulement si ce critère est prouvé.
   périmée de même époque rejetée) ; avant la première synchronisation
   du réglage, Rust retombe sur le mode classique au lieu d'ouvrir la
   mini ; Entrée hors champ copie comme Entrée dans le champ.
+- **Preuves headless complémentaires.** Parcours e2e Chromium headless de
+  la mini-fenêtre web à IPC Tauri simulé (`e2e/quick-window.spec.ts`) :
+  recherche, copie Entrée/Alt+T, fenêtre toujours ouverte après copie,
+  déverrouillage sur place effaçant le champ, aucun débordement horizontal
+  à 680 px et 390 px ; compteur d’usage resynchronisé dans la fenêtre
+  principale après une copie rapide ; calcul de position d’écran en
+  fonction pure testée (centrage, tiers supérieur, saturation, origine
+  négative multi-écran).

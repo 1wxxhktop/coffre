@@ -13,9 +13,12 @@
   principale ; les deux fenêtres se verrouillent ensemble. La mini-fenêtre
   ne détient ni coffre ni secret (capacité Tauri minimale vérifiée,
   protection des captures quand le système le permet) et l’ancien
-  comportement reste disponible dans les réglages. Reste (tranche 2) :
-  durcissement et recette en Tauri réel, dont le critère « copier en moins
-  de 3 secondes ». Aucun format modifié.
+  comportement reste disponible dans les réglages. Durcissement tranche 2
+  inclus (handshake de première ouverture, Alt macOS par event.code,
+  exemption du verrouillage au blur de la fenêtre principale, purge avant
+  masquage, réponses datées, parcours e2e headless). Reste la recette du
+  mainteneur en Tauri réel, dont le critère « copier en moins de
+  3 secondes ». Aucun format modifié.
 
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
