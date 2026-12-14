@@ -306,6 +306,12 @@ export function ItemDialog({
   const [totpTyped, setTotpTyped] = useState<{ text: string; uri: string } | null>(
     null,
   )
+  // Aperçu (émetteur/compte) du dernier QR lu depuis une image : jamais
+  // persisté, seulement affiché jusqu’à la prochaine saisie manuelle.
+  const [totpQrPreview, setTotpQrPreview] = useState<{
+    issuer: string
+    account: string
+  } | null>(null)
   const [generatorTarget, setGeneratorTarget] = useState<
     'item' | { fieldId: string } | null
   >(null)
@@ -1060,6 +1066,7 @@ export function ItemDialog({
     setDraft({ ...current })
     // Repartir de la valeur enregistrée : la clé TOTP s’affiche normalisée.
     setTotpTyped(null)
+    setTotpQrPreview(null)
     setTagsInput(current.tags.join(', '))
     titleTouchedRef.current = true
     setMoreOptionsOpen(
@@ -1144,6 +1151,7 @@ export function ItemDialog({
       return
     }
     setDraft({ ...current })
+    setTotpQrPreview(null)
     setTagsInput(current.tags.join(', '))
     titleTouchedRef.current = true
     setMoreOptionsOpen(
@@ -1166,6 +1174,7 @@ export function ItemDialog({
       event.stopPropagation()
       if (current) {
         setDraft({ ...current })
+        setTotpQrPreview(null)
         setTagsInput(current.tags.join(', '))
         setEditing(false)
         setError(null)
@@ -1573,6 +1582,8 @@ export function ItemDialog({
               setMoreOptionsOpen={setMoreOptionsOpen}
               totpTyped={totpTyped}
               setTotpTyped={setTotpTyped}
+                totpQrPreview={totpQrPreview}
+                setTotpQrPreview={setTotpQrPreview}
               autotypeIssue={autotypeIssue}
               autotypeIssueText={(issue) => autotypeIssueText(issue, tt)}
               importRecoveryCodes={importRecoveryCodes}

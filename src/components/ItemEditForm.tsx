@@ -24,6 +24,7 @@ import { Menu } from './Menu'
 import { SiteUrlsField } from './SiteUrlsField'
 import { AttachmentsSection } from './ItemAttachmentsSection'
 import { TotpCode } from './TotpCode'
+import { TotpQrImagePicker } from './TotpQrImagePicker'
 import { ItemIcon } from './ItemIcon'
 import { useI18n } from '../state/I18nProvider'
 import { useSettings } from '../state/SettingsProvider'
@@ -107,6 +108,8 @@ interface ItemEditFormProps {
   setMoreOptionsOpen: Dispatch<SetStateAction<boolean>>
   totpTyped: { text: string; uri: string } | null
   setTotpTyped: Dispatch<SetStateAction<{ text: string; uri: string } | null>>
+  totpQrPreview: { issuer: string; account: string } | null
+  setTotpQrPreview: Dispatch<SetStateAction<{ issuer: string; account: string } | null>>
   autotypeIssue: AutotypeSequenceIssue | null
   autotypeIssueText: (issue: AutotypeSequenceIssue) => string
   importRecoveryCodes: (replace: boolean) => void
@@ -170,6 +173,8 @@ export function ItemEditForm({
   setMoreOptionsOpen,
   totpTyped,
   setTotpTyped,
+  totpQrPreview,
+  setTotpQrPreview,
   autotypeIssue,
   autotypeIssueText,
   importRecoveryCodes,
@@ -521,8 +526,19 @@ export function ItemEditForm({
             </span>
           </div>
 
-          <label className="field field--full">
-            <span className="field__label">{tt('Clé TOTP (2FA)')}</span>
+          <TotpQrImagePicker
+            preview={totpQrPreview}
+            onExtracted={(extracted) => {
+              setTotpTyped(null)
+              setTotpQrPreview({
+                issuer: extracted.issuer,
+                account: extracted.account,
+              })
+              patch({ totp: extracted.uri })
+            }}
+          >
+            <label className="field field--full">
+              <span className="field__label">{tt('Clé TOTP (2FA)')}</span>
             <input
               className="input input--mono"
               value={
@@ -555,6 +571,7 @@ export function ItemEditForm({
             )}
             {isTotpUri(draft.totp) && <TotpCode uri={draft.totp} compact />}
           </label>
+          </TotpQrImagePicker>
 
           <label className="field field--full">
             <span className="field__label">

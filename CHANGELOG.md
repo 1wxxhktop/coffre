@@ -2,6 +2,17 @@
 
 ## Non publié
 
+- Ajout de la 2FA depuis une image de QR code (U24) : dans l’édition d’une
+  connexion, choisir, coller ou déposer l’image du QR code affiché par le
+  site remplit le champ TOTP, après une lecture entièrement locale (l’image
+  n’est ni envoyée ni stockée, et le secret lu ne va que dans le champ de
+  l’élément). L’émetteur et le compte lus sont affichés avant
+  l’enregistrement, et seuls les liens `otpauth://` valides sont acceptés,
+  avec des refus nommés (image trop grande, aucun QR lisible, contenu qui
+  n’est pas un lien 2FA). Le décodeur (jsQR, Apache-2.0) est chargé à la
+  demande depuis le formulaire : il ne pèse rien au démarrage. La caméra
+  reste hors périmètre. Aucun format modifié.
+
 - Mini-fenêtre d’accès rapide (U23, tranche 1) : le raccourci global de
   recherche (⌘⇧Espace / Ctrl+Shift+Espace) et l’entrée « Recherche rapide »
   de la barre de menus ouvrent par défaut une petite fenêtre créée à la

@@ -175,7 +175,11 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   (`JBSW Y3DP EHPK 3PXP`, espaces et minuscules acceptés) ou d’un lien
   `otpauth://` ; la clé est enregistrée comme lien avec le site et
   l’identifiant. Codes SHA-1/256/512,
-  compte à rebours.
+  compte à rebours. Dans l’édition d’une connexion, une image du QR code
+  affiché par le site peut aussi être choisie, collée ou déposée : elle est
+  lue sur l’appareil (jamais envoyée ni stockée), seuls les liens
+  `otpauth://` valides sont acceptés, et l’émetteur et le compte lus sont
+  affichés avant l’enregistrement.
 - **Codes de secours 2FA** : élément dédié, import par collage d’un bloc de
   codes, suivi « utilisé » avec date, copie avec proposition de marquer le
   code utilisé et alerte du tableau de bord à partir de deux codes restants.
