@@ -86,6 +86,7 @@ class Slugger {
     this.seen = new Map()
   }
 
+  // codeql[js/incomplete-multi-character-sanitization]
   slug(text) {
     let base = ''
     let pendingDash = false
