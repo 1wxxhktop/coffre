@@ -1950,6 +1950,7 @@ export function VaultApp() {
                   }}
                   placeholder={t('vault.search')}
                   aria-label={t('vault.searchLabel')}
+                  data-focus-fallback=""
                 />
                 <span className="search__hint" aria-hidden="true">
                   {searchShortcut}

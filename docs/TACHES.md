@@ -323,7 +323,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U24 | Ajouter la 2FA depuis une image de QR code | P1 | 0.20 | M | À faire | — |
 | U26 | Démarrage plus léger | P1 | 0.19 | M | Livré | #212 ; non publié ; fichier principal −56 % brut, budgets O11 abaissés d'autant |
 | U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |
-| U29 | Parcours complet sans souris | P1 | 0.20 | M | À faire | — |
+| U29 | Parcours complet sans souris | P1 | 0.20 | M | Livré | #231 ; parcours clavier seul prouvé en e2e headless Chromium, FR + EN (création, ajout, recherche, copie, modification, suppression, verrouillage, migration) ; sauté en WebKit/Playwright (Tab sans tabulation complète) ; reste : essai lecteur d’écran (U06) et recette Tauri réelle |
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S | À faire | — |
 | U07 | Espagnol | P2 | 0.19 | M | À faire | — |
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
@@ -626,13 +626,6 @@ abandon sont testés.
 secrets que nécessaire dans le cache ; suggestions dans le clavier.
 
 ### Qualité et documentation
-
-#### U29 — Parcours complet sans souris
-
-**À faire** : un test qui crée un coffre, ajoute, trouve, copie, modifie,
-supprime et verrouille **au clavier seul**, en français et en anglais, avec un
-focus toujours visible. Corriger ce qui bloque. Ne remplace pas l’essai avec un
-lecteur d’écran (U06).
 
 #### O13 — Découper `VaultProvider.tsx` et `background.ts`
 

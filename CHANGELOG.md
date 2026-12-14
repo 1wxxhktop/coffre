@@ -2,6 +2,18 @@
 
 ## Non publié
 
+- Parcours complet sans souris (U29) : un nouveau parcours e2e rejoue au
+  clavier seul (Tab, flèches, Entrée, Échap, frappe — aucun clic) la création
+  d’un coffre, l’ajout, la recherche, la copie, la modification, la
+  suppression et le verrouillage/déverrouillage, en français et en anglais,
+  avec un anneau de focus visible vérifié à chaque étape, ainsi que les
+  premières étapes de l’assistant de migration. Deux pertes de focus sont
+  corrigées : après l’enregistrement ou l’annulation d’une modification de
+  fiche, le focus revient au bouton « Modifier » au lieu de tomber sur la
+  page ; après la fermeture d’un dialogue ouvert depuis une entrée de menu
+  disparue (suppression depuis « Plus d’actions »), il revient au champ de
+  recherche signalé comme repli au lieu d’être perdu. Aucun format modifié.
+
 - Mini-fenêtre d’accès rapide (U23, tranche 1) : le raccourci global de
   recherche (⌘⇧Espace / Ctrl+Shift+Espace) et l’entrée « Recherche rapide »
   de la barre de menus ouvrent par défaut une petite fenêtre créée à la

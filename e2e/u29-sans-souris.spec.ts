@@ -9,6 +9,11 @@ import { PASSWORD } from './helpers'
  * Aucun clic souris ni .focus() programmatique dans ce fichier : uniquement
  * Tab / Maj+Tab, flèches, Entrée, Espace, Échap et frappe au clavier.
  * Les assertions ne font que lire l'état (visibilité, élément focalisé).
+ *
+ * WebKit (Playwright) ne focalise pas les boutons par Tabulation sans
+ * l'option système macOS de tabulation complète — même limite que dans
+ * accessibility.spec.ts. Le parcours y est donc sauté ; il est prouvé en
+ * Chromium. En vrai Safari, il suppose ce réglage activé.
  */
 
 interface FocusInfo {
@@ -134,6 +139,13 @@ async function createVaultByKeyboard(page: Page): Promise<void> {
 }
 
 test.describe('U29 — parcours complet sans souris', () => {
+  test.beforeEach(({ browserName }) => {
+    test.skip(
+      browserName === 'webkit',
+      'WebKit/Playwright : Tab ne focalise pas les boutons sans tabulation complète (voir en-tête)',
+    )
+  })
+
   test('français : créer, ajouter, trouver, copier, modifier, supprimer, verrouiller au clavier seul', async ({
     page,
   }) => {
@@ -231,6 +243,71 @@ test.describe('U29 — parcours complet sans souris', () => {
     await expect(page.locator('.dashboard')).toBeVisible({ timeout: 45_000 })
   })
 
+  test('assistant de migration : choix, fichier, aperçu et sortie au clavier', async ({
+    page,
+  }) => {
+    await createVaultByKeyboard(page)
+
+    await tabUntil(page, /Réglages/, 'bouton réglages (migration)')
+    await page.keyboard.press('Enter')
+    await tabUntil(page, /Sauvegarde et import/, 'section sauvegarde et import')
+    await page.keyboard.press('Enter')
+    const wizard = page.locator('[data-migration-wizard]')
+    await expect(wizard).toBeVisible()
+    await expect(wizard).toHaveAttribute('data-migration-step', '1')
+
+    // Groupe de radios natif : Tab jusqu'au groupe, flèches jusqu'à
+    // « CSV générique », focus visible à chaque arrêt.
+    await tabUntil(page, /générique|1Password|Bitwarden/i, 'groupe de radios migration')
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const info = await focusInfo(page)
+      if (/CSV générique/.test(info.name)) break
+      await page.keyboard.press('ArrowDown')
+    }
+    expect((await focusInfo(page)).name).toContain('CSV générique')
+    await expectVisibleFocus(page, 'radio CSV générique (migration)')
+
+    await tabUntil(page, /Continuer/, 'bouton continuer (migration)')
+    await expectVisibleFocus(page, 'bouton continuer (migration)')
+    await page.keyboard.press('Enter')
+    await expect(wizard).toHaveAttribute('data-migration-step', '2')
+
+    // Le sélecteur de fichier natif ne se pilote pas en headless : on
+    // dépose le fichier par l'API Playwright (aucun clic), comme le reste
+    // de la suite, puis tout le reste du parcours est au clavier.
+    const csv = [
+      'name,url,username,password,notes',
+      'Forum U29,https://forum.example,ada,mot-de-passe-forum,',
+    ].join('\n')
+    await wizard
+      .locator('input[type="file"][accept*=".csv"]')
+      .setInputFiles({
+        name: 'export.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(csv),
+      })
+
+    await tabUntil(page, /Voir l’aperçu/, 'bouton voir l’aperçu')
+    await expectVisibleFocus(page, 'bouton voir l’aperçu')
+    await page.keyboard.press('Enter')
+    await expect(wizard.locator('[data-import-preview-item]')).toHaveCount(1)
+    await expect(wizard.getByText('Forum U29')).toBeVisible()
+
+    // Échap avec un fichier lu : l'assistant demande confirmation d'abandon
+    // au lieu de fermer les réglages ; on reprend ensuite l'import.
+    await page.keyboard.press('Escape')
+    await expect(
+      page.getByRole('alertdialog', { name: 'Abandonner l’import ?' }),
+    ).toBeVisible()
+    await tabUntil(page, /Continuer l’import/, 'reprendre l’import')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('alertdialog', { name: 'Abandonner l’import ?' })).toBeVisible()
+    await tabUntil(page, /^Abandonner$/, 'confirmer l’abandon')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
   test('anglais : langue, verrouillage et déverrouillage au clavier seul', async ({
     page,
   }) => {
@@ -245,7 +322,12 @@ test.describe('U29 — parcours complet sans souris', () => {
     const languageInfo = await tabUntil(page, /^Langue/, 'sélecteur de langue')
     expect(languageInfo.tag).toBe('SELECT')
     await expectVisibleFocus(page, 'sélecteur de langue')
+    // Select natif au clavier : flèche puis initiale de l'option
+    // (« e » pour English, mécanisme standard des listes natives),
+    // Entrée pour valider si la liste est ouverte (WebKit).
     await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('e')
+    await page.keyboard.press('Enter')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)

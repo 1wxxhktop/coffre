@@ -379,6 +379,7 @@ export function ItemDialog({
   const titleInputRef = useRef<HTMLInputElement>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
   const autotypeInputRef = useRef<HTMLInputElement>(null)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
   // U16 : le titre déduit du site ne s'impose plus dès que l'utilisateur
   // a tapé lui-même dans le champ titre.
   const titleTouchedRef = useRef(Boolean(item))
@@ -386,7 +387,7 @@ export function ItemDialog({
     item?.type === 'login' ? loginMoreOptionsFilled(item) : false,
   )
   const [pendingFocus, setPendingFocus] = useState<
-    'title' | 'password' | 'autotype' | 'optionsError' | null
+    'title' | 'password' | 'autotype' | 'optionsError' | 'editButton' | null
   >(() => (initialEditing ? 'title' : null))
   const typePickerRef = useRef<HTMLDivElement>(null)
   const [typePickerWidth, setTypePickerWidth] = useState(0)
@@ -421,7 +422,9 @@ export function ItemDialog({
         ? titleInputRef.current
         : pendingFocus === 'password'
           ? passwordInputRef.current
-          : autotypeInputRef.current
+          : pendingFocus === 'editButton'
+            ? editButtonRef.current
+            : autotypeInputRef.current
     if (element) {
       element.focus()
       setPendingFocus(null)
@@ -1037,6 +1040,10 @@ export function ItemDialog({
         onSaved?.(created)
         toast(tt('Élément créé'), 'success')
       }
+      // U29 : après l'enregistrement d'une fiche existante, le focus revient
+      // au bouton « Modifier » au lieu de tomber sur <body> (le bouton
+      // « Enregistrer » disparaît avec le formulaire).
+      if (current) setPendingFocus('editButton')
       setEditing(false)
     } catch (caught) {
       setMoreOptionsOpen(true)
@@ -1187,7 +1194,7 @@ export function ItemDialog({
     setMoreOptionsOpen(
       current.type === 'login' && loginMoreOptionsFilled(current),
     )
-    setPendingFocus(null)
+    setPendingFocus('editButton')
     setEditing(false)
     setError(null)
   }
@@ -1205,6 +1212,7 @@ export function ItemDialog({
       if (current) {
         setDraft({ ...current })
         setTagsInput(current.tags.join(', '))
+        setPendingFocus('editButton')
         setEditing(false)
         setError(null)
       } else {
@@ -1554,6 +1562,7 @@ export function ItemDialog({
     </button>
   ) : current?.type !== 'passkey' ? (
     <button
+      ref={editButtonRef}
       type="button"
       className="button button--secondary"
       onClick={startEditing}

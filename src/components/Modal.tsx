@@ -132,12 +132,27 @@ export function Modal({
       unlockRootInert()
 
       if (modalStack.length === 0) {
-        previousFocus?.focus?.({ preventScroll: true })
+        // U29 : le déclencheur d'origine peut avoir disparu (par exemple
+        // l'entrée d'un menu refermé qui a ouvert ce dialogue, cas de la
+        // suppression depuis « Plus d'actions »). Sans repli, le focus
+        // tomberait sur <body> et le parcours clavier repartirait de zéro :
+        // on rend alors la main au champ marqué data-focus-fallback.
+        const target =
+          previousFocus && document.contains(previousFocus) ? previousFocus : null
+        if (target) {
+          target.focus({ preventScroll: true })
+        } else {
+          document
+            .querySelector<HTMLElement>('[data-focus-fallback]')
+            ?.focus({ preventScroll: true })
+        }
       } else {
         const target = returnFocusRef.current
         returnFocusRef.current = null
         if (target && document.contains(target)) {
           target.focus({ preventScroll: true })
+        } else {
+          document.querySelector<HTMLElement>('.modal')?.focus({ preventScroll: true })
         }
       }
     }
