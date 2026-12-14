@@ -87,12 +87,19 @@ class Slugger {
   }
 
   slug(text) {
-    const base = text
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N} _-]/gu, '')
-      .trim()
-      .replace(/\s+/g, '-')
+    let base = ''
+    let pendingDash = false
+    for (const ch of text.trim().toLowerCase()) {
+      if (/\s/u.test(ch)) {
+        pendingDash = base.length > 0
+      } else if (/[\p{L}\p{N}_-]/u.test(ch)) {
+        if (pendingDash) {
+          base += '-'
+          pendingDash = false
+        }
+        base += ch
+      }
+    }
     const count = this.seen.get(base) ?? 0
     this.seen.set(base, count + 1)
     return count === 0 ? base : `${base}-${count}`
