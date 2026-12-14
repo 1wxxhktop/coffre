@@ -11,7 +11,7 @@
   « src/components/ItemAttachmentsSection.tsx » (ses fonctions d’ajout, de
   téléchargement, d’aperçu et de suppression restent orchestrées par
   « ItemDialog »). Même DOM, mêmes classes, mêmes libellés : seul l’endroit du
-  code change. « ItemDialog.tsx » passe de 5 000 à 3 513 lignes et reste
+  code change. « ItemDialog.tsx » passe de 5 000 à 3 483 lignes et reste
   l’orchestrateur (état, sauvegarde, édition inchangés). Reste pour O12 :
   édition, écriture des pièces jointes et historique, en PR suivantes.
 

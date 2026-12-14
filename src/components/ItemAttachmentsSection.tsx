@@ -10,12 +10,7 @@ import { useI18n } from '../state/I18nProvider'
 import { attachmentPreviewKind } from '../lib/attachments'
 import type { AttachmentMeta } from '../lib/types'
 
-export function formatBytes(value: number): string {
-  if (value < 1024) return `${value} o`
-  if (value < 1024 * 1024) return `${Math.round(value / 1024)} Ko`
-  return `${(value / (1024 * 1024)).toFixed(1)} Mo`
-}
-
+import { formatBytes } from '../lib/formatBytes'
 interface AttachmentsSectionProps {
   attachments: AttachmentMeta[]
   busy: boolean

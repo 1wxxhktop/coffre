@@ -46,7 +46,8 @@ import { EmailAliasDialog } from './EmailAliasDialog'
 import { RelatedItemPicker } from './RelatedItemPicker'
 import { SiteUrlsField } from './SiteUrlsField'
 import { ItemDetails } from './ItemDetails'
-import { AttachmentsSection, formatBytes } from './ItemAttachmentsSection'
+import { AttachmentsSection } from './ItemAttachmentsSection'
+import { formatBytes } from '../lib/formatBytes'
 import {
   validateAutotypeSequence,
   type AutotypeSequenceIssue,
