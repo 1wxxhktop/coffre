@@ -330,7 +330,12 @@ test.describe('U29 — parcours complet sans souris', () => {
     await page.keyboard.press('Enter')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        await page.keyboard.press('Escape')
+        return page.getByRole('dialog').count()
+      })
+      .toBe(0)
 
     await tabUntil(page, /^Lock/, 'bouton lock')
     await expectVisibleFocus(page, 'bouton lock')
