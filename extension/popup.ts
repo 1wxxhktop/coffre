@@ -14,7 +14,12 @@ import {
 import { localizeDocument, t } from './i18n'
 import { itemIconSvg, itemInitial, stateIconSvg } from './itemIcon'
 import { mountLogos } from './logo'
-import { groupLogins, type PopupGroup } from './popupModel'
+import {
+  groupLogins,
+  loginSubtitle,
+  type LoginSummaryLabels,
+  type PopupGroup,
+} from './popupModel'
 import {
   loadSettings as loadExtensionSettings,
   saveSettings as saveExtensionSettings,
@@ -804,6 +809,15 @@ function setActive(index: number, focus = false): void {
   }
 }
 
+function summaryLabels(): LoginSummaryLabels {
+  return {
+    noUsername: t('menu_noLogin'),
+    withoutUsername: t('menu_withoutUsername'),
+    passkeyFirst: t('menu_passkeyFirst'),
+    passkeyOnSite: t('menu_passkeyOnSite'),
+  }
+}
+
 function createResult(
   entry: ExtensionLoginSummary,
   index: number,
@@ -815,7 +829,7 @@ function createResult(
   item.setAttribute('role', 'option')
   item.setAttribute('aria-selected', 'false')
   item.setAttribute('tabindex', '-1')
-  const subtitle = entry.username || entry.host || t('menu_noLogin')
+  const subtitle = loginSubtitle(entry, summaryLabels())
   item.setAttribute('aria-label', `${entry.title} — ${subtitle}`)
 
   item.addEventListener('focus', () => setActive(index))

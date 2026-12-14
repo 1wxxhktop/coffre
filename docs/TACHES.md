@@ -198,7 +198,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19.0 | S | Livré | #215 ; non publié |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
-| A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | #226 ; note de conception, STOP avant implémentation |
+| A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | Livré | #226 ; tranche 1 complète (détection R1/R2 prioritaire, R3 neutre, rangée d’édition, badge fiche). Reste : bouton direct WebAuthn et Android, exclus par arbitrage mainteneur |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19 | S | À faire | Menu livré ; restent copier et code 2FA |
 | A03 | Publication Chrome Web Store | P0 | — | S | Bloqué | Paquet prêt. Compte payant à décider par le mainteneur |
 | A04 | Validation et publication Firefox | P0 | — | M | Bloqué | Paquet prêt. Compte gratuit à créer par le mainteneur |

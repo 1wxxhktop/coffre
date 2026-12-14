@@ -18,6 +18,10 @@ export interface LoginDetails {
   username: string
   password: string
   totp: string
+  /** Non secrets (A18) : méthode habituelle et passkey associée détectée. */
+  signInMethod?: string
+  hasPasskey?: boolean
+  passkeyPriority?: boolean
 }
 
 const HIDDEN_VALUE = '••••••••'
@@ -182,6 +186,23 @@ function valueRow(
   return row
 }
 
+/** Rangée d’information non copiable (méthode déjà lue, badge passkey). */
+function infoRow(label: string, value: string): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'detail'
+  const labelElement = document.createElement('span')
+  labelElement.className = 'detail__label'
+  labelElement.textContent = label
+  const content = document.createElement('div')
+  content.className = 'detail__content'
+  const valueElement = document.createElement('span')
+  valueElement.className = 'detail__value'
+  valueElement.textContent = value
+  content.append(valueElement)
+  row.append(labelElement, content)
+  return row
+}
+
 export function renderLoginDetails(
   panel: HTMLElement,
   details: LoginDetails,
@@ -189,10 +210,18 @@ export function renderLoginDetails(
 ): void {
   panel.replaceChildren()
 
+  const method = details.signInMethod?.trim()
+  const passkeyText = details.passkeyPriority
+    ? t('details_passkeyFirst')
+    : details.hasPasskey
+      ? t('details_passkeyOnSite')
+      : ''
   const rows = [
     valueRow(t('details_username'), details.username),
     valueRow(t('details_password'), details.password, { secret: true }),
     valueRow(t('details_totp'), details.totp, { mono: true }),
+    method ? infoRow(t('details_signInMethod'), method) : null,
+    passkeyText ? infoRow(t('details_passkey'), passkeyText) : null,
   ].filter((row): row is HTMLElement => row !== null)
 
   if (rows.length === 0) {

@@ -112,10 +112,13 @@ import { safeExternalUrl as safeUrl } from '../lib/url'
 import { handleExternalClick, isTauriRuntime, openExternal } from '../lib/external'
 import { hostFromUrl } from '../lib/extensionProtocol'
 import {
-  normalizeHostname,
-  registrableDomain,
-  titleFromSiteUrl,
-} from '../lib/domains'
+  SIGN_IN_METHOD_SUGGESTIONS,
+  loginPasskeyAssociation,
+  signInMethodOf,
+  upsertSignInMethodField,
+  type LoginPasskeyAssociation,
+} from '../lib/loginMethod'
+import { titleFromSiteUrl } from '../lib/domains'
 import { generatePassword } from '../lib/generator'
 import { loadGeneratorPreferences } from '../lib/generatorOptions'
 import {
@@ -549,22 +552,14 @@ export function ItemDialog({
     () => (current ? itemSecurityFacts(current, report) : null),
     [current, report],
   )
-  const hasPasskeyForItem = useMemo(() => {
-    if (!current || current.type !== 'login') return false
-    const domains = new Set(
-      current.urls
-        .map(hostFromUrl)
-        .filter(Boolean)
-        .map((host) => registrableDomain(host)),
-    )
-    if (domains.size === 0) return false
-    return items.some(
-      (candidate) =>
-        candidate.type === 'passkey' &&
-        !candidate.deletedAt &&
-        domains.has(registrableDomain(normalizeHostname(candidate.rpId))),
-    )
+  // A18 : association en lecture seule (R1 lien, R2 même compte et domaine,
+  // R3 domaine seul neutre). `hasPasskeyForItem` garde le sens large de
+  // l’ancien calcul par domaine pour le bandeau « Passkey disponible ».
+  const passkeyAssociation = useMemo<LoginPasskeyAssociation | null>(() => {
+    if (!current || current.type !== 'login') return null
+    return loginPasskeyAssociation(items, current)
   }, [current, items])
+  const hasPasskeyForItem = passkeyAssociation !== null
 
   /**
    * Liens directs et inverses. Un élément associé depuis l’autre fiche reste
@@ -1896,6 +1891,40 @@ export function ItemDialog({
                     </span>
                   </label>
 
+                  {/* A18 : rangée dédiée reliée au champ personnalisé
+                      conventionnel « Je me connecte avec » (création ou mise
+                      à jour de l’unique champ, jamais de doublon). */}
+                  <label className="field field--full">
+                    <span className="field__label">{tt('Je me connecte avec')}</span>
+                    <input
+                      className="input"
+                      value={signInMethodOf(draft.customFields ?? [])}
+                      list="sign-in-method-suggestions"
+                      onChange={(event) =>
+                        patch({
+                          customFields: upsertSignInMethodField(
+                            draft.customFields ?? [],
+                            event.target.value,
+                            () => randomId('f'),
+                          ),
+                        })
+                      }
+                      placeholder={tt('Passkey, mot de passe, Continuer avec Google…')}
+                      maxLength={500}
+                      autoComplete="off"
+                    />
+                    <datalist id="sign-in-method-suggestions">
+                      {SIGN_IN_METHOD_SUGGESTIONS.map((suggestion) => (
+                        <option key={suggestion} value={tt(suggestion)} />
+                      ))}
+                    </datalist>
+                    <span className="field__hint">
+                      {tt(
+                        'Affiché dans le menu et la popup de l’extension, sans jamais bloquer la saisie.',
+                      )}
+                    </span>
+                  </label>
+
                   {showPasswordSuggestion && (
                     <div className="field field--full password-suggestion">
                       <span className="field__hint">
@@ -3206,6 +3235,7 @@ export function ItemDialog({
                 vaultReadOnly={vault?.role === 'read'}
                 issue={issue}
                 hasPasskeyForItem={hasPasskeyForItem}
+                passkeyAssociation={passkeyAssociation}
                 relatedItems={relatedItems}
                 onAssociate={() => openRelatedPicker('detail')}
                 canAssociate={!trashed && vault?.role !== 'read'}
@@ -3435,6 +3465,7 @@ interface ItemDetailsProps {
   vaultReadOnly?: boolean
   issue: ItemSecurityIssue | null
   hasPasskeyForItem: boolean
+  passkeyAssociation: LoginPasskeyAssociation | null
   relatedItems: VaultItem[]
   onAssociate?: () => void
   canAssociate?: boolean
@@ -3469,6 +3500,7 @@ function ItemDetails({
   vaultReadOnly = false,
   issue,
   hasPasskeyForItem,
+  passkeyAssociation,
   relatedItems,
   onAssociate,
   canAssociate = false,
@@ -3651,6 +3683,55 @@ function ItemDetails({
                 <PasswordStrength entropy={estimateEntropy(item.password)} />
               )}
               {passwordIssue && issueBanner(passwordIssue, true)}
+            </div>
+          )}
+          {/* A18 : badge passkey de la fiche détail seulement (pas la liste).
+              Prioritaire (R1/R2) : boutons vers les passkeys associées.
+              R3 (domaine seul) : mention neutre, sans priorité ni bouton. */}
+          {passkeyAssociation?.priority && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt("Passkey")}</span>
+              <div className="detail-row__value detail-row__links">
+                <span>{tt("Passkey d’abord sur ce site")}</span>
+                {onOpenItem &&
+                  passkeyAssociation.passkeys.map((passkey) => (
+                    <button
+                      key={passkey.id}
+                      type="button"
+                      className="link-button"
+                      onClick={() => onOpenItem(passkey.id)}
+                    >
+                      {passkey.title}
+                      <ExternalLink size={12} />
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+          {passkeyAssociation && !passkeyAssociation.priority && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt("Passkey")}</span>
+              <div className="detail-row__value">
+                <span>{tt("Passkey sur ce site")}</span>
+              </div>
+            </div>
+          )}
+          {/* A18 : signalement sans blocage — jamais un refus d’enregistrer,
+              d’éditer ou de remplir. */}
+          {!item.username.trim() && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt("Identifiant absent")}</span>
+              <div className="detail-row__value">
+                <span>{tt("Non renseigné")}</span>
+              </div>
+            </div>
+          )}
+          {item.urls.filter(Boolean).length === 0 && (
+            <div className="detail-row">
+              <span className="detail-row__label">{tt("Site absent")}</span>
+              <div className="detail-row__value">
+                <span>{tt("Non renseigné")}</span>
+              </div>
             </div>
           )}
           {item.urls.filter(Boolean).length > 0 && (

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ExtensionLoginSummary } from './extensionProtocol'
-import { groupLogins } from '../../extension/popupModel'
+import {
+  groupLogins,
+  loginSubtitle,
+  orderMenuEntries,
+  passkeyBadge,
+} from '../../extension/popupModel'
 
 function login(
   id: string,
@@ -62,6 +67,85 @@ describe('sections de la popup', () => {
       { title: 'Pour ce site', entries: [] },
       { title: 'Favoris', entries: [] },
       { title: 'Récents', entries: [] },
+    ])
+  })
+})
+
+describe('badge et méthode dans les sous-titres (A18)', () => {
+  const labels = {
+    noUsername: 'Sans identifiant',
+    withoutUsername: 'sans identifiant',
+    passkeyFirst: 'Passkey d’abord',
+    passkeyOnSite: 'Passkey sur ce site',
+  }
+
+  it('compose identifiant, méthode puis badge prioritaire', () => {
+    expect(
+      loginSubtitle(
+        login('a', { signInMethod: 'Passkey', hasPasskey: true, passkeyPriority: true }),
+        labels,
+      ),
+    ).toBe('ada · Passkey · Passkey d’abord')
+  })
+
+  it('badge neutre R3 sans priorité', () => {
+    expect(passkeyBadge({ hasPasskey: true }, labels)).toBe('Passkey sur ce site')
+    expect(passkeyBadge({ hasPasskey: true, passkeyPriority: true }, labels)).toBe(
+      'Passkey d’abord',
+    )
+    expect(passkeyBadge({}, labels)).toBeNull()
+    expect(
+      loginSubtitle(login('a', { username: '', hasPasskey: true }), labels),
+    ).toBe('example.com · sans identifiant · Passkey sur ce site')
+  })
+
+  it('signale sans identifiant sans bloquer l’entrée', () => {
+    expect(loginSubtitle(login('a', { username: '' }), labels)).toBe(
+      'example.com · sans identifiant',
+    )
+    expect(
+      loginSubtitle(login('a', { username: '', host: '' }), labels),
+    ).toBe('Sans identifiant')
+  })
+
+  it('groupe du site : favoris, puis passkey prioritaire, ordre du pont ensuite', () => {
+    const site = [
+      login('recent', { updatedAt: '2026-06-01T00:00:00.000Z' }),
+      login('pk', { passkeyPriority: true, hasPasskey: true }),
+      login('fav', { favorite: true }),
+      login('domain', { hasPasskey: true }),
+    ]
+    const groups = groupLogins(site, site, titles)
+    expect(groups[0].entries.map((e) => e.id)).toEqual(['fav', 'pk', 'recent', 'domain'])
+  })
+
+  it('menu : recentId, favoris, passkey, titre — neutre en recherche saisie', () => {
+    const items = [
+      login('b'),
+      login('pk', { passkeyPriority: true, hasPasskey: true }),
+      login('fav', { favorite: true }),
+      login('recent'),
+    ]
+    const titlesOf = (list: typeof items) => list.map((e) => e.id)
+    // Hors recherche : sélection récente, favori, passkey, puis alphabétique.
+    expect(titlesOf(orderMenuEntries(items, 'recent', false))).toEqual([
+      'recent',
+      'fav',
+      'pk',
+      'b',
+    ])
+    // Recherche saisie : la passkey ne change rien (recentId puis titre).
+    expect(titlesOf(orderMenuEntries(items, 'recent', true))).toEqual([
+      'recent',
+      'b',
+      'fav',
+      'pk',
+    ])
+    expect(titlesOf(orderMenuEntries(items, undefined, true))).toEqual([
+      'b',
+      'fav',
+      'pk',
+      'recent',
     ])
   })
 })

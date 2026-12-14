@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Passkey et méthode habituelle d’abord (A18, tranche 1) : la méthode de
+  connexion se note dans un champ personnalisé conventionnel (« Je me
+  connecte avec », libellés fermés normalisés, champ unique créé ou mis
+  à jour par une rangée dédiée dans l’édition, types secrets ignorés), sans
+  changement de format. Les résumés de l’extension signalent en lecture seule
+  une passkey associée — lien explicite ou même domaine et même identifiant
+  en priorité douce après les favoris (hors recherche texte), domaine commun
+  seul en badge neutre — affichés dans le menu, la popup et les détails
+  (« Passkey d’abord », méthode, « sans identifiant » explicite) ainsi que
+  dans la fiche de l’application (badge passkey, signalement non bloquant
+  « Identifiant absent » / « Site absent »). Aucun bouton direct WebAuthn :
+  le site garde l’initiative, les preuves P16 et les confirmations sont
+  inchangées, et aucun lien n’est créé automatiquement. Android reste hors
+  de cette tranche.
+
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
   valides, puis les abîme (flips, troncatures, tailles déclarées
