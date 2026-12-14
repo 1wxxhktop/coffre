@@ -27,7 +27,7 @@ dire ce que le retrait **ne peut pas** reprendre.
    (§ 3, option A) ne touche à la version du fichier `.coffre`, au paquet v1
    ni au bundle v1.
 2. **« Famille » = métadonnées déclaratives chiffrées, pas un état civil.**
-   Le lien parent → enfant est une déclaration signée de fait par
+   Le lien parent → enfant est une déclaration de l administrateur au moment de l émission du paquet par
    l’administrateur qui émet le paquet : empreinte de l’enfant, catégorie
    (enfant / adolescent / adulte), date de création. Pas de date de naissance,
    pas de vérification d’identité légale, pas de transition automatique par
@@ -47,7 +47,7 @@ dire ce que le retrait **ne peut pas** reprendre.
    reste le partage ponctuel hors ligne existant (fichier `.coffre-share` +
    clé par un second canal), pas une collection synchronisée par élément.
 6. **Le retrait est *forward-only*.** Révoquer tourne la clé du coffre ; le
-   membre retiré garde tout ce qu’il a déjà reçu (§ 2.9). L’interface doit le
+   membre retiré garde tout ce qu’il a déjà reçu (§ 2.8). L’interface doit le
    dire avant la révocation, pas après.
 
 Si le mainteneur exige l’une des choses suivantes, la conception bascule en
@@ -335,7 +335,7 @@ familyLinks[]: {
   la seule identité que le code sait vérifier. Ni nom d’état civil, ni date
   de naissance, ni lien de parenté légal ne sont demandés ni vérifiés.
 - Le lien est créé par l’administrateur au moment où il émet le paquet
-  incluant l’enfant ; il est donc adossé à la signature du rôle, sans nouveau
+  incluant l’enfant ; il est donc adossé à l émission du paquet par l administrateur (la catégorie elle-même reste dans les métadonnées scellées par la clé du coffre, modifiables par tout membre write — garde applicative administrateur en S06, jamais source des permissions), sans nouveau
   type de signature en option A.
 - Tous les membres détenteurs de la clé du coffre peuvent lire ce tableau
   (métadonnées scellées par la clé du coffre, pas par membre). C’est assumé :
@@ -397,7 +397,7 @@ Précisions honnêtes :
   `enfant → adolescent` = nouveau paquet signé avec rôle `write`
   (promotion, § 1.3 : aujourd’hui sans UI, S07 l’ajoute) + catégorie mise à
   jour dans `familyLinks`. Passage `→ adulte` = catégorie seule (le rôle est
-  déjà `write`), toujours par nouveau paquet pour laisser une trace signée.
+  déjà `write`), toujours par nouveau paquet pour laisser une trace applicative.
 - **Pas de transition automatique par l’âge en v1** : elle exigerait une date
   de naissance stockée (sensible, seuil à décider Q2), une horloge d’appareil
   de confiance (l’horloge locale se règle), et une notification. Si le
@@ -436,7 +436,7 @@ personnel de l’enfant, est restaurée avec lui.
 
 **Désaccord** (un parent veut révoquer/promouvoir, l’autre non) : en v1
 l’administrateur épinglé tranche seul (§ 2.3). Le membre révoqué garde les
-contenus déjà reçus (§ 2.9) ; le parent non-administrateur ne peut pas
+contenus déjà reçus (§ 2.8) ; le parent non-administrateur ne peut pas
 s’opposer cryptographiquement — son recours est hors Coffre (parler,
 reprendre l’appareil). Des co-administrateurs ou un seuil de parents
 exigeraient l’option B (Q1).
