@@ -2,6 +2,19 @@
 
 ## Non publié
 
+- Découpage de « ItemDialog.tsx », bloc lecture (O12, première PR ; refactor mécanique,
+  aucun changement visible) : l’affichage d’un élément en lecture — « ItemDetails »,
+  ses lignes de détail, les secrets masqués/dépliés, les alertes et faits de
+  sécurité de la fiche et les dates d’expiration — passe dans
+  « src/components/ItemDetails.tsx » ; la section des pièces jointes, partagée entre la
+  lecture et l’édition, passe telle quelle dans
+  « src/components/ItemAttachmentsSection.tsx » (ses fonctions d’ajout, de
+  téléchargement, d’aperçu et de suppression restent orchestrées par
+  « ItemDialog »). Même DOM, mêmes classes, mêmes libellés : seul l’endroit du
+  code change. « ItemDialog.tsx » passe de 5 000 à 3 483 lignes et reste
+  l’orchestrateur (état, sauvegarde, édition inchangés). Reste pour O12 :
+  édition, écriture des pièces jointes et historique, en PR suivantes.
+
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
   valides, puis les abîme (flips, troncatures, tailles déclarées
