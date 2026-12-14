@@ -198,7 +198,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | A09 | Remplissage des formulaires multi-étapes | P0 | 0.19.0 | M | Livré | #210 ; non publié |
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19.0 | S | Livré | #215 ; non publié |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
-| A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | À faire | — |
+| A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | Livré | #226 ; tranche 1 complète (détection R1/R2 prioritaire, R3 neutre, rangée d’édition, badge fiche). Reste : bouton direct WebAuthn et Android, exclus par arbitrage mainteneur |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19 | S | À faire | Menu livré ; restent copier et code 2FA |
 | A03 | Publication Chrome Web Store | P0 | — | S | Bloqué | Paquet prêt. Compte payant à décider par le mainteneur |
 | A04 | Validation et publication Firefox | P0 | — | M | Bloqué | Paquet prêt. Compte gratuit à créer par le mainteneur |
@@ -367,7 +367,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | À faire | — |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
-| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | — |
+| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228 ; tranche 1 lecture livrée en PR, reste édition/pièces jointes/historique |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |
@@ -430,18 +430,6 @@ code, pas en reproduisant une attaque.
 **Terminé quand** aucun secret ne quitte le service worker dans les cas testés,
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
-
-#### A18 — Passkey et méthode habituelle d’abord
-
-**Pourquoi.** L’utilisateur oublie s’il se connecte par mot de passe, passkey ou
-« Continuer avec Google », et crée des comptes en double.
-
-**À faire** : proposer la passkey en premier quand le compte en a une ;
-permettre de noter « Je me connecte avec… » et l’afficher dans le menu et la
-popup ; signaler sans bloquer un compte sans site ou sans identifiant.
-
-**Accord** : note de conception d’abord. Chercher une solution avec les champs
-existants, pour ne pas changer le format.
 
 #### P17 — Prudence quand le navigateur est piloté
 

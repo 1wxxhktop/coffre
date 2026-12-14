@@ -20,6 +20,36 @@
   mainteneur en Tauri réel, dont le critère « copier en moins de
   3 secondes ». Aucun format modifié.
 
+- Passkey et méthode habituelle d’abord (A18, tranche 1) : la méthode de
+  connexion se note dans un champ personnalisé conventionnel (« Je me
+  connecte avec », libellés fermés normalisés, champ unique créé ou mis
+  à jour par une rangée dédiée dans l’édition, types secrets ignorés), sans
+  changement de format. Les résumés de l’extension signalent en lecture seule
+  une passkey associée — lien explicite ou même domaine et même identifiant
+  en priorité douce après les favoris (hors recherche texte), domaine commun
+  seul en badge neutre — affichés dans le menu, la popup et les détails
+  (« Passkey d’abord », méthode, « sans identifiant » explicite) ainsi que
+  dans la fiche de l’application (badge passkey, signalement non bloquant
+  « Identifiant absent » / « Site absent »). Aucun bouton direct WebAuthn :
+  le site garde l’initiative, les preuves P16 et les confirmations sont
+  inchangées, et aucun lien n’est créé automatiquement. Android reste hors
+  de cette tranche.
+
+- Découpage de « ItemDialog.tsx », bloc lecture (O12, première PR ; refactor mécanique,
+  aucun changement visible) : l’affichage d’un élément en lecture — « ItemDetails »,
+  ses lignes de détail, les secrets masqués/dépliés, les alertes et faits de
+  sécurité de la fiche et les dates d’expiration — passe dans
+  « src/components/ItemDetails.tsx » ; la section des pièces jointes, partagée entre la
+  lecture et l’édition, passe telle quelle dans
+  « src/components/ItemAttachmentsSection.tsx » (ses fonctions d’ajout, de
+  téléchargement, d’aperçu et de suppression restent orchestrées par
+  « ItemDialog »). Même DOM, mêmes classes, mêmes libellés : seul l’endroit du
+  code change. « ItemDialog.tsx » passe de 5 000 à 3 483 lignes et reste
+  l’orchestrateur (état, sauvegarde, édition inchangés). Reste pour O12 :
+  édition, écriture des pièces jointes et historique, en PR suivantes.
+
+
+
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
   valides, puis les abîme (flips, troncatures, tailles déclarées

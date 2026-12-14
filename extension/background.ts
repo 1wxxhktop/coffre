@@ -1562,6 +1562,14 @@ async function itemDetails(
       username: credentials.username,
       password: credentials.password,
       totp: credentials.totp,
+      // Non secrets (A18) : seuls les booléens et la méthode tronquée
+      // traversent, déjà calculés côté pont. Aucun chemin nouveau : la
+      // preuve P16 `details` reste exigée avant cette réponse (voir DETAILS).
+      ...(credentials.hasPasskey ? { hasPasskey: true } : {}),
+      ...(credentials.passkeyPriority ? { passkeyPriority: true } : {}),
+      ...(credentials.signInMethod
+        ? { signInMethod: credentials.signInMethod.slice(0, 120) }
+        : {}),
     },
   }
 }

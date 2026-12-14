@@ -794,6 +794,15 @@
   "menu_noLogin": {
     "message": "No username"
   },
+  "menu_withoutUsername": {
+    "message": "no username"
+  },
+  "menu_passkeyFirst": {
+    "message": "Passkey first"
+  },
+  "menu_passkeyOnSite": {
+    "message": "Passkey on this site"
+  },
   "menu_emptyCards": {
     "message": "No cards. Open Coffre to add one."
   },
@@ -925,6 +934,18 @@
   },
   "details_totp": {
     "message": "Verification code"
+  },
+  "details_signInMethod": {
+    "message": "I sign in with"
+  },
+  "details_passkey": {
+    "message": "Passkey"
+  },
+  "details_passkeyFirst": {
+    "message": "Passkey first: on the site, choose the passkey option — Coffre will answer with its usual confirmation."
+  },
+  "details_passkeyOnSite": {
+    "message": "A passkey exists for this site: on the site, choose the passkey option — Coffre will answer with its usual confirmation."
   },
   "details_links": {
     "message": "Links"
