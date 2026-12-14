@@ -48,15 +48,16 @@ for (const page of MANIFEST.pages) {
 
 // ---------- utilitaires texte ----------
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
+
 function escapeHtml(text) {
-  return text
-    .replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+  return text.replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)|<|>/g, (ch) => HTML_ESCAPES[ch])
 }
 
 function escapeAttr(text) {
-  return escapeHtml(text).replace(/"/g, '&quot;')
+  return text.replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)|<|>|"/g, (ch) =>
+    ch === '"' ? '&quot;' : HTML_ESCAPES[ch],
+  )
 }
 
 class Slugger {
