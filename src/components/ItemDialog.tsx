@@ -1105,6 +1105,7 @@ export function ItemDialog({
     setDraft({ ...current })
     // Repartir de la valeur enregistrée : la clé TOTP s’affiche normalisée.
     setTotpTyped(null)
+    setTotpQrPreview(null)
     setTagsInput(current.tags.join(', '))
     titleTouchedRef.current = true
     setMoreOptionsOpen(
@@ -1189,6 +1190,7 @@ export function ItemDialog({
       return
     }
     setDraft({ ...current })
+    setTotpQrPreview(null)
     setTagsInput(current.tags.join(', '))
     titleTouchedRef.current = true
     setMoreOptionsOpen(
@@ -1211,6 +1213,7 @@ export function ItemDialog({
       event.stopPropagation()
       if (current) {
         setDraft({ ...current })
+        setTotpQrPreview(null)
         setTagsInput(current.tags.join(', '))
         setEditing(false)
         setError(null)

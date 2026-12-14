@@ -155,4 +155,58 @@ test.describe('2FA depuis une image de QR code (U24)', () => {
     await expect(panel.getByLabel('Clé TOTP (2FA)')).toHaveValue(
       'JBSW Y3DP EHPK 3PXP',
     )
-  })})
+  })
+
+  test('annuler puis rééditer ne réaffiche pas l’aperçu du QR annulé', async ({
+    page,
+  }) => {
+    await createVault(page)
+    const panel = await addLogin(page)
+    const autreUri =
+      'otpauth://totp/Autre%20Service:bob%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Autre%20Service'
+
+    // Enregistre d’abord une valeur TOTP (ACME) comme valeur conservée.
+    await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
+    await panel
+      .locator('.totp-qr-zone input[type="file"]')
+      .setInputFiles({
+        name: 'qr-acme.png',
+        mimeType: 'image/png',
+        buffer: await qrPng(URI),
+      })
+    await expect(panel.locator('.totp-qr-zone [role="status"]')).toContainText(
+      'ACME Co',
+    )
+    await panel.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(panel.getByText(/^\d{3} \d{3}$/).first()).toBeVisible()
+
+    // Lit un autre QR (Autre Service), puis annule l’édition.
+    await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
+    await expect(panel.getByLabel('Clé TOTP (2FA)')).toHaveValue(
+      'JBSW Y3DP EHPK 3PXP',
+    )
+    await panel
+      .locator('.totp-qr-zone input[type="file"]')
+      .setInputFiles({
+        name: 'qr-autre.png',
+        mimeType: 'image/png',
+        buffer: await qrPng(autreUri),
+      })
+    await expect(panel.locator('.totp-qr-zone [role="status"]')).toContainText(
+      'Autre Service',
+    )
+    await panel.getByRole('button', { name: 'Annuler' }).click()
+
+    // Réédition : aucun aperçu périmé du QR annulé, champ = valeur enregistrée.
+    await panel.getByRole('button', { name: 'Modifier' }).click()
+    await expandMoreOptions(panel)
+    await expect(
+      panel.locator('.totp-qr-zone [role="status"]'),
+    ).toHaveCount(0)
+    await expect(panel.getByLabel('Clé TOTP (2FA)')).toHaveValue(
+      'JBSW Y3DP EHPK 3PXP',
+    )
+  })
+})

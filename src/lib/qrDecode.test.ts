@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { encode } from 'uqr'
 import {
   decodeTotpFromImageFile,
@@ -7,6 +7,7 @@ import {
   MAX_QR_IMAGE_DIMENSION,
   MAX_QR_IMAGE_PIXELS,
   parseQrTotpUri,
+  readDeclaredImageDimensions,
   QrImageError,
   type QrImageErrorCode,
 } from './qrDecode'
@@ -83,6 +84,85 @@ async function expectQrError(
     return error as QrImageError
   }
   throw new Error('Décodage accepté à tort')
+}
+
+function pngHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(33)
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(8, 13)
+  bytes.set([0x49, 0x48, 0x44, 0x52], 12) // IHDR
+  view.setUint32(16, width)
+  view.setUint32(20, height)
+  return bytes
+}
+
+function jpegHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
+  // SOI, segment APP0, puis SOF0 (seul segment qui porte les dimensions).
+  const bytes = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11,
+    0x08,
+  ])
+  const out = new Uint8Array(bytes.length + 4)
+  out.set(bytes)
+  const view = new DataView(out.buffer)
+  view.setUint16(25, height)
+  view.setUint16(27, width)
+  return out
+}
+
+function gifHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(13)
+  bytes.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61], 0) // GIF89a
+  const view = new DataView(bytes.buffer)
+  view.setUint16(6, width, true)
+  view.setUint16(8, height, true)
+  return bytes
+}
+
+function webpVp8xHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(30)
+  bytes.set([0x52, 0x49, 0x46, 0x46], 0) // RIFF
+  const view = new DataView(bytes.buffer)
+  view.setUint32(4, 22, true)
+  bytes.set([0x57, 0x45, 0x42, 0x50], 8) // WEBP
+  bytes.set([0x56, 0x50, 0x38, 0x58], 12) // VP8X
+  view.setUint32(16, 10, true)
+  const w = width - 1
+  const h = height - 1
+  bytes[24] = w & 0xff
+  bytes[25] = (w >> 8) & 0xff
+  bytes[26] = (w >> 16) & 0xff
+  bytes[27] = h & 0xff
+  bytes[28] = (h >> 8) & 0xff
+  bytes[29] = (h >> 16) & 0xff
+  return bytes
+}
+
+function webpVp8lHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(25)
+  bytes.set([0x52, 0x49, 0x46, 0x46], 0)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(4, 17, true)
+  bytes.set([0x57, 0x45, 0x42, 0x50], 8)
+  bytes.set([0x56, 0x50, 0x38, 0x4c], 12) // VP8L
+  view.setUint32(16, 5, true)
+  bytes[20] = 0x2f
+  view.setUint32(21, (width - 1) | ((height - 1) << 14), true)
+  return bytes
+}
+
+function expectInvalidOtpauth(text: string): void {
+  let caught: unknown
+  try {
+    parseQrTotpUri(text)
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(QrImageError)
+  expect((caught as QrImageError).code).toBe('invalid-otpauth')
+  expect((caught as Error).message).not.toContain(SECRET)
 }
 
 describe('lecture d’un QR code TOTP depuis des pixels (U24)', () => {
@@ -183,5 +263,123 @@ describe('lecture d’un QR code TOTP depuis des pixels (U24)', () => {
       'not-an-image',
     )
     expect(error.message).not.toContain(SECRET)
+  })
+
+  // --- U24 correctifs d’audit : otpauth strict et normalisé ---
+
+  it('refuse un paramètre inconnu dans le lien otpauth lu', () => {
+    expectInvalidOtpauth(`${URI}&mode=rapide`)
+  })
+
+  it('refuse un secret dupliqué dans le lien otpauth lu', () => {
+    expectInvalidOtpauth(
+      `otpauth://totp/ACME%20Co:ada%40example.com?secret=${SECRET}&secret=${SECRET}&issuer=ACME%20Co`,
+    )
+  })
+
+  it('refuse un doublon de paramètre quelconque', () => {
+    expectInvalidOtpauth(`${URI}&issuer=ACME%20Co`)
+  })
+
+  it('refuse un fragment dans le lien otpauth lu', () => {
+    expectInvalidOtpauth(`${URI}#fragment`)
+  })
+
+  it('refuse un émetteur du paramètre différent de celui du label', () => {
+    expectInvalidOtpauth(
+      `otpauth://totp/ACME%20Co:ada%40example.com?secret=${SECRET}&issuer=Autre%20Service`,
+    )
+  })
+
+  it('refuse des chiffres laxistes (6abc, 6.5, vide, bornes)', () => {
+    expectInvalidOtpauth(`${URI}&digits=6abc`)
+    expectInvalidOtpauth(`${URI}&digits=6.5`)
+    expectInvalidOtpauth(`${URI}&digits=`)
+    expectInvalidOtpauth(`${URI}&digits=5`)
+    expectInvalidOtpauth(`${URI}&digits=9`)
+    expectInvalidOtpauth(`${URI}&period=30s`)
+    expectInvalidOtpauth(`${URI}&period=0`)
+    expectInvalidOtpauth(`${URI}&period=301`)
+  })
+
+  it('stocke l’URI reconstruite et normalisée, jamais le texte brut du QR', () => {
+    // Paramètres désordonnés, secret en minuscules : l’URI stockée est
+    // reconstruite dans un ordre canonique depuis les champs validés.
+    const raw =
+      'otpauth://totp/ACME%20Co:ada%40example.com?period=60&digits=8&algorithm=SHA256&issuer=ACME%20Co&secret=jbswy3dpehpk3pxp'
+    expect(parseQrTotpUri(raw).uri).toBe(
+      `otpauth://totp/ACME%20Co:ada%40example.com?secret=${SECRET}&issuer=ACME%20Co&algorithm=SHA256&digits=8&period=60`,
+    )
+    // Émetteur seulement dans le label : il est reporté dans le paramètre.
+    const labelOnly =
+      `otpauth://totp/ACME%20Co:ada%40example.com?secret=${SECRET}`
+    expect(parseQrTotpUri(labelOnly).uri).toBe(URI)
+    // Sans émetteur nulle part : aucun paramètre issuer inventé, et les
+    // réglages par défaut absents ne sont pas ajoutés.
+    const bare = `otpauth://totp/ada%40example.com?secret=${SECRET}`
+    const preview = parseQrTotpUri(bare)
+    expect(preview.uri).toBe(bare)
+    expect(preview.issuer).toBe('')
+    expect(preview.account).toBe('ada@example.com')
+  })
+
+  // --- U24 correctifs d’audit : dimensions lues dans l’en-tête ---
+
+  it('lit les dimensions déclarées PNG, JPEG, GIF et WebP sans décoder', () => {
+    expect(readDeclaredImageDimensions(pngHeader(800, 600))).toEqual({
+      width: 800,
+      height: 600,
+    })
+    expect(readDeclaredImageDimensions(jpegHeader(1024, 768))).toEqual({
+      width: 1024,
+      height: 768,
+    })
+    expect(readDeclaredImageDimensions(gifHeader(320, 200))).toEqual({
+      width: 320,
+      height: 200,
+    })
+    expect(readDeclaredImageDimensions(webpVp8xHeader(640, 480))).toEqual({
+      width: 640,
+      height: 480,
+    })
+    expect(readDeclaredImageDimensions(webpVp8lHeader(640, 480))).toEqual({
+      width: 640,
+      height: 480,
+    })
+    // Format non sniffable : repli explicite (contrôle après bitmap).
+    expect(readDeclaredImageDimensions(new Uint8Array([1, 2, 3, 4]))).toBeNull()
+  })
+
+  it('refuse un en-tête aux dimensions démesurées avant tout bitmap', async () => {
+    const createBitmap = vi.fn(async () => {
+      throw new Error('createImageBitmap ne doit pas être appelé')
+    })
+    vi.stubGlobal('createImageBitmap', createBitmap)
+    try {
+      const tooWide = new Blob([pngHeader(MAX_QR_IMAGE_DIMENSION + 1, 10)], {
+        type: 'image/png',
+      })
+      await expectQrError(
+        decodeTotpFromImageFile(tooWide),
+        'image-dimensions-too-large',
+      )
+      const tooManyPixels = new Blob([pngHeader(5000, 5000)], {
+        type: 'image/png',
+      })
+      await expectQrError(
+        decodeTotpFromImageFile(tooManyPixels),
+        'image-dimensions-too-large',
+      )
+      const jpegHuge = new Blob([jpegHeader(5000, 5000)], {
+        type: 'image/jpeg',
+      })
+      await expectQrError(
+        decodeTotpFromImageFile(jpegHuge),
+        'image-dimensions-too-large',
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(createBitmap).not.toHaveBeenCalled()
   })
 })

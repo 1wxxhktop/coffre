@@ -52,7 +52,7 @@ transmet jamais le contenu du coffre.
 | Chiffrement authentifié | AES-256-GCM (WebCrypto) | Clé 32 octets, nonce 12 octets, tag 128 bits |
 | Aléa | `crypto.getRandomValues` | 16 octets pour les identifiants, 32 pour les clés, 12 pour les nonces |
 | TOTP | HMAC SHA-1/256/512 (WebCrypto) | RFC 6238, période et chiffres configurables |
-| Lecture de QR code 2FA | jsQR (Apache-2.0), chargé à la demande | Décodage local d’une image choisie/collée/déposée (10 Mio, 6 000 px et 16 Mpx maximum) ; seul un lien `otpauth://` valide est accepté, l’image n’est ni envoyée ni stockée et le secret lu ne va que dans le champ TOTP de l’élément |
+| Lecture de QR code 2FA | jsQR (Apache-2.0), chargé à la demande | Décodage local d’une image choisie/collée/déposée (10 Mio, 6 000 px et 16 Mpx maximum, dimensions contrôlées dans l’en-tête avant tout décodage — repli après bitmap pour les formats non sniffables) ; seul un lien `otpauth://` strictement validé et reconstruit (paramètres connus, sans doublon ni fragment, émetteur cohérent) est accepté, l’image n’est ni envoyée ni stockée et le secret lu ne va que dans le champ TOTP de l’élément |
 | Passkeys WebAuthn | ECDSA P-256 (WebCrypto), SHA-256, CBOR | Attestation `none`, clé publique COSE ES256, signature DER |
 | Pont natif | ECDH P-256, HKDF-SHA-256, AES-256-GCM | Compteurs anti-rejeu par session |
 | Générateur | `crypto.getRandomValues` | Mots de passe et phrases de passe |
