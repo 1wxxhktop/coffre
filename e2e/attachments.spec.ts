@@ -12,7 +12,7 @@ test('prévisualise une pièce jointe image sans la télécharger', async ({ pag
 
   await panel.getByRole('button', { name: 'Modifier' }).click()
   await expandMoreOptions(panel)
-  await panel.locator('input[type="file"]').setInputFiles({
+  await panel.locator('input[type="file"].file-input-hidden').setInputFiles({
     name: 'pixel.png',
     mimeType: 'image/png',
     buffer: PNG_PIXEL,

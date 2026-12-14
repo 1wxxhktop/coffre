@@ -24,7 +24,7 @@ test.describe('coffre et éléments', () => {
     await dialog.getByLabel('Nom du champ personnalisé').fill('API')
     await dialog.getByLabel('Valeur de API').fill('valeur secrète')
 
-    await dialog.locator('input[type="file"]').setInputFiles({
+    await dialog.locator('input[type="file"].file-input-hidden').setInputFiles({
       name: 'note.txt',
       mimeType: 'text/plain',
       buffer: Buffer.from('contenu de la pièce jointe'),
