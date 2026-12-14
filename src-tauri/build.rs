@@ -90,6 +90,8 @@ fn main() {
             "startup_is_hidden",
             "tray_set_language",
             "tray_set_keep_on_close",
+            "quick_set_mode",
+            "quick_hide",
             "updater_info",
             "updater_check",
             "updater_download",

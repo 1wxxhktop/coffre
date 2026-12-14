@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "quick",
+  "description": "Mini-fenêtre d’accès rapide (U23) : événements du pont et masquage seuls — ni coffre, ni presse-papiers, ni trousseau, ni biométrie.",
+  "windows": [
+    "quick"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-hide",
+    "core:window:allow-close"
+  ]
+}
