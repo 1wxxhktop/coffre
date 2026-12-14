@@ -292,6 +292,22 @@ function loginMoreOptionsFilled(
   )
 }
 
+/**
+ * Faut-il acquitter un `pendingFocus` après l’effet qui le consomme ?
+ * Oui dès que la cible a reçu le focus. Cas particulier du bouton
+ * « Modifier » (`editButton`) : il n’est pas rendu pour les fiches passkey,
+ * donc un `pendingFocus` resté en attente ressusciterait plus tard, quand
+ * un bouton réapparaîtrait ; on l’acquitte alors même sans cible. Les autres
+ * cibles (`title`, `password`, `autotype`) peuvent dépendre d’un rendu
+ * différé (options dépliées) : tant qu’elles sont absentes, on attend.
+ */
+export function shouldAcknowledgePendingFocus(
+  pendingFocus: 'title' | 'password' | 'autotype' | 'editButton',
+  targetFound: boolean,
+): boolean {
+  return targetFound || pendingFocus === 'editButton'
+}
+
 export function ItemDialog({
   item,
   initialType = 'login',
@@ -425,8 +441,10 @@ export function ItemDialog({
           : pendingFocus === 'editButton'
             ? editButtonRef.current
             : autotypeInputRef.current
-    if (element) {
-      element.focus()
+    if (element) element.focus()
+    // `editButton` absent (fiche passkey : pas de bouton « Modifier ») :
+    // acquitter quand même pour ne pas ressusciter le focus plus tard.
+    if (shouldAcknowledgePendingFocus(pendingFocus, element !== null)) {
       setPendingFocus(null)
     }
   }, [pendingFocus, moreOptionsOpen, draft.type])
