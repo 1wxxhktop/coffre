@@ -810,8 +810,14 @@ n’est ni réutilisé ni invalidé.
   sur le seul domaine commun peut être faux pour un autre compte du même
   domaine partagé — il ne délivre aucun secret, mais peut induire à chercher
   une passkey inexistante pour le compte affiché ; les deux premiers niveaux
-  exigent un lien ou le même identifiant. La méthode suit la convention de
-  libellé : renommer le champ la rend simplement non détectée, sans perte.
+  exigent un lien ou le même identifiant. Un `relatedIds` forgé à l’import
+  (lien fabriqué dans un fichier ou une synchronisation malveillante) ne
+  peut qu’influencer cet ordre de présentation et ces badges, au pire R1 à
+  tort : il ne crée aucun remplissage nouveau. Les chemins `fill()` des
+  ponts et les preuves P16 (visibilité, preuve fraîche, confirmations) sont
+  inchangés et restent exigés avant toute libération de secret, exactement
+  comme sans badge. La méthode suit la convention de libellé : renommer le
+  champ la rend simplement non détectée, sans perte.
 - Limites : le menu dans les champs et l’interception WebAuthn ne sont pas
   validés en exécution réelle sur Firefox ni empaquetés pour Safari.
   Protection contre le clickjacking : outre le shadow root fermé, le z-index

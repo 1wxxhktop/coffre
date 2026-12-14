@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SIGN_IN_METHOD_FIELD_MAX_LENGTH,
+  SIGN_IN_METHOD_MAX_LENGTH,
   loginHasPriorityPasskey,
   loginPasskeyAssociation,
   signInMethodOf,
@@ -140,6 +142,62 @@ describe('méthode de connexion (champ conventionnel)', () => {
     expect(upsertSignInMethodField([], '', () => 'f-x')).toEqual([])
   })
 
+  it('garantit un champ unique avec deux champs concordants préexistants', () => {
+    const fields = [
+      field('a', 'Je me connecte avec', 'Passkey'),
+      field('b', 'Je me connecte avec', 'Mot de passe'),
+      field('c', 'Autre champ', 'inchangé'),
+    ]
+    // Mise à jour : un seul champ concordant subsiste, à la place du premier.
+    const updated = upsertSignInMethodField(
+      fields,
+      'Code reçu par e-mail',
+      () => 'f-x',
+    )
+    expect(updated.map((entry) => entry.id)).toEqual(['a', 'c'])
+    expect(updated[0].value).toBe('Code reçu par e-mail')
+    expect(signInMethodOf(updated)).toBe('Code reçu par e-mail')
+    // Effacement : aucun champ concordant ne ressurgit.
+    const cleared = upsertSignInMethodField(fields, '  ', () => 'f-x')
+    expect(cleared.map((entry) => entry.id)).toEqual(['c'])
+    expect(signInMethodOf(cleared)).toBe('')
+  })
+
+  it('ignore un type inconnu forgé au libellé conventionnel', () => {
+    const bogus = field(
+      'x',
+      'Je me connecte avec',
+      'Valeur forgée',
+      'bogus-secret' as CustomField['type'],
+    )
+    expect(signInMethodOf([bogus])).toBe('')
+    expect(
+      signInMethodOf([bogus, field('y', 'Connexion', 'Passkey')]),
+    ).toBe('Passkey')
+    // Jamais promu ni réécrit : l’upsert crée un champ text à côté.
+    const after = upsertSignInMethodField([bogus], 'Passkey', () => 'f-new')
+    expect(after[0]).toEqual(bogus)
+    expect(after).toHaveLength(2)
+    expect(signInMethodOf(after)).toBe('Passkey')
+    expect(
+      signInMethodOf(upsertSignInMethodField(after, '', () => 'f-x')),
+    ).toBe('')
+  })
+
+  it('conserve intégralement une méthode longue dans la lecture d’édition', () => {
+    const long = `Passkey — ${'y'.repeat(400)} — fin distinctive`
+    const fields = [field('a', 'Je me connecte avec', long)]
+    // Lecture d’édition : aucune troncature destructrice.
+    expect(signInMethodOf(fields, SIGN_IN_METHOD_FIELD_MAX_LENGTH)).toBe(long)
+    // Résumé par défaut (extension) : toujours borné.
+    expect(signInMethodOf(fields)).toHaveLength(SIGN_IN_METHOD_MAX_LENGTH)
+    // Aller-retour : une frappe de plus conserve la queue entière.
+    const edited = upsertSignInMethodField(fields, `${long} !`, () => 'f-x')
+    expect(signInMethodOf(edited, SIGN_IN_METHOD_FIELD_MAX_LENGTH)).toBe(
+      `${long} !`,
+    )
+  })
+
   it('respecte le plafond de champs à la création', () => {
     const full = Array.from({ length: MAX_CUSTOM_FIELDS }, (_, i) =>
       field(`f${i}`, `Champ ${i}`, 'v'),
@@ -197,5 +255,16 @@ describe('détection de passkey associée (R1/R2/R3)', () => {
       relatedIds: ['login-1'],
     })
     expect(loginPasskeyAssociation([login(), linkedTrashed], login())).toBeNull()
+    // Un login en corbeille n’a aucune association, même liée en R1.
+    const trashedLogin = login({
+      deletedAt: '2026-02-01T00:00:00.000Z',
+      relatedIds: ['pk-1'],
+    })
+    expect(
+      loginPasskeyAssociation([trashedLogin, passkey()], trashedLogin),
+    ).toBeNull()
+    expect(loginHasPriorityPasskey([trashedLogin, passkey()], trashedLogin)).toBe(
+      false,
+    )
   })
 })

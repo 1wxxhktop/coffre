@@ -431,18 +431,6 @@ code, pas en reproduisant une attaque.
 que le remplissage normal marche toujours (`smoke-extension.mjs`, corpus), et
 que `SECURITY.md` décrit la protection et ses limites restantes.
 
-#### A18 — Passkey et méthode habituelle d’abord
-
-**Pourquoi.** L’utilisateur oublie s’il se connecte par mot de passe, passkey ou
-« Continuer avec Google », et crée des comptes en double.
-
-**À faire** : proposer la passkey en premier quand le compte en a une ;
-permettre de noter « Je me connecte avec… » et l’afficher dans le menu et la
-popup ; signaler sans bloquer un compte sans site ou sans identifiant.
-
-**Accord** : note de conception d’abord. Chercher une solution avec les champs
-existants, pour ne pas changer le format.
-
 #### P17 — Prudence quand le navigateur est piloté
 
 **Pourquoi.** Un agent IA ou un script peut cliquer à la place de l’utilisateur.

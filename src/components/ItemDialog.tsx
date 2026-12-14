@@ -112,6 +112,7 @@ import { safeExternalUrl as safeUrl } from '../lib/url'
 import { handleExternalClick, isTauriRuntime, openExternal } from '../lib/external'
 import { hostFromUrl } from '../lib/extensionProtocol'
 import {
+  SIGN_IN_METHOD_FIELD_MAX_LENGTH,
   SIGN_IN_METHOD_SUGGESTIONS,
   loginPasskeyAssociation,
   signInMethodOf,
@@ -553,8 +554,10 @@ export function ItemDialog({
     [current, report],
   )
   // A18 : association en lecture seule (R1 lien, R2 même compte et domaine,
-  // R3 domaine seul neutre). `hasPasskeyForItem` garde le sens large de
-  // l’ancien calcul par domaine pour le bandeau « Passkey disponible ».
+  // R3 domaine seul sans identifiant comparable). `hasPasskeyForItem` suit
+  // cette sémantique resserrée, et non l’ancien calcul large par domaine :
+  // le bandeau « Passkey disponible » réapparaît quand la seule passkey du
+  // même domaine porte un autre identifiant (autre compte, aucun badge).
   const passkeyAssociation = useMemo<LoginPasskeyAssociation | null>(() => {
     if (!current || current.type !== 'login') return null
     return loginPasskeyAssociation(items, current)
@@ -1898,7 +1901,10 @@ export function ItemDialog({
                     <span className="field__label">{tt('Je me connecte avec')}</span>
                     <input
                       className="input"
-                      value={signInMethodOf(draft.customFields ?? [])}
+                      value={signInMethodOf(
+                        draft.customFields ?? [],
+                        SIGN_IN_METHOD_FIELD_MAX_LENGTH,
+                      )}
                       list="sign-in-method-suggestions"
                       onChange={(event) =>
                         patch({
@@ -1910,7 +1916,7 @@ export function ItemDialog({
                         })
                       }
                       placeholder={tt('Passkey, mot de passe, Continuer avec Google…')}
-                      maxLength={500}
+                      maxLength={SIGN_IN_METHOD_FIELD_MAX_LENGTH}
                       autoComplete="off"
                     />
                     <datalist id="sign-in-method-suggestions">
