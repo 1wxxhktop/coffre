@@ -69,6 +69,10 @@ export function loadSettings(): AppSettings {
         typeof parsed.trayKeepOnClose === 'boolean'
           ? parsed.trayKeepOnClose
           : DEFAULT_SETTINGS.trayKeepOnClose,
+      quickSearchMode:
+        parsed.quickSearchMode === 'classic' || parsed.quickSearchMode === 'mini'
+          ? parsed.quickSearchMode
+          : DEFAULT_SETTINGS.quickSearchMode,
       launchAtLogin:
         typeof parsed.launchAtLogin === 'boolean'
           ? parsed.launchAtLogin

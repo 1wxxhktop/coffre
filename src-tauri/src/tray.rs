@@ -11,7 +11,6 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub const TRAY_ID: &str = "main-tray";
-pub const EVENT_QUICK_SEARCH: &str = "coffre:quick-search";
 pub const EVENT_GENERATOR: &str = "coffre:tray-generator";
 pub const EVENT_LOCK: &str = "coffre:tray-lock";
 
@@ -111,8 +110,10 @@ fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
         "open" => show_main_window(app),
         "search" => {
-            show_main_window(app);
-            let _ = app.emit(EVENT_QUICK_SEARCH, ());
+            // U23 : l’entrée de recherche suit le mode choisi dans les
+            // réglages (mini-fenêtre par défaut, ancien comportement en
+            // option), comme le raccourci global.
+            crate::quick_window::activate(app);
         }
         "generator" => {
             show_main_window(app);

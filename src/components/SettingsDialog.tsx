@@ -1210,6 +1210,31 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                         "Coffre démarre verrouillé et masqué ; ouvrez-le depuis la barre de menus.",
                       )}
                     </p>
+
+                    <label className="field field--full">
+                      <span className="field__label">
+                        {tt("Recherche rapide (raccourci global)")}
+                      </span>
+                      <select
+                        className="input"
+                        value={settings.quickSearchMode}
+                        onChange={(event) =>
+                          updateSettings({
+                            quickSearchMode: event.target.value as 'mini' | 'classic',
+                          })
+                        }
+                      >
+                        <option value="mini">{tt("Mini-fenêtre")}</option>
+                        <option value="classic">
+                          {tt("Fenêtre principale (ancien comportement)")}
+                        </option>
+                      </select>
+                      <span className="field__hint">
+                        {tt(
+                          "La mini-fenêtre cherche et copie sans quitter votre application actuelle ; après une copie, elle reste ouverte pour une seconde copie.",
+                        )}
+                      </span>
+                    </label>
                   </section>
                 )}
 

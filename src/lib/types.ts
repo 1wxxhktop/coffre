@@ -713,6 +713,12 @@ export interface AppSettings {
   lockOnSleep: boolean
   /** Desktop : garder l’application dans la barre de menus à la fermeture. */
   trayKeepOnClose: boolean
+  /**
+   * Desktop : comportement du raccourci global de recherche rapide.
+   * 'mini' (défaut U23) ouvre la mini-fenêtre ; 'classic' ramène la fenêtre
+   * principale et focalise sa recherche. Énumération non secrète.
+   */
+  quickSearchMode: 'mini' | 'classic'
   /** Desktop : démarrer Coffre à l’ouverture de session, verrouillé et masqué. */
   launchAtLogin: boolean
   /** Durée de conservation de la corbeille ; 0 = jamais purger automatiquement. */
@@ -787,6 +793,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lockOnSystemLock: true,
   lockOnSleep: true,
   trayKeepOnClose: true,
+  quickSearchMode: 'mini',
   launchAtLogin: false,
   trashRetentionDays: 30,
   generatorHistoryRetentionDays: 7,

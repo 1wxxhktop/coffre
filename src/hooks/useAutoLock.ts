@@ -1,4 +1,8 @@
 import { useEffect, useRef } from 'react'
+import {
+  isQuickWindowVisibleForBlurLock,
+  shouldLockOnMainBlur,
+} from '../lib/quickSearch'
 
 /**
  * Verrouille automatiquement le coffre après une période d’inactivité et,
@@ -54,7 +58,10 @@ export function useAutoLock(
     }
 
     const onBlur = () => {
-      if (lockOnFocusLoss) lock()
+      // U23 : pendant que la mini-fenêtre est visible, le blur de la
+      // fenêtre principale ne verrouille pas (sinon ouvrir la mini depuis
+      // main focalisée verrouillerait immédiatement).
+      if (shouldLockOnMainBlur(lockOnFocusLoss, isQuickWindowVisibleForBlurLock())) lock()
     }
 
     // L’utilisation de l’extension (recherche, remplissage, détails…)

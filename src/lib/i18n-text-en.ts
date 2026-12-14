@@ -635,6 +635,12 @@ export const EN_TEXT: Record<string, string> = {
   'Masquer le mot de passe': 'Hide password',
   'Modifier': 'Edit',
   'Mot de passe': 'Password',
+  'copié': 'copied',
+  'Recherche rapide (raccourci global)': 'Quick search (global shortcut)',
+  'Mini-fenêtre': 'Mini window',
+  'Fenêtre principale (ancien comportement)': 'Main window (previous behaviour)',
+  'La mini-fenêtre cherche et copie sans quitter votre application actuelle ; après une copie, elle reste ouverte pour une seconde copie.':
+    'The mini window searches and copies without leaving your current app; after a copy, it stays open for a second copy.',
   'Mot de passe à changer': 'Password to change',
   'Nom': 'Last name',
   'Nom complet': 'Full name',

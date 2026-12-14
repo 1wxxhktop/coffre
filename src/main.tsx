@@ -39,6 +39,27 @@ document.documentElement.style.colorScheme = initialTheme
 // premier rendu pour ne montrer aucun flash en français. En cas d'échec,
 // l'application démarre en français plutôt que de rester bloquée.
 async function start(): Promise<void> {
+  // U23 : la mini-fenêtre arrive avec ?window=quick. Elle ne monte ni
+  // VaultProvider ni le déchiffrement : seul le thème et la langue des
+  // réglages existants sont lus.
+  if (new URLSearchParams(window.location.search).get('window') === 'quick') {
+    const [{ SettingsProvider }, { I18nProvider }, { QuickWindow }] =
+      await Promise.all([
+        import('./state/SettingsProvider'),
+        import('./state/I18nProvider'),
+        import('./components/QuickWindow'),
+      ])
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <SettingsProvider>
+          <I18nProvider>
+            <QuickWindow />
+          </I18nProvider>
+        </SettingsProvider>
+      </StrictMode>,
+    )
+    return
+  }
   let launchLanguage = initialSettings.language
   try {
     await loadLocale(launchLanguage)

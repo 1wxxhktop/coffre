@@ -25,6 +25,7 @@ mod blob_store;
 mod bridge;
 mod extension_store;
 mod lan_sync;
+mod quick_window;
 mod session_watch;
 mod ssh_agent;
 mod sync_store;
@@ -817,6 +818,7 @@ pub fn run() {
         .manage(StartupState {
             hidden: started_hidden,
         })
+        .manage(quick_window::QuickWindowState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(NavigationGuard)
@@ -913,6 +915,9 @@ pub fn run() {
             startup_is_hidden,
             tray::tray_set_language,
             tray::tray_set_keep_on_close,
+            quick_window::quick_set_mode,
+            quick_window::quick_hide,
+            quick_window::quick_ready,
             updater::updater_info,
             updater::updater_check,
             updater::updater_download,
@@ -958,17 +963,16 @@ pub fn run() {
                     }
                     if event.state == ShortcutState::Pressed && shortcut == &quick_search_shortcut()
                     {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.unminimize();
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                        let _ = app.emit("coffre:quick-search", ());
+                        // U23 : le mode choisi dans les réglages fait foi
+                        // (mini-fenêtre par défaut, ancien comportement en
+                        // option). Voir quick_window::activate.
+                        quick_window::activate(app);
                     }
                 })
                 .build(),
         )
         .on_window_event(|window, event| {
+            quick_window::handle_window_event(window.app_handle(), window.label(), event);
             if window.label() != "main" {
                 return;
             }

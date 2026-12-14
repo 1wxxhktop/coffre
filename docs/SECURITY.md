@@ -2259,6 +2259,68 @@ depuis Android.
   laissé déverrouillé en arrière-plan. Un appareil rooté ou un outil
   privilégié peut contourner les protections du système.
 
+### 2.33 Mini-fenêtre d’accès rapide (U23, desktop)
+
+Le raccourci global de recherche rapide (macOS ⌘⇧Espace, ailleurs
+Ctrl+Shift+Espace) ouvre par défaut une seconde fenêtre Tauri « quick »,
+créée à la demande par Rust. Le réglage « Recherche rapide » des réglages
+existants (énumération non secrète `mini` / `classic`) conserve l’ancien
+comportement en option : fenêtre principale au premier plan, recherche
+focalisée.
+
+- **Isolation.** La mini-fenêtre est une surface non digne de confiance :
+  elle ne détient ni session déverrouillée, ni copie du coffre, ni secret.
+  Sa capacité dédiée (`src-tauri/capabilities/quick.json`, vérifiée par
+  `scripts/check-tauri-commands.mjs`) se limite aux événements du pont et
+  au masquage/à la fermeture de sa propre fenêtre ; elle refuse coffre,
+  presse-papiers, trousseau, biométrie, pont natif et mises à jour. La
+  fenêtre principale demeure le seul détenteur des secrets.
+- **Pont ciblé, zéro secret.** Recherche, copie, déverrouillage par mot de
+  passe maître et biométrie sont délégués à la fenêtre principale par
+  événements adressés à une seule fenêtre (`coffre:quick-*`). La
+  mini-fenêtre ne reçoit que des métadonnées affichées (titre, type,
+  identifiant, adresse — la même règle que l’index de la palette) et un
+  libellé de copie ; elle ne renvoie qu’une requête tapée, un identifiant
+  d’élément avec la nature du champ, ou le mot de passe maître une seule
+  fois pour le déverrouillage sur place (effacé dès l’envoi, jamais
+  journalisé ni renvoyé). La copie passe par le circuit existant de la
+  fenêtre principale, effacement différé réglable compris.
+- **Verrouillage conjoint.** Tout verrouillage de la session purge et
+  masque la mini-fenêtre (numéro d’époque de session : les réponses d’une
+  époque révolue sont rejetées). La perte de focus de la mini-fenêtre la
+  masque et l’efface ; elle ne verrouille le coffre que si le réglage
+  « verrouiller à la perte de focus » est actif.
+- **Première ouverture et purge avant masquage.** À la première
+  création, la fenêtre n'est affichée qu'après la préparation de
+  l'interface (elle la notifie au montage et demande l'état courant
+  `locked`/époque au pont) ; un repli borné affiche quand même au bout
+  du délai si la préparation tarde. Échap purge mot de passe saisi,
+  requête et métadonnées affichées avant le masquage côté interface ;
+  sur une demande de fermeture interceptée ou une perte de focus, Rust
+  émet la purge avant de masquer — résidu : aucun acquittement
+  synchrone n'est possible, la WebView masquée purge à réception et la
+  réinitialisation à la réouverture sert de filet. Ouvrir la
+  mini-fenêtre depuis la fenêtre principale focalisée n'entraîne pas
+  le verrouillage au blur de celle-ci (exemption tant que la mini est
+  visible) ; avant la première synchronisation du réglage de mode,
+  le raccourci retombe sur l'ancien comportement plutôt que d'ouvrir
+  la mini à tort.
+- **Réponses datées.** Chaque requête de la mini-fenêtre porte un
+  identifiant incrémental que le pont renvoie dans l'état ; une réponse
+  périmée de même époque est rejetée côté mini.
+- **Après copie.** La fenêtre reste ouverte pour une seconde copie
+  (arbitrage mainteneur, contraire à la fermeture immédiate de la fiche
+  initiale) : seul un bref retour « copié » s’affiche.
+- **Captures partagées.** La fenêtre est créée avec la protection de
+  contenu demandée (`content-protected`) là où le système l’honore
+  (macOS, Windows selon la version de Tauri épinglée) ; ailleurs, elle
+  dégrade proprement et continue de fonctionner sans cette protection.
+  La protection portable reste comportementale : brève, effacée à la
+  perte de focus et au verrouillage, aucun secret affiché.
+- **Limites.** Une WebView masquée réutilisée subsiste après le premier
+  affichage (création à la demande, aucune surface au repos avant) ; les
+  métadonnées affichées (identifiant et adresse, comme la palette)
+  restent visibles par-dessus l’épaule pendant la fenêtre ouverte.
 ## 3. Stockage local
 
 ### 3.1 Application desktop (Tauri)
