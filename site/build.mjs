@@ -48,16 +48,37 @@ for (const page of MANIFEST.pages) {
 
 // ---------- utilitaires texte ----------
 
-const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+
+function escapeWith(text, escapeQuote) {
+  let out = ''
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (ch === '&') {
+      const entity = /^&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);/.exec(text.slice(i, i + 34))
+      if (entity) {
+        out += entity[0]
+        i += entity[0].length - 1
+      } else {
+        out += '&amp;'
+      }
+    } else if (ch === '"' && escapeQuote) {
+      out += '&quot;'
+    } else if (HTML_ESCAPES[ch]) {
+      out += HTML_ESCAPES[ch]
+    } else {
+      out += ch
+    }
+  }
+  return out
+}
 
 function escapeHtml(text) {
-  return text.replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)|<|>/g, (ch) => HTML_ESCAPES[ch])
+  return escapeWith(text, false)
 }
 
 function escapeAttr(text) {
-  return text.replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)|<|>|"/g, (ch) =>
-    ch === '"' ? '&quot;' : HTML_ESCAPES[ch],
-  )
+  return escapeWith(text, true)
 }
 
 class Slugger {
