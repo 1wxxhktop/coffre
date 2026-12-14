@@ -1694,6 +1694,19 @@ button.security-reuse__item:hover {
   box-shadow: 0 -2px 0 0 var(--accent);
 }
 
+.totp-qr-zone__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.totp-qr-zone--dragging {
+  border-radius: var(--radius-md);
+  outline: 2px dashed var(--border-3);
+  outline-offset: var(--space-2);
+}
+
 @media (max-width: 639px) {
   .detail-health {
     padding-left: var(--space-3);

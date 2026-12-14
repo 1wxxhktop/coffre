@@ -54,6 +54,7 @@ import {
 } from '../lib/autotypeSequence'
 import { DEFAULT_AUTOTYPE_SEQUENCE } from '../lib/autotype'
 import { TotpCode } from './TotpCode'
+import { TotpQrImagePicker } from './TotpQrImagePicker'
 import { ItemIcon } from './ItemIcon'
 import { useVault } from '../state/VaultProvider'
 import { useI18n } from '../state/I18nProvider'
@@ -344,6 +345,12 @@ export function ItemDialog({
   const [totpTyped, setTotpTyped] = useState<{ text: string; uri: string } | null>(
     null,
   )
+  // Aperçu (émetteur/compte) du dernier QR lu depuis une image : jamais
+  // persisté, seulement affiché jusqu’à la prochaine saisie manuelle.
+  const [totpQrPreview, setTotpQrPreview] = useState<{
+    issuer: string
+    account: string
+  } | null>(null)
   const [generatorTarget, setGeneratorTarget] = useState<
     'item' | { fieldId: string } | null
   >(null)
@@ -1918,7 +1925,18 @@ export function ItemDialog({
                     </span>
                   </div>
 
-                  <label className="field field--full">
+                  <TotpQrImagePicker
+                    preview={totpQrPreview}
+                    onExtracted={(extracted) => {
+                      setTotpTyped(null)
+                      setTotpQrPreview({
+                        issuer: extracted.issuer,
+                        account: extracted.account,
+                      })
+                      patch({ totp: extracted.uri })
+                    }}
+                  >
+                  <label className="field">
                     <span className="field__label">{tt('Clé TOTP (2FA)')}</span>
                     <input
                       className="input input--mono"
@@ -1928,6 +1946,7 @@ export function ItemDialog({
                           : totpInputValue(draft.totp)
                       }
                       onChange={(event) => {
+                        setTotpQrPreview(null)
                         const text = event.target.value
                         const uri = normalizeTotpUri(text, draft.title, draft.username)
                         setTotpTyped({ text, uri })
@@ -1952,6 +1971,7 @@ export function ItemDialog({
                     )}
                     {isTotpUri(draft.totp) && <TotpCode uri={draft.totp} compact />}
                   </label>
+                  </TotpQrImagePicker>
 
                   <label className="field field--full">
                     <span className="field__label">
