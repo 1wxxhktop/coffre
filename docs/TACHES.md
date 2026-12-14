@@ -220,7 +220,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | S01 | Sync WebDAV | P1 | 0.19.0 | L | Livré | #224 ; non publié. Phase 1 (#183) ; tranche 1 #221 (blobs + reprise après coupure) ; tranche 2 #224 (conflit avancé, disque plein, ancien appareil sur vrai serveur local) ; reste : rejeu avec un binaire historique réel en recette (§7, mainteneur) |
 | S02 | Sync S3-compatible | P1 | 0.19 | L | À faire | — |
 | S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
-| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | — |
+| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | PR #232 (brouillon) ; note de conception, en attente des réponses Q1–Q10 du mainteneur |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M | À faire | — |
 | S06 | Coffres partagés famille | P1 | — | L | Bloqué | Attend S16 |
 | S07 | Rôles et permissions | P1 | — | L | Bloqué | Attend S16 |
@@ -367,7 +367,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
-| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228, #229 ; tranches 1 lecture et 2 édition livrées en PR (refactors mécaniques sans changement visible), reste historique et écriture des pièces jointes |
+| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228, #229, #233 ; tranches 1 lecture, 2 édition et 3 écriture des pièces jointes livrées en PR (refactors mécaniques sans changement visible), reste historique (tranche suivante) |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |

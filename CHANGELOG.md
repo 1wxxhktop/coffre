@@ -15,6 +15,20 @@
   `docs/SECURITY.md` pointait vers une ancre inexistante
   (`#52-sauvegarde-locale` → `#52-sauvegardes-locales`). Aucun format modifié.
 
+- Découpage de « ItemDialog.tsx », bloc écriture des pièces jointes (O12, troisième PR ;
+  refactor mécanique, aucun changement visible) : l’ajout borné (5 Mo par fichier,
+  10 par élément, 25 Mo au total), la suppression confirmée (le blob n’est retiré
+  qu’après l’écriture signée réussie), l’ajout de document volumineux chiffré,
+  l’aperçu en mémoire et le téléchargement passent dans
+  « src/components/useItemAttachments.ts » et « src/components/ItemAttachmentDialogs.tsx ».
+  Mêmes DOM, mêmes classes, mêmes libellés : seul l’endroit du code change.
+  « ItemDialog.tsx » passe de 1881 à 1634 lignes et reste l’orchestrateur (il fournit
+  l’élément courant, le brouillon et les fonctions du VaultProvider ; « blobStore » et
+  le VaultProvider sont appelés avec les mêmes paramètres et le même ordre).
+  Reste pour O12 : l’historique, en tranche suivante nommée explicitement.
+  Aucun format modifié.
+
+
 - Parcours complet sans souris (U29) : un nouveau parcours e2e rejoue au
   clavier seul (Tab, flèches, Entrée, Échap, frappe — aucun clic) la création
   d’un coffre, l’ajout, la recherche, la copie, la modification, la
