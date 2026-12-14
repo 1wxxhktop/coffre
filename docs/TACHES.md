@@ -367,7 +367,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | À faire | — |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
-| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228 ; tranche 1 lecture livrée en PR, reste édition/pièces jointes/historique |
+| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228 ; tranche 1 lecture livrée ; tranche 2 édition mesurée avant extraction (`ItemDialog.tsx` 3 519 lignes, fragment d’édition 1 459 lignes, champs titre/coffre/étiquettes, boutons enregistrer/annuler, saisie des champs personnalisés), reste historique et écriture des pièces jointes |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |
