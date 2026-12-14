@@ -61,6 +61,20 @@ async function dispatch(page: Page, event: string, payload: unknown): Promise<vo
   )
 }
 
+async function waitListener(page: Page, event: string): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((name) => {
+        const scope = window as unknown as Record<string, unknown>
+        const registry = scope.__quickTest as {
+          listeners: Array<{ event: string }>
+        }
+        return registry.listeners.some((entry) => entry.event === name)
+      }, event),
+    )
+    .toBe(true)
+}
+
 async function emitted(page: Page): Promise<Array<{ event: string; payload: never }>> {
   return page.evaluate(() => {
     const scope = window as unknown as Record<string, unknown>
@@ -166,8 +180,10 @@ test.describe('mini-fenêtre d’accès rapide (IPC simulé, headless)', () => {
     await installTauriStub(page)
     await page.setViewportSize({ width: 680, height: 440 })
     await page.goto('/?window=quick')
+    await waitListener(page, 'coffre:quick-opened')
 
     await dispatch(page, 'coffre:quick-opened', {})
+    await waitListener(page, 'coffre:quick-results')
     await dispatch(page, 'coffre:quick-results', {
       epoch: 99,
       requestId: 0,
@@ -191,6 +207,7 @@ test.describe('mini-fenêtre d’accès rapide (IPC simulé, headless)', () => {
       .toBe(true)
     await expect(password).toHaveValue('')
 
+    await waitListener(page, 'coffre:quick-unlock-error')
     await dispatch(page, 'coffre:quick-unlock-error', {})
     await expect(page.getByText('Mot de passe incorrect')).toBeVisible()
   })
