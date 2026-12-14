@@ -220,7 +220,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | S01 | Sync WebDAV | P1 | 0.19.0 | L | Livré | #224 ; non publié. Phase 1 (#183) ; tranche 1 #221 (blobs + reprise après coupure) ; tranche 2 #224 (conflit avancé, disque plein, ancien appareil sur vrai serveur local) ; reste : rejeu avec un binaire historique réel en recette (§7, mainteneur) |
 | S02 | Sync S3-compatible | P1 | 0.19 | L | À faire | — |
 | S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
-| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | — |
+| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | PR #232 (brouillon) ; note de conception, en attente des réponses Q1–Q10 du mainteneur |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M | À faire | — |
 | S06 | Coffres partagés famille | P1 | — | L | Bloqué | Attend S16 |
 | S07 | Rôles et permissions | P1 | — | L | Bloqué | Attend S16 |
