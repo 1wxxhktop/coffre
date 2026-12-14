@@ -48,7 +48,18 @@
   l’orchestrateur (état, sauvegarde, édition inchangés). Reste pour O12 :
   édition, écriture des pièces jointes et historique, en PR suivantes.
 
-
+- Découpage de « ItemDialog.tsx », bloc édition (O12, deuxième PR ; refactor mécanique,
+  aucun changement visible) : le formulaire d’édition — les champs de chaque type
+  d’élément, la rangée « Je me connecte avec » (A18), les champs personnalisés éditables
+  et leurs lignes de secret, les notes, les éléments associés et les boutons
+  enregistrer/annuler — passe dans « src/components/ItemEditForm.tsx » et
+  « src/components/ItemEditActions.tsx ». Même DOM, mêmes classes, mêmes libellés :
+  seul l’endroit du code change. « ItemDialog.tsx » passe de 3 519 à 1 843 lignes et
+  reste l’orchestrateur (état du brouillon, sauvegarde, écriture des pièces jointes et
+  historique inchangés dans leurs responsabilités ; les fonctions d’écriture des pièces
+  jointes restent dans « ItemDialog », seul leur rendu dans le formulaire est déplacé).
+  Reste pour O12 : l’historique et l’écriture des pièces jointes, en tranche suivante
+  nommée explicitement.
 
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
