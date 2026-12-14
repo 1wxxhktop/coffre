@@ -365,7 +365,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
-| O01 | Site docs | P1 | 0.19 | M | À faire | — |
+| O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228, #229 ; tranches 1 lecture et 2 édition livrées en PR (refactors mécaniques sans changement visible), reste historique et écriture des pièces jointes |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
@@ -631,11 +631,6 @@ secrets que nécessaire dans le cache ; suggestions dans le clavier.
 
 **À faire** : séparer par domaine, sans changement de comportement. Ces fichiers
 portent des secrets : petites PR, tests d’abord.
-
-#### O01 — Site de documentation
-
-**À faire** : installer, migrer, synchroniser, récupérer, dépanner. Hébergement
-gratuit, sans traceur, contenu tiré de `docs/`. **Accord** avant publication.
 
 #### C01 et C13 — Dossiers et archivage
 
