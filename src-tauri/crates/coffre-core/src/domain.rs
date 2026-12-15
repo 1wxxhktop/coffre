@@ -1,35 +1,178 @@
 //! Correspondance de domaines pour le remplissage et les extensions natives.
 //!
-//! La règle reprend exactement `loginAllowsHost` côté TypeScript et lit la même
-//! liste de suffixes publics (`src/lib/public-suffixes.json`). Elle ne renvoie
-//! jamais de secret.
+//! La règle reprend exactement `loginAllowsHost` côté TypeScript et lit le
+//! même jeu Public Suffix List généré (`src/lib/public-suffix-list.json`,
+//! MPL-2.0, voir NOTICE) avec le même algorithme complet que
+//! `src/lib/publicSuffix.ts` : règles normales, jokers et exceptions, plus
+//! la règle par défaut pour les TLD inconnus. Elle ne renvoie jamais de secret.
 
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::OnceLock;
 
+use serde::Deserialize;
 use url::Url;
 
-const PUBLIC_SUFFIXES_JSON: &str = include_str!("../../../../src/lib/public-suffixes.json");
+const PUBLIC_SUFFIX_LIST_JSON: &str = include_str!("../../../../src/lib/public-suffix-list.json");
 
-fn public_suffixes() -> &'static HashSet<String> {
-    static SUFFIXES: OnceLock<HashSet<String>> = OnceLock::new();
-    SUFFIXES.get_or_init(|| serde_json::from_str(PUBLIC_SUFFIXES_JSON).unwrap_or_default())
+#[derive(Deserialize)]
+struct SuffixListFile {
+    rules: Vec<String>,
+}
+
+struct RuleSets {
+    normal: HashSet<String>,
+    wildcard: HashSet<String>,
+    exception: HashSet<String>,
+}
+
+/// Forme punycode d'un corps de règle Unicode : la liste officielle est en
+/// Unicode alors que les hôtes arrivent souvent en punycode. Les deux formes
+/// sont rangées pour rendre la correspondance insensible à l'écriture.
+fn punycode_form(body: &str) -> Option<String> {
+    if body.is_ascii() {
+        return None;
+    }
+    let hostname = Url::parse(&format!("https://{body}"))
+        .ok()?
+        .host_str()?
+        .to_string();
+    let hostname = hostname.trim_end_matches('.').to_string();
+    (hostname != body).then_some(hostname)
+}
+
+fn build_rule_sets(rules: &[String]) -> RuleSets {
+    let mut sets = RuleSets {
+        normal: HashSet::new(),
+        wildcard: HashSet::new(),
+        exception: HashSet::new(),
+    };
+    for rule in rules {
+        let lowered = rule.to_lowercase();
+        let (target, body) = if let Some(body) = lowered.strip_prefix('!') {
+            (&mut sets.exception, body.to_string())
+        } else if let Some(body) = lowered.strip_prefix("*.") {
+            (&mut sets.wildcard, body.to_string())
+        } else {
+            (&mut sets.normal, lowered.clone())
+        };
+        target.insert(body.clone());
+        if let Some(punycode) = punycode_form(&body) {
+            target.insert(punycode);
+        }
+    }
+    sets
+}
+
+fn rule_sets() -> &'static RuleSets {
+    static SETS: OnceLock<RuleSets> = OnceLock::new();
+    SETS.get_or_init(|| {
+        serde_json::from_str::<SuffixListFile>(PUBLIC_SUFFIX_LIST_JSON)
+            .map(|file| build_rule_sets(&file.rules))
+            .unwrap_or_else(|_| build_rule_sets(&[]))
+    })
 }
 
 fn normalize_host(host: &str) -> String {
     host.trim_start_matches('[')
         .trim_end_matches(']')
         .trim_end_matches('.')
-        .to_ascii_lowercase()
+        .to_lowercase()
 }
 
 pub(crate) fn is_ip_address(host: &str) -> bool {
     host.parse::<IpAddr>().is_ok()
 }
 
+/// Étiquettes de correspondance : forme canonique punycode quand l'hôte
+/// contient des caractères non ASCII, forme brute sinon. Le nombre
+/// d'étiquettes est invariant, le résultat est découpé dans les étiquettes
+/// d'origine pour conserver la forme saisie.
+fn match_labels(host: &str) -> Vec<String> {
+    let value = normalize_host(host);
+    if value.is_empty() {
+        return Vec::new();
+    }
+    let candidate = if value.is_ascii() {
+        value.clone()
+    } else {
+        Url::parse(&format!("https://{value}"))
+            .ok()
+            .and_then(|url| url.host_str().map(normalize_host))
+            .unwrap_or(value)
+    };
+    candidate
+        .split('.')
+        .filter(|label| !label.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn source_labels(host: &str) -> Vec<String> {
+    normalize_host(host)
+        .split('.')
+        .filter(|label| !label.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Nombre d'étiquettes du suffixe public : règle la plus longue qui
+/// correspond, l'exception l'emportant à égalité, sinon la dernière
+/// étiquette (règle par défaut « * »).
+fn public_suffix_label_count(labels: &[String]) -> usize {
+    let sets = rule_sets();
+    for index in 0..labels.len() {
+        let suffix = labels[index..].join(".");
+        if sets.exception.contains(&suffix) {
+            return labels.len() - index - 1;
+        }
+        if sets.normal.contains(&suffix) {
+            return labels.len() - index;
+        }
+        if index + 1 < labels.len() && sets.wildcard.contains(&labels[index + 1..].join(".")) {
+            return labels.len() - index;
+        }
+    }
+    1
+}
+
+/// Vrai si l'hôte lui-même est un suffixe public produit par une règle
+/// (normale exacte, ou une étiquette devant un corps de joker). Une
+/// exception n'est pas un suffixe public ; la règle par défaut ne suffit pas.
 pub(crate) fn is_public_suffix(host: &str) -> bool {
-    public_suffixes().contains(host)
+    let value = normalize_host(host);
+    if value.is_empty() || is_ip_address(&value) || value == "localhost" {
+        return false;
+    }
+    let labels = match_labels(host);
+    let joined = labels.join(".");
+    let sets = rule_sets();
+    if sets.exception.contains(&joined) {
+        return false;
+    }
+    if sets.normal.contains(&joined) {
+        return true;
+    }
+    labels.len() >= 2 && sets.wildcard.contains(&labels[1..].join("."))
+}
+
+/// Suffixe public d'un hôte selon la PSL, règle par défaut comprise, ou
+/// `None` pour une entrée vide, une IP ou localhost.
+pub fn public_suffix(host: &str) -> Option<String> {
+    let value = normalize_host(host);
+    if value.is_empty() || is_ip_address(&value) || value == "localhost" {
+        return None;
+    }
+    let labels = match_labels(host);
+    if labels.is_empty() {
+        return None;
+    }
+    let count = public_suffix_label_count(&labels);
+    if count == 0 {
+        return None;
+    }
+    let original = source_labels(host);
+    Some(original[original.len().saturating_sub(count)..].join("."))
 }
 
 /// Domaine enregistrable (eTLD+1), ou `None` pour une IP, `localhost`, un hôte
@@ -39,16 +182,16 @@ pub fn registrable_domain(host: &str) -> Option<String> {
     if value.is_empty() || is_ip_address(&value) || value == "localhost" || !value.contains('.') {
         return None;
     }
-    let labels: Vec<&str> = value.split('.').collect();
-    for index in 0..labels.len() {
-        if public_suffixes().contains(&labels[index..].join(".")) {
-            if index == 0 {
-                return None;
-            }
-            return Some(labels[index - 1..].join("."));
-        }
+    let labels = match_labels(host);
+    if labels.len() <= 1 {
+        return None;
     }
-    Some(labels[labels.len() - 2..].join("."))
+    let count = public_suffix_label_count(&labels);
+    if count >= labels.len() {
+        return None;
+    }
+    let original = source_labels(host);
+    Some(original[original.len().saturating_sub(count + 1)..].join("."))
 }
 
 fn looks_like_scheme(value: &str) -> bool {
@@ -168,6 +311,58 @@ mod tests {
         assert_eq!(registrable_domain("github.io"), None);
         assert_eq!(registrable_domain("localhost"), None);
         assert_eq!(registrable_domain("127.0.0.1"), None);
+    }
+
+    #[derive(serde::Deserialize)]
+    struct PslVectors {
+        cases: Vec<PslCase>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct PslCase {
+        host: String,
+        #[serde(rename = "publicSuffix")]
+        public_suffix: Option<String>,
+        #[serde(rename = "registrableDomain")]
+        registrable_domain: Option<String>,
+        #[serde(rename = "isPublicSuffix")]
+        is_public_suffix: bool,
+        note: String,
+    }
+
+    #[test]
+    fn suit_les_vecteurs_psl_typescript() {
+        let path = format!(
+            "{}/../../../test-vectors/public-suffix.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let vectors: PslVectors =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("vecteurs lisibles"))
+                .expect("vecteurs valides");
+        assert!(vectors.cases.len() >= 30);
+        for case in &vectors.cases {
+            assert_eq!(
+                registrable_domain(&case.host).as_deref(),
+                case.registrable_domain.as_deref(),
+                "{} ({}) : domaine enregistrable",
+                case.host,
+                case.note
+            );
+            assert_eq!(
+                public_suffix(&case.host).as_deref(),
+                case.public_suffix.as_deref(),
+                "{} ({}) : suffixe public",
+                case.host,
+                case.note
+            );
+            assert_eq!(
+                is_public_suffix(&case.host),
+                case.is_public_suffix,
+                "{} ({}) : est un suffixe public",
+                case.host,
+                case.note
+            );
+        }
     }
 
     #[test]
