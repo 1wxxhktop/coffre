@@ -856,6 +856,62 @@ et `e2e/trash-history.spec.ts` reste vert. L’archivage reste à faire,
 bloqué sur la décision de format C13 ; la ligne du § 4 ne passe donc
 pas à « Livré » dans cette PR.
 
+#### C10 — Historique de versions avec diff visuel
+
+**État des lieux (vérifié sur origin/main 635e4d5, avant tout code).**
+L’historique existe déjà et cette fiche ne change ni le format ni la
+création des versions : `HistoryDialog.tsx` liste les versions
+déchiffrées à l’ouverture via `getItemVersions` (`listItemVersions`
+dans `vault.ts`, 20 dernières au plus, `MAX_ITEM_VERSIONS`), chacune
+montrant titre, type et date de remplacement, avec un bouton
+« Restaurer » gardé par `ConfirmDialog` (`restoreItemVersion` reste
+la seule porte d’écriture). Un instantané est un `ItemContent`
+(`VaultItem` sans `id` / `vaultId` / `createdAt` / `updatedAt`) :
+tous les champs de l’élément (titre, identifiant, mot de passe,
+adresses, TOTP, note, champs personnalisés, étiquettes, favori, dates,
+pièces jointes en métadonnées) y sont présents tels quels.
+`versionFingerprint` exclut `favorite`, `syncConflict` et
+`pinnedAt` : les changer ne crée pas de version, mais un diff peut
+encore les montrer entre une version et l’état actuel. Le dialogue ne
+montre aujourd’hui **aucun diff** : pour savoir ce qui a changé,
+l’utilisateur doit restaurer (et risquer l’écriture) ou comparer de
+mémoire. La résolution de conflit de synchronisation calcule déjà des
+lignes champ par champ (`conflictFieldRows`) et masque les secrets
+(`SENSITIVE_KEY`, masque `••••••••`, mot de passe des URL masqué)
+dans `ConflictResolutionDialog.tsx` ; les champs personnalisés
+suivent `isSecretFieldType` (`hidden`, `password`, `pin`,
+`totp`, `card`).
+
+**À faire.** Dans le dialogue d’historique, sélectionner une version
+affiche son diff visuel **en lecture seule** contre l’élément courant :
+champs ajoutés (présents dans l’élément actuel, absents de la version),
+retirés (l’inverse) et modifiés, regroupés par kind puis libellé de
+champ existant (titre, identifiant, mot de passe, adresse, note, TOTP,
+champs personnalisés par leur libellé propre, étiquettes, favori, dates
+utiles, et les autres champs des types d’éléments). La logique est un
+module pur séparé de l’interface (`src/lib/historyDiff.ts`) :
+`diffItemVersions(previous, current)` renvoie des entrées typées
+(`added` / `removed` / `modified`, `before` / `after`, drapeau
+secret). Les valeurs non secrètes s’affichent avant/après ; les secrets
+(mot de passe et TOTP de connexion, numéro/CVC/PIN de carte, IBAN et
+numéro de compte bancaires, clés privées et secrets d’API/licence,
+codes de secours, champs personnalisés de type secret au sens de
+`isSecretFieldType`, champs inconnus au nom sensible) ne sont **jamais**
+sérialisés dans le diff : seul l’état modifié compte, l’interface
+affiche un masque. Les mots de passe éventuels dans une URL affichée
+sont masqués en gardant l’hôte. Les pièces jointes se comparent par
+nom et taille uniquement, sans contenu. La restauration existante est
+inchangée : le diff n’écrit rien et la confirmation actuelle reste la
+seule porte.
+
+**Terminé quand** : le diff visuel des trois cas (ajouté, retiré,
+modifié) est prouvé en unitaire (`historyDiff` : modifié, ajouté,
+retiré, secret masqué des deux côtés, aucune différence = liste vide,
+pièces jointes par nom/taille) et en e2e headless (modifier un élément,
+ouvrir l’historique, sélectionner l’ancienne version, ancienne valeur
+non secrète visible et mot de passe masqué, restauration toujours
+fonctionnelle), sans changement de format `.coffre`.
+
 ### Reprises des anciens plans et des audits
 
 #### M09 — Pont natif Windows
