@@ -20,6 +20,7 @@ import {
 } from './crypto'
 import { parseItemContent } from './vault'
 import { decodeSecretWords, encodeSecretWords } from './shamir'
+import type { ShareRole } from './sharing'
 import type { ItemContent, Sealed, VaultItem } from './types'
 
 export const OFFLINE_SHARE_FORMAT = 'coffre-share'
@@ -187,11 +188,31 @@ function parseShareFile(text: string): OfflineShareFile {
   }
 }
 
-/** Prépare un partage chiffré ; la clé est retournée séparément. */
+/**
+ * Prépare un partage chiffré ; la clé est retournée séparément.
+ *
+ * S07 : le rôle de la session sur le coffre de l’élément doit être passé
+ * explicitement — absent ou « read », la création est refusée
+ * applicativement (un adolescent en écriture reste autorisé à partager
+ * ponctuellement). Ce
+ * refus n'est pas cryptographique : il vaut pour le client honnête, comme
+ * le refus d'écriture d'un membre en lecture seule.
+ */
 export async function createOfflineShare(
   item: VaultItem,
   expiresAt?: string,
+  options?: { vaultRole?: ShareRole },
 ): Promise<CreatedOfflineShare> {
+  if (!options?.vaultRole) {
+    throw new OfflineShareError(
+      'Rôle du coffre requis pour créer un partage ponctuel.',
+    )
+  }
+  if (options.vaultRole === 'read') {
+    throw new OfflineShareError(
+      'Partage ponctuel refusé : ce coffre partagé est en lecture seule.',
+    )
+  }
   let expiration: string | undefined
   if (expiresAt) {
     const timestamp = Date.parse(expiresAt)

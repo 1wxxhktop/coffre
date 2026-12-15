@@ -220,13 +220,13 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | S01 | Sync WebDAV | P1 | 0.19.0 | L | Livré | #224 ; non publié. Phase 1 (#183) ; tranche 1 #221 (blobs + reprise après coupure) ; tranche 2 #224 (conflit avancé, disque plein, ancien appareil sur vrai serveur local) ; reste : rejeu avec un binaire historique réel en recette (§7, mainteneur) |
 | S02 | Sync S3-compatible | P1 | 0.19 | L | À faire | — |
 | S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
-| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | PR #232 (brouillon) ; note de conception, en attente des réponses Q1–Q10 du mainteneur |
+| S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | Livré | #232 ; arbitrages Q1–Q10 du mainteneur validés le 15 décembre 2026 (note §5) |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M | À faire | — |
-| S06 | Coffres partagés famille | P1 | — | L | À faire | Tranche 1 (socle déclaratif, option A) : PR #235 (brouillon) ; reste : S07 rôles et promotion signée, S08 invitations QR/fichier, S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
-| S07 | Rôles et permissions | P1 | — | L | Bloqué | Attend S16 |
-| S08 | Invitations par fichier/QR/lien | P1 | — | M | Bloqué | Attend S16 |
-| S09 | Révocation et rotation de clé | P1 | — | L | Bloqué | Attend S16 |
-| S10 | Contact d’urgence | P1 | — | M | Bloqué | Attend S16 |
+| S06 | Coffres partagés famille | P1 | — | L | À faire | Tranche 1 livrée (#235, socle déclaratif, option A) ; tranche S07 : PR #238 ; reste : S08 invitations QR/fichier, S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
+| S07 | Rôles et permissions | P1 | 0.19.0 | L | Livré | #238 ; non publié. Choix du rôle à la génération, promotion/rétrogradation/déclaration adulte signées par l’administrateur épinglé, partage ponctuel refusé en lecture seule. Reste : S08 invitations QR/fichier, S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
+| S08 | Invitations par fichier/QR/lien | P1 | — | M | À faire | Séquence : après fusion de S07 (#238) ; QR/fichier, aucun lien (S16 §4) |
+| S09 | Révocation et rotation de clé | P1 | — | L | À faire | Séquence : après S08 ; guidage révocation et appareil perdu, rotation systématique (Q5) |
+| S10 | Contact d’urgence | P1 | — | M | À faire | Séquence : après S09 ; contact d’urgence familial, Shamir 2/3 si deux parents (Q6) |
 | S12 | Groupes et collections d’équipe | P2 | — | L | Plus tard | — |
 | S13 | Audit partagé et export | P2 | — | M | Plus tard | — |
 | S15 | Appareils et révocation à distance | P2 | — | M | Plus tard | — |
@@ -593,14 +593,6 @@ conflit, disque plein et ancien appareil. Plusieurs PR.
 
 **À faire** : guide, mot de passe d’application, messages d’erreur adaptés, test
 contre une instance locale. Dépend de S01.
-
-#### S16 — Conception du partage familial
-
-**À faire** : **un document, pas de code**. Invitations, rôles, retrait d’un
-membre, appareil perdu, contact d’urgence, conflits, compatibilité avec le
-partage actuel. Dire ce que le retrait **ne peut pas** reprendre.
-
-**Accord** : S06 à S10 ne commencent qu’après cette décision.
 
 ### Piste M — Android
 

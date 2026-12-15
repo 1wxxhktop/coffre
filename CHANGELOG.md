@@ -30,6 +30,22 @@
   invitations QR/fichier (S08), guidage de révocation et d’appareil perdu
   (S09), contact d’urgence familial (S10).
 
+- Rôles et promotion familiale (S07, tranche 2 de l’option A) : à la
+  génération d’un paquet de partage, l’administrateur épinglé choisit le
+  rôle des nouveaux membres (lecture seule par défaut, cohérent avec une
+  catégorie enfant ; un membre déjà connu garde son rôle signé existant
+  lors d’une régénération). Dans la section des liens familiaux,
+  l’administrateur seul peut « Promouvoir en adolescent », « Rétrograder »
+  ou « Déclarer adulte » : chaque geste émet un nouveau paquet complet
+  signé, avec le rôle réémis selon le mapping catégorie/rôle de S06 et la
+  catégorie mise à jour, que le membre importe pour adopter son nouveau
+  rôle ; un paquet signé par un autre administrateur reste refusé
+  (épinglage AUD-13). Le partage ponctuel d’un élément (.coffre-share) est
+  refusé quand le coffre partagé est en lecture seule et reste autorisé en
+  écriture (adolescent). Format .coffre toujours v4, paquet et bundle
+  toujours v1. Reste : invitations QR/fichier (S08), guidage de révocation
+  et d’appareil perdu (S09), contact d’urgence familial (S10).
+
 - Découpage de « ItemDialog.tsx », bloc historique des versions (O12, quatrième
   tranche ; refactor mécanique, aucun changement visible) : l’état d’ouverture
   de l’historique et le branchement du dialogue passent dans

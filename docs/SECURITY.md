@@ -2067,6 +2067,20 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   locaux, tandis que des métadonnées expéditeur sans champ `familyLinks`
   (ancien client) conservent les liens locaux ; format du fichier toujours
   v4, paquet et bundle toujours v1, aucun nouvel appel réseau ;
+- les rôles familiaux (S07) sont choisis à la génération du paquet
+  (lecture seule par défaut, écriture possible) : un nouveau membre reçoit
+  le rôle signé choisi, un membre déjà connu garde son rôle signé existant
+  lors d’une régénération. La promotion en adolescent, la rétrogradation en
+  enfant et la déclaration en adulte sont réservées à l’administrateur
+  épinglé et produisent un nouveau paquet complet signé (même clé de
+  coffre, rôle signé réémis pour le membre visé, catégorie mise à jour dans
+  familyLinks) ; à l’adoption, un paquet d’un autre administrateur reste
+  refusé (épinglage AUD-13, issuedBy et signature Ed25519 vérifiés contre
+  l’administrateur du paquet). Le partage ponctuel d’élément
+  (.coffre-share) est refusé applicativement quand la session du coffre
+  partagé est en lecture seule et reste possible en écriture (adolescent) :
+  refus du client honnête, pas une barrière cryptographique, comme les
+  autres refus d'écriture d'un membre en lecture seule ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le

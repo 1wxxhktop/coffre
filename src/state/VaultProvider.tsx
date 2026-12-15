@@ -76,6 +76,7 @@ import {
 } from '../lib/vault'
 import { deriveMasterKey, fromBase64, randomBytes, toBase64, wipe } from '../lib/crypto'
 import {
+  applyFamilyCategoryChange,
   familyCategoryRole,
   type FamilyCategory,
   type FamilyLink,
@@ -129,6 +130,7 @@ import {
   parsePublicSharingIdentity,
   publicSharingIdentity,
   type ShareMember,
+  type ShareRole,
   type SharingIdentity,
 } from '../lib/sharing'
 import {
@@ -137,6 +139,8 @@ import {
 } from '../lib/emergencyVault'
 import type { ImportedAttachment } from '../lib/import'
 import {
+  buildPackageMembers,
+  createMemberRoleChangePackage,
   createSharedVaultPackage,
   openSharedVaultPackage,
   parseSharedVaultPackage,
@@ -277,15 +281,21 @@ interface VaultContextValue extends ProviderState {
   getSharingIdentity: () => Promise<SharingIdentity | null>
   /** Crée l’identité de partage du fichier si nécessaire. */
   createSharingIdentity: () => Promise<SharingIdentity>
-  /** Génère un paquet signé pour des identités publiques. */
+  /**
+   * Génère un paquet signé pour des identités publiques. Les nouveaux
+   * membres reçoivent newMemberRole (lecture seule par défaut) ; les
+   * membres déjà connus gardent leur rôle signé existant (S07).
+   */
   createSharingPackage: (
     vaultId: string,
     memberIdentities: string[],
+    newMemberRole?: ShareRole,
   ) => Promise<SharedVaultPackage>
   /** Génère un paquet contenant la clé et le contenu chiffré. */
   createSharingBundle: (
     vaultId: string,
     memberIdentities: string[],
+    newMemberRole?: ShareRole,
   ) => Promise<SharedVaultBundle>
   /** Importe un coffre partagé (clé seule ou contenu complet). */
   importSharingPackage: (packageText: string, vaultName: string) => Promise<void>
@@ -307,6 +317,17 @@ interface VaultContextValue extends ProviderState {
     vaultId: string,
     childFingerprint: string,
   ) => Promise<FamilyLink[]>
+  /**
+   * Change la catégorie familiale d'un membre déclaré (promotion en
+   * adolescent, rétrogradation, déclaration adulte) : nouveau paquet complet
+   * signé par l'administrateur épinglé, rôle signé mis à jour selon le
+   * mapping catégorie/rôle. Admin épinglé seul (S07).
+   */
+  changeFamilyMemberCategory: (
+    vaultId: string,
+    childFingerprint: string,
+    category: FamilyCategory,
+  ) => Promise<SharedVaultBundle>
   /** Configure la synchronisation par dossier d’un coffre partagé. */
   configureSharedFolder: (vaultId: string, dir: string) => Promise<void>
   /** Configure la synchronisation Web via un dossier choisi. */
@@ -1266,7 +1287,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createSharingPackage = useCallback(
-    (vaultId: string, memberIdentities: string[]) =>
+    (vaultId: string, memberIdentities: string[], newMemberRole?: ShareRole) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
@@ -1301,17 +1322,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             'Seul l’administrateur peut modifier le partage de ce coffre.',
           )
         }
-        const members: ShareMember[] = [
-          { identity: publicSharingIdentity(identity), role: 'write' },
-        ]
-        const seen = new Set([identity.fingerprint])
+        const added: ShareMember[] = []
         for (const text of memberIdentities) {
           if (!text.trim()) continue
-          const member = await parsePublicSharingIdentity(text)
-          if (seen.has(member.fingerprint)) continue
-          seen.add(member.fingerprint)
-          members.push({ identity: member, role: 'read' })
+          added.push({
+            identity: await parsePublicSharingIdentity(text),
+            role: newMemberRole ?? 'read',
+          })
         }
+        // S07 : les membres déjà connus gardent leur rôle signé existant ;
+        // seul un nouveau membre reçoit le rôle choisi à la génération.
+        const members = buildPackageMembers(
+          publicSharingIdentity(identity),
+          sharing.members.map((member) => ({
+            identity: {
+              encryptionPublicKey: member.encryptionPublicKey,
+              signingPublicKey: member.signingPublicKey,
+              fingerprint: member.fingerprint,
+            },
+            role: member.role,
+          })),
+          added,
+        )
         if (members.length < 2) {
           throw new Error('Ajoutez au moins une identité de membre')
         }
@@ -1449,7 +1481,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createSharingBundle = useCallback(
-    (vaultId: string, memberIdentities: string[]) =>
+    (vaultId: string, memberIdentities: string[], newMemberRole?: ShareRole) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
@@ -1482,17 +1514,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             'Seul l’administrateur peut modifier le partage de ce coffre.',
           )
         }
-        const members: ShareMember[] = [
-          { identity: publicSharingIdentity(identity), role: 'write' },
-        ]
-        const seen = new Set([identity.fingerprint])
+        const added: ShareMember[] = []
         for (const text of memberIdentities) {
           if (!text.trim()) continue
-          const member = await parsePublicSharingIdentity(text)
-          if (seen.has(member.fingerprint)) continue
-          seen.add(member.fingerprint)
-          members.push({ identity: member, role: 'read' })
+          added.push({
+            identity: await parsePublicSharingIdentity(text),
+            role: newMemberRole ?? 'read',
+          })
         }
+        // S07 : les membres déjà connus gardent leur rôle signé existant ;
+        // seul un nouveau membre reçoit le rôle choisi à la génération.
+        const members = buildPackageMembers(
+          publicSharingIdentity(identity),
+          sharing.members.map((member) => ({
+            identity: {
+              encryptionPublicKey: member.encryptionPublicKey,
+              signingPublicKey: member.signingPublicKey,
+              fingerprint: member.fingerprint,
+            },
+            role: member.role,
+          })),
+          added,
+        )
         if (members.length < 2) throw new Error('Ajoutez au moins une identité de membre')
         const pkg = await createSharedVaultPackage({
           vaultId,
@@ -1622,6 +1665,68 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         links.filter((link) => link.childFingerprint !== childFingerprint),
       ),
     [updateFamilyLinks],
+  )
+
+  const changeFamilyMemberCategory = useCallback(
+    (vaultId: string, childFingerprint: string, category: FamilyCategory) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        if (!current.file.sharing) {
+          throw new Error('Créez d’abord votre identité de partage')
+        }
+        const identity = await openSharingIdentity(
+          current.file.sharing,
+          current.session.masterKey,
+          current.file.id,
+        )
+        const sharing = await readVaultSharing(
+          current.file,
+          current.session,
+          vaultId,
+        )
+        if (sharing.adminFingerprint !== identity.fingerprint) {
+          throw new Error(
+            'Seul l’administrateur épinglé peut changer le rôle d’un membre.',
+          )
+        }
+        const nextLinks = applyFamilyCategoryChange(
+          sharing.familyLinks,
+          identity.fingerprint,
+          childFingerprint,
+          category,
+          new Date().toISOString(),
+        )
+        const vaultKey = current.session.vaultKey(vaultId)
+        if (!vaultKey) throw new Error('Coffre introuvable')
+        const change = await createMemberRoleChangePackage({
+          vaultId,
+          vaultKey,
+          admin: identity,
+          pinnedAdminFingerprint: sharing.adminFingerprint,
+          currentMembers: sharing.members,
+          targetFingerprint: childFingerprint,
+          nextRole: familyCategoryRole(category),
+        })
+        const withMembers = await setVaultSharingMembers(
+          current.file,
+          current.session,
+          vaultId,
+          change.members,
+          identity.fingerprint,
+          change.package,
+          nextLinks,
+        )
+        const bundle = await signSharedVaultBundle(
+          createSharedVaultBundle(withMembers, vaultId, change.package),
+          identity,
+        )
+        const signed = await persist(current.file, withMembers)
+        apply((previous) => ({ ...previous, file: signed }))
+        return bundle
+      }),
+    [apply, enqueue, persist],
   )
 
   const revokeSharingMember = useCallback(
@@ -4382,6 +4487,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     getVaultSharing,
     declareFamilyLink,
     removeFamilyLink,
+    changeFamilyMemberCategory,
     revokeSharingMember,
     configureSharedFolder,
     configureWebSharedFolder,

@@ -410,8 +410,9 @@ Précisions honnêtes :
   partagé et aux gestes ci-dessus.
 - Créer un partage ponctuel d’élément (`src/lib/offlineShare.ts`) depuis un
   coffre familial en `read` : proposition v1 = refusé pour `enfant`
-  (lecture seule du coffre), autorisé pour `adolescent`/`adulte` ; question
-  Q4 pour le mainteneur. Ce refus serait applicatif, pas cryptographique.
+  (lecture seule du coffre), autorisé pour `adolescent`/`adulte` ; arbitrage
+  Q4 validé par le mainteneur, appliqué en S07. Ce refus est applicatif,
+  pas cryptographique.
 
 ### 2.5 Transitions d’âge
 
@@ -659,6 +660,30 @@ nouvelle fiche. Ne pas les « préparer » en douce dans S06–S10.
 
 En l’absence de réponse, le **défaut recommandé** entre parenthèses est celui
 que cette note propose ; il ne vaut pas décision.
+
+**Arbitrages du mainteneur, validés le 15 décembre 2026** (tous les défauts
+recommandés ci-dessous sont retenus ; voir aussi la mise à jour en tête de
+note) :
+
+- **Q1** : un seul administrateur épinglé par coffre ; il tranche les
+  désaccords. Pas de co-administrateurs délégués en v1 (option A).
+- **Q2** : catégorie déclarative manuelle, aucune date de naissance, aucune
+  transition automatique ; les transitions restent des paquets signés.
+- **Q3** : enfant en lecture seule stricte par défaut (rôle read).
+- **Q4** : adolescent en écriture autorisé à partager ponctuellement ;
+  refus en lecture seule (appliqué en S07).
+- **Q5** : rotation de clé systématique dans le guidage « appareil perdu »
+  (tranche S09).
+- **Q6** : contact d’urgence de l’enfant dans son coffre personnel —
+  Shamir 2/3 si deux parents, sinon parent unique (tranche S10).
+- **Q7** : granularité coffre entier par défaut, plus partage ponctuel
+  d’élément hors ligne ; pas de partage synchronisé par élément en v1.
+- **Q8** : option A sans format v5 pour S06–S10 (format .coffre v4,
+  paquet et bundle v1 inchangés).
+- **Q9** : deux coffres par enfant (personnel non partagé + familial
+  partagé).
+- **Q10** : lecture familiale sur toutes les surfaces dès la v1 (Rust
+  opaque, extension via le desktop), sans geste de partage supplémentaire.
 
 - **Q1 — Combien de parents administrent ?** Un seul administrateur épinglé
   (défaut recommandé) ou co-administrateurs délégués signés (→ option B,

@@ -76,3 +76,70 @@ export function parseFamilyLinks(value: unknown): FamilyLink[] {
   }
   return links
 }
+
+/**
+ * Transitions de catégorie déclarées manuellement par l'administrateur
+ * épinglé (S07, docs/S16-PARTAGE-FAMILIAL.md §2.5). Aucune transition
+ * automatique : chaque passage produit un nouveau paquet signé.
+ * enfant → adolescent (promotion, lecture → écriture),
+ * adolescent → enfant (rétrogradation, écriture → lecture),
+ * adolescent → adulte (déclaration, rôle inchangé),
+ * adulte → enfant (rétrogradation, écriture → lecture).
+ */
+const FAMILY_CATEGORY_TRANSITIONS: Record<FamilyCategory, readonly FamilyCategory[]> = {
+  enfant: ['adolescent'],
+  adolescent: ['enfant', 'adulte'],
+  adulte: ['enfant'],
+}
+
+export function canTransitionFamilyCategory(
+  from: FamilyCategory,
+  to: FamilyCategory,
+): boolean {
+  return FAMILY_CATEGORY_TRANSITIONS[from].includes(to)
+}
+
+/**
+ * Applique un changement de catégorie déclaré à un lien existant et rend
+ * la nouvelle liste. Lève une erreur si le lien est absent, si le parent
+ * déclaré n'est pas l'administrateur épinglé passé en paramètre, si la
+ * catégorie est inchangée ou si la transition n'est pas prévue ci-dessus.
+ * La cohérence catégorie/rôle signé est revérifiée par la couche coffre
+ * à l'écriture des métadonnées et au rescellement des membres.
+ */
+export function applyFamilyCategoryChange(
+  links: FamilyLink[],
+  adminFingerprint: string,
+  childFingerprint: string,
+  category: FamilyCategory,
+  createdAt: string,
+): FamilyLink[] {
+  const index = links.findIndex(
+    (link) => link.childFingerprint === childFingerprint,
+  )
+  if (index < 0) throw new Error('Aucun lien familial pour ce membre.')
+  const current = links[index]!
+  if (current.parentFingerprint !== adminFingerprint) {
+    throw new Error(
+      'Seul l’administrateur épinglé peut changer la catégorie familiale.',
+    )
+  }
+  if (current.category === category) {
+    throw new Error('Ce membre est déjà déclaré dans cette catégorie.')
+  }
+  if (!canTransitionFamilyCategory(current.category, category)) {
+    throw new Error(
+      'Transition familiale impossible : passez d’abord par la catégorie adolescente.',
+    )
+  }
+  return links.map((link, position) =>
+    position === index
+      ? {
+          parentFingerprint: adminFingerprint,
+          childFingerprint,
+          category,
+          createdAt,
+        }
+      : link,
+  )
+}
