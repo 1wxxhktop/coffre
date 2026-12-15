@@ -33,6 +33,9 @@
  *     exactement au plafond 315 Ko, relevée au Ko supérieur)
  *   - plus gros JS brut         :   380 358 o -> budget 372 Ko
  *   - plus gros JS gzip         :   106 899 o -> budget 105 Ko
+ * Après fusion de #242 (P21), mesure cumulée du 15 décembre 2026 :
+ * plus gros JS brut 381 415 o — principalBrut relevé à 373 Kio
+ * (381 952 o) au plus juste au-dessus de la mesure cumulée.
 
  * Correctif du 15 décembre 2026 (P21, processus O11) : l’alerte mot de passe
  * + code 2FA et le déplacement du code (PR #242) portent le plus gros JS brut
@@ -63,7 +66,7 @@ import { pathToFileURL } from 'node:url'
 export const BUDGETS_KIB = {
   totalBrut: 1093,
   totalGzip: 316,
-  principalBrut: 372,
+  principalBrut: 373,
   principalGzip: 105,
 }
 
