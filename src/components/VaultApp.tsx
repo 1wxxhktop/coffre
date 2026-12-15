@@ -50,6 +50,12 @@ import { ItemRow } from './ItemRow'
 import { ItemIcon } from './ItemIcon'
 import { CommandPalette, type PaletteCommand } from './CommandPalette'
 import { QUICK_ACCESS_LIMIT, quickAccessItems } from '../lib/palette'
+import {
+  isPinned,
+  nextPinAt,
+  pinnedItems,
+  pinSwapAssignments,
+} from '../lib/pinned'
 import { AutoTypePicker } from './AutoTypePicker'
 import { SshAgentBridge } from './SshAgentBridge'
 import { VaultFormDialog } from './VaultFormDialog'
@@ -189,6 +195,8 @@ export function VaultApp() {
     trashItems,
     favoriteItems,
     recordGeneratedPassword,
+    session,
+    updateItem,
   } = useVault()
   const { settings } = useSettings()
   const { t, tt, intl } = useI18n()
@@ -1884,6 +1892,48 @@ export function VaultApp() {
       ? quickAccessItems(filteredItems, usage, QUICK_ACCESS_LIMIT)
       : []
 
+  // C11 : épinglage depuis le menu de ligne. Une seule source de vérité,
+  // le champ pinnedAt du contenu chiffré ; l’écriture passe par updateItem.
+  const canPinItem = (item: VaultItem) =>
+    !readOnly && session?.vaultRole(item.vaultId) !== 'read'
+
+  const togglePinItem = async (item: VaultItem) => {
+    const next = { ...item }
+    if (isPinned(item)) {
+      delete next.pinnedAt
+    } else {
+      next.pinnedAt = nextPinAt(items)
+    }
+    try {
+      await updateItem(next)
+    } catch {
+      toast(tt('Impossible de modifier l’épinglage'), 'error')
+    }
+  }
+
+  const reorderPinnedItem = async (
+    itemId: string,
+    direction: -1 | 1,
+  ) => {
+    const scoped =
+      activeVaultFilter === 'all'
+        ? items
+        : items.filter((candidate) => candidate.vaultId === activeVaultFilter)
+    const ordered = pinnedItems(scoped)
+    const index = ordered.findIndex((candidate) => candidate.id === itemId)
+    const assignments = pinSwapAssignments(ordered, index, direction)
+    try {
+      for (const assignment of assignments) {
+        const target = items.find((candidate) => candidate.id === assignment.id)
+        if (target) {
+          await updateItem({ ...target, pinnedAt: assignment.pinnedAt })
+        }
+      }
+    } catch {
+      toast(tt('Impossible de modifier l’épinglage'), 'error')
+    }
+  }
+
   const renderItemRow = (item: VaultItem) => (
     <ItemRow
       key={item.id}
@@ -1915,6 +1965,9 @@ export function VaultApp() {
         )
       }
       onCopyTotpCode={() => void copyItemTotpCode(item)}
+      onTogglePin={
+        canPinItem(item) ? () => void togglePinItem(item) : undefined
+      }
     />
   )
 
@@ -1964,6 +2017,10 @@ export function VaultApp() {
         syncPending={syncPending}
         onLock={lock}
         onClose={() => setSidebarOpen(false)}
+        onOpenItem={openDashboardItem}
+        onReorderPinned={
+          readOnly ? undefined : (itemId, direction) => void reorderPinnedItem(itemId, direction)
+        }
       />
 
       {!sidebarCollapsed && !drawerSidebar && (

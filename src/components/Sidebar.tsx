@@ -28,9 +28,12 @@ import {
   Wand2,
   X,
   ChevronDown,
+  ChevronUp,
   type LucideIcon,
 } from 'lucide-react'
 import { Brand } from './Brand'
+import { ItemIcon } from './ItemIcon'
+import { pinnedItems } from '../lib/pinned'
 import { Menu } from './Menu'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useI18n } from '../state/I18nProvider'
@@ -65,6 +68,8 @@ interface SidebarProps {
   syncPending: boolean
   onLock: () => void
   onClose: () => void
+  onOpenItem?: (itemId: string) => void
+  onReorderPinned?: (itemId: string, direction: -1 | 1) => void
 }
 
 const FILTER_KEYS: Record<ItemFilter, MessageKey> = {
@@ -157,6 +162,8 @@ export function Sidebar({
   syncPending,
   onLock,
   onClose,
+  onOpenItem,
+  onReorderPinned,
 }: SidebarProps) {
   const { settings } = useSettings()
   const { t, tt } = useI18n()
@@ -174,6 +181,7 @@ export function Sidebar({
         ? ShieldAlert
         : ShieldCheck
   const scopedItems = vaultFilter === 'all' ? items : items.filter((item) => item.vaultId === vaultFilter)
+  const pinned = onOpenItem ? pinnedItems(scopedItems) : []
   const expiringCount = collectExpiries(scopedItems).length
   const pendingConflicts = pendingConflictItems(scopedItems)
   const conflictLabel = pendingConflicts.length
@@ -219,6 +227,38 @@ export function Sidebar({
       ?.querySelector<HTMLElement>(`[data-filter-id="${target}"]`)
       ?.focus({ preventScroll: true })
   })
+  // C11 (focus) : après un réordonnancement au clavier, le bouton de
+  // déplacement peut devenir désactivé (entrée arrivée à une extrémité) et
+  // perdre le focus. Le rendre alors à l’entrée déplacée. La persistance
+  // étant asynchrone, la référence survit aux rendus intermédiaires : elle
+  // ne se résorbe que lorsque l’ordre a changé ou le bouton désactivé.
+  const focusAfterPinRef = useRef<{ id: string; move: 'up' | 'down'; index: number } | null>(null)
+  useEffect(() => {
+    const target = focusAfterPinRef.current
+    if (!target || !asideRef.current) return
+    const entries = Array.from(
+      asideRef.current.querySelectorAll<HTMLElement>('[data-pinned-id]'),
+    )
+    const indexNow = entries.findIndex(
+      (entry) => entry.getAttribute('data-pinned-id') === target.id,
+    )
+    if (indexNow === -1) {
+      focusAfterPinRef.current = null
+      return
+    }
+    const button = asideRef.current.querySelector<HTMLButtonElement>(
+      `[data-pin-move="${target.move}"][data-pin-id="${target.id}"]`,
+    )
+    if (button?.disabled) {
+      asideRef.current
+        .querySelector<HTMLElement>(`[data-pinned-open="${target.id}"]`)
+        ?.focus({ preventScroll: true })
+      focusAfterPinRef.current = null
+      return
+    }
+    if (indexNow !== target.index) focusAfterPinRef.current = null
+  })
+
   const otherGroupId = useId()
 
   const toggleOtherTypes = () => {
@@ -523,6 +563,68 @@ export function Sidebar({
             {trashEntry && renderFilterItem(trashEntry)}
           </nav>
 
+          {pinned.length > 0 && onOpenItem && (
+            <div className="sidebar__pinned" data-pinned-section>
+              <span className="sidebar__section-label">{t('sidebar.pinned')}</span>
+              {pinned.map((item, index) => (
+                <div
+                  key={item.id}
+                  className="sidebar__pinned-entry"
+                  data-pinned-id={item.id}
+                  data-pin-title={item.title}
+                >
+                  <button
+                    type="button"
+                    className="sidebar__item sidebar__pinned-open"
+                    data-pinned-open={item.id}
+                    title={item.title}
+                    aria-label={item.title}
+                    onClick={() => {
+                      onOpenItem(item.id)
+                      onClose()
+                    }}
+                  >
+                    <ItemIcon type={item.type} item={item} size={17} />
+                    <span>{item.title}</span>
+                  </button>
+                  {onReorderPinned && (
+                    <span className="sidebar__pinned-moves">
+                      <button
+                        type="button"
+                        className="icon-button icon-button--sm"
+                        data-pin-move="up"
+                        data-pin-id={item.id}
+                        disabled={index === 0}
+                        aria-label={t('sidebar.pinUp', { title: item.title })}
+                        title={t('sidebar.pinUp', { title: item.title })}
+                        onClick={() => {
+                          focusAfterPinRef.current = { id: item.id, move: 'up', index }
+                          onReorderPinned(item.id, -1)
+                        }}
+                      >
+                        <ChevronUp size={13} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button icon-button--sm"
+                        data-pin-move="down"
+                        data-pin-id={item.id}
+                        disabled={index === pinned.length - 1}
+                        aria-label={t('sidebar.pinDown', { title: item.title })}
+                        title={t('sidebar.pinDown', { title: item.title })}
+                        onClick={() => {
+                          focusAfterPinRef.current = { id: item.id, move: 'down', index }
+                          onReorderPinned(item.id, 1)
+                        }}
+                      >
+                        <ChevronDown size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="sidebar__footer">

@@ -698,6 +698,7 @@ const itemBaseSchema = {
   templateId: z.string().min(1).max(80).optional(),
   attachments: z.array(attachmentMetaSchema).max(MAX_ATTACHMENTS_PER_ITEM).default([]),
   relatedIds: z.array(z.string().max(128)).max(50).optional(),
+  pinnedAt: z.string().max(40).optional(),
   deletedAt: z.string().max(40).nullable().optional(),
   expiresAt: z.string().max(40).default(''),
 }
@@ -2544,10 +2545,18 @@ function cleanSyncConflictMarker(marker: ItemContent['syncConflict']): ItemConte
   }
 }
 
+function cleanPinnedAt(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const at = cleanText(value, 40)
+  return at && Number.isFinite(Date.parse(at)) ? at : undefined
+}
+
 function cleanDraft(draft: ItemDraft): ItemContent {
   const syncConflict = cleanSyncConflictMarker(draft.syncConflict)
+  const pinnedAt = cleanPinnedAt(draft.pinnedAt)
   const common = {
     ...(syncConflict ? { syncConflict } : {}),
+    ...(pinnedAt ? { pinnedAt } : {}),
     title: cleanText(draft.title, 200),
     favorite: Boolean(draft.favorite),
     notes: (draft.notes ?? '').slice(0, 100_000),
@@ -3068,6 +3077,7 @@ const CONFLICT_EXCLUDED_KEYS = new Set([
   'updatedAt',
   'deletedAt',
   'syncConflict',
+  'pinnedAt',
   'type',
 ])
 
@@ -3142,7 +3152,7 @@ function versionFingerprint(content: ItemContent): string {
   // une version dans l’historique. Le marqueur de conflit de synchronisation
   // est lui aussi hors contenu utilisateur : poser ou effacer le marqueur ne
   // crée pas de version, seul un vrai changement de contenu le fait.
-  const { favorite: _favorite, syncConflict: _syncConflict, ...rest } = content as ItemContent & { favorite?: boolean }
+  const { favorite: _favorite, syncConflict: _syncConflict, pinnedAt: _pinnedAt, ...rest } = content as ItemContent & { favorite?: boolean }
   return JSON.stringify(rest)
 }
 

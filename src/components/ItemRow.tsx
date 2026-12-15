@@ -6,6 +6,8 @@ import {
   Check,
   Copy,
   Paperclip,
+  Pin,
+  PinOff,
   ShieldAlert,
   Star,
 } from 'lucide-react'
@@ -23,6 +25,7 @@ import {
 import { isTotpUri } from '../lib/totp'
 import type { ItemSecurityIssue } from '../lib/security'
 import { itemSubtitle, type VaultItem } from '../lib/types'
+import { isPinned } from '../lib/pinned'
 
 const ISSUE_KEYS: Record<ItemSecurityIssue['category'], MessageKey> = {
   breached: 'security.issue.breached',
@@ -149,6 +152,7 @@ interface ItemRowProps {
   onLongPress?: () => void
   onCopyPassword?: () => void
   onCopyTotpCode?: () => void
+  onTogglePin?: () => void
 }
 
 /** Ligne compacte de la liste, dans l’esprit de la barre latérale 1Password. */
@@ -164,6 +168,7 @@ export function ItemRow({
   onLongPress,
   onCopyPassword,
   onCopyTotpCode,
+  onTogglePin,
 }: ItemRowProps) {
   const { t, tt, intl } = useI18n()
   const badge = listBadgeForIssue(issue)
@@ -182,15 +187,17 @@ export function ItemRow({
   const visibleCopyActions = itemContextCopyActions(item).filter((action) =>
     action === 'password' ? Boolean(onCopyPassword) : Boolean(onCopyTotpCode),
   )
-  const menuOpen = menuAnchor !== null && visibleCopyActions.length > 0
+  const showPinAction = Boolean(onTogglePin) && !item.deletedAt
+  const hasMenuActions = visibleCopyActions.length > 0 || showPinAction
+  const menuOpen = menuAnchor !== null && hasMenuActions
 
   const openMenu = useCallback(
     (x: number, y: number) => {
-      if (visibleCopyActions.length === 0) return
+      if (!hasMenuActions) return
       openedAtRef.current = performance.now()
       setMenuAnchor({ x, y })
     },
-    [visibleCopyActions.length, setMenuAnchor],
+    [hasMenuActions, setMenuAnchor],
   )
 
   const closeMenu = useCallback(
@@ -390,6 +397,14 @@ export function ItemRow({
               aria-label={t('vault.favorite')}
             />
           )}
+          {isPinned(item) && (
+            <Pin
+              size={12}
+              className="item-row__pinned"
+              fill="currentColor"
+              aria-label={t('vault.pinned')}
+            />
+          )}
         </span>
         <span className="item-row__subtitle">
           {item.deletedAt
@@ -447,7 +462,7 @@ export function ItemRow({
           className="menu__panel menu__panel--fixed"
           style={{ top: menuPosition.top, left: menuPosition.left }}
           role="menu"
-          aria-label={tt('Copies de l’élément')}
+          aria-label={tt('Actions de l’élément')}
           tabIndex={-1}
           onClick={(event) => {
             const target = event.target as HTMLElement
@@ -480,6 +495,20 @@ export function ItemRow({
             >
               <Copy size={16} />
               {tt('Copier le code 2FA')}
+            </button>
+          )}
+          {showPinAction && onTogglePin && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu__item"
+              onClick={() => {
+                onTogglePin()
+                rowRef.current?.focus({ preventScroll: true })
+              }}
+            >
+              {isPinned(item) ? <PinOff size={16} /> : <Pin size={16} />}
+              {tt(isPinned(item) ? 'Désépingler' : 'Épingler')}
             </button>
           )}
         </div>,

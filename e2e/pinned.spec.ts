@@ -53,15 +53,20 @@ test('épingler, réordonner au clavier, verrouiller/déverrouiller, désépingl
   expect(await pinnedTitles(page)).toEqual(['Beta', 'Alpha'])
 
   // Réordonnancement au clavier : monter Alpha (le bouton garde le focus).
-  const moveUpAlpha = page.locator('[data-pin-move="up"][data-pin-id]')[1]
+  const moveUpAlpha = page.getByRole('button', { name: 'Monter Alpha' })
   await moveUpAlpha.focus()
   await page.keyboard.press('Enter')
-  await expect(moveUpAlpha).toBeFocused()
-  expect(await pinnedTitles(page)).toEqual(['Alpha', 'Beta'])
+  await expect.poll(() => pinnedTitles(page)).toEqual(['Alpha', 'Beta'])
+  // Bouton « Monter Alpha » désactivé en tête de liste : le focus est rendu
+  // à l’entrée déplacée, pas perdu sur le bouton désactivé.
+  await expect(moveUpAlpha).toBeDisabled()
+  await expect(
+    section.getByRole('button', { name: 'Alpha', exact: true }),
+  ).toBeFocused()
 
   // L’entrée ouvre la fiche de l’élément.
   await page.locator('[data-pinned-open]').first().click()
-  await expect(page.locator('.item-panel').getByText('Alpha')).toBeVisible()
+  await expect(page.locator('.item-panel').getByRole('heading', { name: 'Alpha' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.item-panel')).toHaveCount(0)
 
@@ -75,7 +80,7 @@ test('épingler, réordonner au clavier, verrouiller/déverrouiller, désépingl
   })
 
   await expect(section).toBeVisible()
-  expect(await pinnedTitles(page)).toEqual(['Alpha', 'Beta'])
+  await expect.poll(() => pinnedTitles(page)).toEqual(['Alpha', 'Beta'])
 
   // Désépingler Alpha depuis sa ligne : il quitte la section.
   await page.locator('.sidebar').getByRole('button', { name: /^Tous les éléments/ }).click()
@@ -83,5 +88,5 @@ test('épingler, réordonner au clavier, verrouiller/déverrouiller, désépingl
   await expect(unpinEntry).toBeVisible()
   await unpinEntry.click()
   await expect(page.getByRole('menu')).toHaveCount(0)
-  expect(await pinnedTitles(page)).toEqual(['Beta'])
+  await expect.poll(() => pinnedTitles(page)).toEqual(['Beta'])
 })

@@ -7,7 +7,7 @@ import {
   pinnedItems,
   pinSwapAssignments,
 } from './pinned'
-import { emptyDraft, type LoginItem, type NoteItem } from './types'
+import { emptyDraft, type ItemDraft, type LoginItem, type NoteItem } from './types'
 import {
   createItem,
   createVaultFile,
@@ -178,7 +178,7 @@ describe('schéma v4 tolérant — aller-retour de pinnedAt (C11)', () => {
       username: 'alice',
       password: 's3cret!',
       urls: ['https://github.com'],
-    })
+    } as ItemDraft)
     const versionsBefore = added.file.versions.length
 
     const pinned = await updateItem(added.file, opened.session, {
