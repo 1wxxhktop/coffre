@@ -342,7 +342,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | E05 | Import direct 1Password | P1 | 0.19.0 | M | Livré | #219 ; non publié |
 | E06 | Import direct Bitwarden | P1 | 0.19.0 | M | Livré | #216 ; non publié. Reste l’export lié au compte, illisible par conception (message clair dans l’interface) |
-| E07 | Import direct Dashlane | P1 | 0.19 | M | À faire | — |
+| E07 | Import direct Dashlane | P1 | 0.19 | M | Livré | #252 ; non publié. Export JSON déchiffré : credentials (+TOTP, identifiant secondaire), notes sécurisées et cartes de paiement via `src/lib/dashlane.ts`, entrées malformées sautées sans fuite de valeur. Reste exact : l’export chiffré Dashlane n’est pas déchiffré par Coffre ; les listes notes/cartes reposent sur les alias documentés par les convertisseurs publics (le fixture réel du dépôt ne contient que `AUTHENTIFIANT`), toute variante hors alias est nommée dans les champs ignorés de l’aperçu ; pièces jointes/passkeys/groupes non repris |
 | E08 | Import direct Proton/Nord | P2 | 0.19 | M | À faire | — |
 | E09 | Partage de lien | P2 | 0.19 | M | À faire | — |
 | E03 | Alias Fastmail | P2 | — | M | Bloqué | Préparé (#185, #189) ; compte Fastmail nécessaire |
@@ -670,6 +670,98 @@ O11 est abaissé d’autant. Si l’objectif n’est pas tenable, l’expliquer.
 verrouillage. Sinon, fermer la tâche.
 
 ### Piste I — Arriver depuis un concurrent
+#### E07 — Import direct Dashlane
+
+**État des lieux** (vérifié le 15 décembre 2026 sur origin/main « 635e4d5 »,
+avant tout code) :
+
+- `src/lib/import.ts` détecte déjà un JSON Dashlane (`dashlane-json`) si la
+  racine porte un tableau `AUTHENTIFIANT`, et `parseDashlaneJson` ne convertit
+  que cette liste, en éléments `login` (`title`, `domain`, `login`,
+  `password`, `note`, `email` en repli d'identifiant, `secondaryLogin` en
+  champ personnalisé). Les autres champs sont nommés dans un avertissement
+  (noms tronqués, jamais les valeurs), les entrées vides sont comptées.
+- Le fixture réel anonymisé `src/lib/__fixtures__/dashlane-export.json`
+  (jeu public pass-import, licence citée dans `__fixtures__/README.md`) ne
+  contient que `AUTHENTIFIANT` et `EMAIL` : aucune liste de notes
+  sécurisées, de cartes ou de secret TOTP n'y figure. Son entrée « note »
+  (titre + note, sans identifiant ni mot de passe) est importée aujourd'hui
+  comme un `login` vide, ce qui perd sa nature de note.
+- Le CSV Dashlane (avec et sans en-tête, colonne `otpSecret` comprise) est
+  déjà lu par le parseur CSV générique ; cette tâche ne le remplace pas.
+- `SettingsDialog.tsx` propose déjà « Dashlane — JSON / CSV » dans
+  l'assistant de migration, avec le même aperçu, les mêmes refus nommés et
+  la même déduplication que les autres sources. Aucun changement
+  d'interface n'est attendu si la détection par les listes suffit.
+- Le pattern des importateurs dédiés existe : `onePassword.ts` construit ses
+  brouillons avec `emptyDraft` (cartes vers `card`, notes vers `note`),
+  bornés, sans valeurs dans les messages.
+
+**Format source visé** — l'export JSON déchiffré du coffre Dashlane
+(« exporter vos données » depuis Dashlane, fichier non chiffré lu
+localement). Deux niveaux de certitude, jamais confondus :
+
+1. *Attesté par le fixture réel du dépôt* : racine objet `AUTHENTIFIANT`
+   (tableau d'objets `title, domain, login, password, email, secondaryLogin,
+   note`) et `EMAIL` (ignoré : ce n'est pas un élément).
+2. *Chemins plausibles documentés par les convertisseurs publics*
+   (pass-import, déchiffreurs et convertisseurs communautaires de l'export
+   déchiffré Dashlane — Dashlane ne publie pas de schéma stable) : listes
+   de notes sécurisées et de cartes de paiement sous des noms de tables
+   internes variables selon la version de l'export. Le parseur est donc
+   défensif : clés de listes comparées insensibles à la casse et aux
+   séparateurs (`NOTE_SECUR`, `noteSecure`, `secureNote`… ;
+   `PAYMENT_CC_CLIENT`, `paymentCreditCard`, `creditCards`… ;
+   `AUTHENTIFIANT`, `authentifiant`, `credentials`…), champs cherchés
+   sous leurs alias documentés. Ce qui n'est pas couvert est nommé ci-dessous
+   comme reste, jamais présenté comme un format officiel garanti.
+
+**Mapping champ par champ** (vers `ItemDraft` via `emptyDraft`, bornes
+identiques aux autres importateurs, champs inconnus ignorés et nommés) :
+
+| Source Dashlane | Destination Coffre |
+| --- | --- |
+| `AUTHENTIFIANT[].title` (repli : titre tiré du domaine) | `title` |
+| `login` (repli : `email`) | `username` |
+| `password` | `password` |
+| `domain` | `urls[0]` |
+| `note` | `notes` |
+| `secondaryLogin` | champ personnalisé « Identifiant secondaire » |
+| `otpSecret` / `totp` (alias documentés, absents du fixture réel) | `totp`, normalisé par `normalizeTotpUri` |
+| Entrée `AUTHENTIFIANT` sans identifiant, mot de passe ni URL, avec une note | élément `note` (au lieu d'un `login` vide) |
+| Liste notes sécurisées : `title`, contenu (`content`/`note`/`text`) | élément `note` (`title`, `notes`) |
+| Liste cartes : titre, titulaire (`cardHolder`…), numéro (`cardNumber`…), expiration (`expDate` en `MM/AA`, `AA/MM`, `AAAA-MM`, ou `expMonth`+`expYear`), `cvc`/`cvv`, `pin`, marque (`brand`…), `note` | élément `card` (mêmes champs que l'import 1Password) |
+| Entrée malformée (non-objet ou liste non-tableau) | ignorée, comptée dans un avertissement sans aucune valeur |
+
+**Limites assumées** :
+
+- L'export chiffré lié au compte Dashlane (sauvegarde chiffrée et exports
+  exigeant le mot de passe maître Dashlane pour être déchiffrés) n'est pas
+  déchiffré par Coffre : seul le JSON déchiffré, déjà en clair chez
+  l'utilisateur, est lu. Même limite que les autres imports directs.
+- Le fixture réel ne contient ni notes sécurisées, ni cartes, ni TOTP :
+  ces mappings sont prouvés sur des fixtures synthétiques construites
+  d'après les chemins documentés ci-dessus, pas sur un export réel
+  contenant ces listes. Toute variante de nom de liste/champ hors des
+  alias couverts tombe dans les champs ignorés nommés de l'aperçu.
+- Pièces jointes, passkeys, groupes/favoris Dashlane et listes sans
+  équivalent d'élément (`EMAIL`…) ne sont pas importés ou sont perdus ;
+  les métadonnées (`id`, dates…) sont ignorées.
+- Aucun changement de format `.coffre` : les éléments créés sont les types
+  existants `login`, `note`, `card`.
+
+**À faire** : parseur dédié `src/lib/dashlane.ts` (détection des listes,
+mapping ci-dessus, entrées malformées sautées sans fuite de secret),
+enregistrement dans `src/lib/import.ts` (détection + délégation, mêmes
+aperçu/refus que les autres sources), tests unitaires sur fixtures
+synthétiques, e2e headless du flux Réglages, § de sécurité des imports si
+la surface change, CHANGELOG et cette ligne.
+
+**Tests** : rouge d'abord (notes/cartes/TOTP/malformées non convertis).
+Unitaires `dashlane.test.ts` + suites d'import existantes ; e2e headless
+(fichier fixture Dashlane sélectionné dans Réglages → aperçu → import →
+éléments créés aux champs attendus). `bun run typecheck`, `bun run lint`,
+`bun run version:check`.
 
 ### Piste S — Sécurité
 

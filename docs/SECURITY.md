@@ -382,8 +382,15 @@ pour les tests). N’importez que des fichiers dont vous connaissez la provenanc
 
 ### 2.9 Import depuis un autre gestionnaire
 
-L’import externe accepte un export JSON non chiffré de Bitwarden, Proton Pass ou
-Enpass, un export JSON Bitwarden protégé par un mot de passe dédié (déchiffré
+L’import externe accepte un export JSON non chiffré de Bitwarden, Proton Pass,
+Enpass ou Dashlane (export JSON déjà déchiffré hors de Coffre : les notes
+sécurisées et cartes y sont lues selon les listes documentées par les
+convertisseurs publics, sans garantie de schéma — les champs d’entrée
+inconnus hors métadonnées connues (valeurs scalaires non vides, objets et
+tableaux) et les listes tableaux inconnues à la racine sont nommés (noms
+tronqués seuls, jamais leurs valeurs) dans l’aperçu, au plus 5 000 entrées
+sont examinées toutes listes confondues, et une entrée malformée est sautée
+et comptée sans arrêter l’import ni fuiter son contenu), un export JSON Bitwarden protégé par un mot de passe dédié (déchiffré
 localement, paramètres de dérivation bornés avant tout calcul — plafond mémoire
 Argon2id propre à Coffre : 256 Mio),
 Enpass, un fichier CSV (1Password, LastPass, Chrome, Firefox, Safari, Dashlane,
