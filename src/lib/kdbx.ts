@@ -29,7 +29,12 @@ import {
   utf8,
   wipe,
 } from './crypto'
-import { emptyDraft, type ItemDraft, type VaultItem } from './types'
+import {
+  emptyDraft,
+  MAX_ATTACHMENT_BYTES,
+  type ItemDraft,
+  type VaultItem,
+} from './types'
 
 export class KdbxError extends Error {
   constructor(message: string) {
@@ -61,7 +66,6 @@ const KDF_ARGON2ID = '9e298b1956db4773b23dfc3ec6f0a1e6'
 const MAX_KDBX_BYTES = 100 * 1024 * 1024
 const MAX_KDBX_DECOMPRESSED_BYTES = 128 * 1024 * 1024
 const MAX_BLOCK_BYTES = 64 * 1024 * 1024
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 const MAX_ITEMS = 20_000
 
 const XML_PARSER_OPTIONS = {

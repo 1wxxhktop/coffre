@@ -20,6 +20,7 @@ import {
 } from './import'
 import { normalizeTotpUri } from './totp'
 import {
+  attachmentLimitLabel,
   emptyDraft,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_ITEM,
@@ -312,7 +313,8 @@ function filesEntryDocumentId(name: string): string | null {
 
 /**
  * Extrait en streaming les seules entrées `files/` référencées, bornées
- * par pièce jointe (5 Mo, limite du coffre) et au total (50 Mo). Une entrée
+ * par pièce jointe (MAX_ATTACHMENT_BYTES, limite du coffre) et au total
+ * (MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES). Une entrée
  * corrompue, trop volumineuse ou hors bornes est refusée et nommée, sans
  * empêcher l’extraction des autres ni l’import des éléments.
  */
@@ -333,7 +335,10 @@ function extract1puxAttachments(
       file.originalSize !== undefined &&
       file.originalSize > MAX_ATTACHMENT_BYTES
     ) {
-      refused.set(documentId, 'pièce jointe trop volumineuse (5 Mo maximum)')
+      refused.set(
+        documentId,
+        `pièce jointe trop volumineuse (${attachmentLimitLabel(MAX_ATTACHMENT_BYTES)} maximum)`,
+      )
       return
     }
     const chunks: Uint8Array[] = []
@@ -352,7 +357,7 @@ function extract1puxAttachments(
         stopFeeding = true
         refused.set(
           documentId,
-          'pièce jointe trop volumineuse (5 Mo maximum)',
+          `pièce jointe trop volumineuse (${attachmentLimitLabel(MAX_ATTACHMENT_BYTES)} maximum)`,
         )
         chunks.length = 0
         return
@@ -362,7 +367,7 @@ function extract1puxAttachments(
         stopFeeding = true
         refused.set(
           documentId,
-          'total des pièces jointes importées trop volumineux (50 Mo maximum)',
+          `total des pièces jointes importées trop volumineux (${attachmentLimitLabel(MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES)} maximum)`,
         )
         chunks.length = 0
         return
@@ -627,8 +632,10 @@ function extract1puxEntries(bytes: Uint8Array): Record<string, Uint8Array> {
  * Décode une archive 1PUX et convertit ses éléments en brouillons Coffre.
  * L’import est plafonné à `MAX_IMPORT_ITEMS` éléments. Les pièces jointes
  * `files/` référencées sont jointes aux brouillons correspondants dans les
- * limites du modèle Coffre (5 Mo par pièce, 10 par élément, 25 Mo par
- * élément, 50 Mo au total importé) ; chaque pièce refusée ou absente est
+ * limites du modèle Coffre (MAX_ATTACHMENT_BYTES par pièce,
+ * MAX_ATTACHMENTS_PER_ITEM par élément, MAX_ATTACHMENTS_TOTAL_BYTES par
+ * élément, MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES au total importé) ;
+ * chaque pièce refusée ou absente est
  * signalée par un avertissement nommé, sans bloquer le reste de l’import.
  */
 export async function parse1pux(
@@ -781,7 +788,9 @@ export async function parse1pux(
           continue
         }
         if (perItemBytes + data.length > MAX_ATTACHMENTS_TOTAL_BYTES) {
-          refuse('total des pièces jointes de l’élément trop volumineux (25 Mo maximum)')
+          refuse(
+            `total des pièces jointes de l’élément trop volumineux (${attachmentLimitLabel(MAX_ATTACHMENTS_TOTAL_BYTES)} maximum)`,
+          )
           continue
         }
         if (
@@ -789,7 +798,7 @@ export async function parse1pux(
           MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES
         ) {
           refuse(
-            'total des pièces jointes importées trop volumineux (50 Mo maximum)',
+            `total des pièces jointes importées trop volumineux (${attachmentLimitLabel(MAX_IMPORT_ATTACHMENTS_TOTAL_BYTES)} maximum)`,
           )
           continue
         }

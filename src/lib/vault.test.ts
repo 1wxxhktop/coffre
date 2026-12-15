@@ -596,7 +596,8 @@ describe('pièces jointes', () => {
       expect(relu.bytes).toHaveLength(contenu.length)
       expect(relu.bytes).toEqual(contenu)
       // Réouverture complète du fichier sérialisé : la pièce survit au cycle.
-      const serialized = parseVaultFileText(serializeVault(added.file))
+      const signed = await signVaultFile(added.file, opened.session, added.file)
+      const serialized = parseVaultFileText(serializeVault(signed))
       const reopened = await unlockVaultFile(serialized, PASSWORD)
       const meta = reopened.items[0].attachments[0]
       const reluApresReouverture = await openAttachment(
@@ -610,7 +611,9 @@ describe('pièces jointes', () => {
     } finally {
       opened.session.lock()
     }
-  })
+    // Cycle complet (scellage, signature, sérialisation, réouverture)
+    // d’une pièce de 6 Mio : sous couverture, dépasse le délai par défaut.
+  }, 120_000)
 
   it('limite le nombre de pièces jointes par élément', async () => {
     const opened = await freshVault()

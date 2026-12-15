@@ -121,6 +121,8 @@ import type {
   WebDavCredentials,
 } from './types'
 import {
+  attachmentTooLargeMessage,
+  attachmentsTotalTooLargeMessage,
   isCustomFieldType,
   isItemType,
   ITEM_TYPES,
@@ -131,6 +133,9 @@ import {
   MAX_ITEM_VERSIONS,
   MAX_STORED_VERSIONS,
   MAX_VAULT_ATTACHMENT_BYTES,
+  mergedAttachmentsTooLargeMessage,
+  tooManyAttachmentsMessage,
+  vaultAttachmentsTooLargeMessage,
 } from './types'
 import { z } from 'zod'
 
@@ -3403,14 +3408,10 @@ export async function mergeDuplicateItem(
         enrichedSurvivorAttachments.length + transferredAttachments.length >=
         MAX_ATTACHMENTS_PER_ITEM
       ) {
-        throw new VaultValidationError(
-          "Un élément ne peut pas contenir plus de " + MAX_ATTACHMENTS_PER_ITEM + ' pièces jointes',
-        )
+        throw new VaultValidationError(tooManyAttachmentsMessage())
       }
       if (projectedBytes() + size > MAX_ATTACHMENTS_TOTAL_BYTES) {
-        throw new VaultValidationError(
-          'Les pièces jointes fusionnées dépassent 25 Mo',
-        )
+        throw new VaultValidationError(mergedAttachmentsTooLargeMessage())
       }
     }
     for (const meta of duplicateAttachments) {
@@ -3486,9 +3487,7 @@ export async function mergeDuplicateItem(
       storedAttachmentBytes + transferredInlineBytes + 16 >
       MAX_VAULT_ATTACHMENT_BYTES
     ) {
-      throw new VaultValidationError(
-        'Le coffre ne peut pas contenir plus de 50 Mo de pièces jointes',
-      )
+      throw new VaultValidationError(vaultAttachmentsTooLargeMessage())
     }
 
     const merged = mergeDuplicateItems(
@@ -4144,7 +4143,7 @@ export async function addAttachment(
     throw new VaultValidationError('La pièce jointe est vide')
   }
   if (input.bytes.length > MAX_ATTACHMENT_BYTES) {
-    throw new VaultValidationError('La pièce jointe dépasse la limite de 5 Mo')
+    throw new VaultValidationError(attachmentTooLargeMessage())
   }
 
   const storedAttachmentBytes = file.attachments.reduce(
@@ -4152,9 +4151,7 @@ export async function addAttachment(
     0,
   )
   if (storedAttachmentBytes + input.bytes.length + 16 > MAX_VAULT_ATTACHMENT_BYTES) {
-    throw new VaultValidationError(
-      'Le coffre ne peut pas contenir plus de 50 Mo de pièces jointes',
-    )
+    throw new VaultValidationError(vaultAttachmentsTooLargeMessage())
   }
 
   const itemKey = await openBytes(
@@ -4171,15 +4168,13 @@ export async function addAttachment(
     )
     const currentAttachments = existingContent.attachments ?? []
     if (currentAttachments.length >= MAX_ATTACHMENTS_PER_ITEM) {
-      throw new VaultValidationError(
-        `Un élément ne peut pas contenir plus de ${MAX_ATTACHMENTS_PER_ITEM} pièces jointes`,
-      )
+      throw new VaultValidationError(tooManyAttachmentsMessage())
     }
     if (
       attachmentBytesUsed(currentAttachments) + input.bytes.length >
       MAX_ATTACHMENTS_TOTAL_BYTES
     ) {
-      throw new VaultValidationError('Les pièces jointes de cet élément dépassent 25 Mo')
+      throw new VaultValidationError(attachmentsTotalTooLargeMessage())
     }
 
     const now = new Date().toISOString()

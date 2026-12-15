@@ -339,6 +339,8 @@ export function ItemDialog({
     preview,
     attachmentBusy,
     attachmentError,
+    attachmentProgress,
+    cancelAttachmentUpload,
     attachmentToDelete,
     setAttachmentToDelete,
     uploadAttachments,
@@ -1432,6 +1434,8 @@ export function ItemDialog({
               items={items}
               attachmentBusy={attachmentBusy}
               attachmentError={attachmentError}
+              attachmentProgress={attachmentProgress}
+              onCancelAttachmentUpload={cancelAttachmentUpload}
               uploadAttachments={uploadAttachments}
               uploadLargeAttachment={uploadLargeAttachment}
               previewAttachment={previewAttachment}
@@ -1483,6 +1487,8 @@ export function ItemDialog({
                 onOpenItem={onOpenItem}
                 attachmentBusy={attachmentBusy}
                 attachmentError={attachmentError}
+                attachmentProgress={attachmentProgress}
+                onCancelAttachmentUpload={cancelAttachmentUpload}
                 onAddAttachment={uploadAttachments}
                 onDownloadAttachment={saveAttachment}
                 onDeleteAttachment={setAttachmentToDelete}
