@@ -290,3 +290,105 @@ describe('ItemRow — menu contextuel copier (A10)', () => {
     })
   })
 })
+
+describe('ItemRow — épinglage (C11)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    document.body.innerHTML = ''
+  })
+
+  function renderPinnedRow(
+    item: LoginItem | NoteItem,
+    handlers: { onTogglePin?: () => void } = {},
+  ) {
+    act(() => {
+      root.render(
+        createElement(ItemRow, {
+          item,
+          vaultName: 'Coffre',
+          showVault: false,
+          selected: false,
+          onSelect: () => {},
+          ...handlers,
+        }),
+      )
+    })
+    const row = container.querySelector<HTMLElement>('.item-row')
+    act(() => {
+      row?.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: 12, clientY: 34 }),
+      )
+    })
+    return row
+  }
+
+  function menuLabelsPin(): string[] {
+    return Array.from(
+      document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ).map((entry) => entry.textContent?.trim() ?? '')
+  }
+
+  const noteSansCopie: NoteItem = {
+    id: 'i_note',
+    vaultId: 'v_1',
+    type: 'note',
+    title: 'Journal',
+    favorite: false,
+    notes: 'texte',
+    tags: [],
+    customFields: [],
+    attachments: [],
+    deletedAt: null,
+    expiresAt: '',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-09T10:00:00.000Z',
+  }
+
+  it('propose Épingler pour un élément sans action de copie', () => {
+    renderPinnedRow(noteSansCopie, { onTogglePin: () => {} })
+    expect(menuLabelsPin()).toEqual(['Épingler'])
+  })
+
+  it('propose Désépingler pour un élément épinglé', () => {
+    renderPinnedRow(
+      { ...noteSansCopie, pinnedAt: '2026-12-09T10:00:00.000Z' },
+      { onTogglePin: () => {} },
+    )
+    expect(menuLabelsPin()).toEqual(['Désépingler'])
+  })
+
+  it('sans gestionnaire, aucun menu pour un élément sans copie', () => {
+    renderPinnedRow(noteSansCopie)
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+  })
+
+  it('valider Épingler appelle le gestionnaire et referme le menu', () => {
+    const onTogglePin = vi.fn()
+    renderPinnedRow(noteSansCopie, { onTogglePin })
+    const entry = document.querySelector<HTMLElement>('[role="menuitem"]')
+    act(() => {
+      entry?.click()
+    })
+    expect(onTogglePin).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+  })
+
+  it('affiche un badge quand l’élément est épinglé', () => {
+    const row = renderPinnedRow(
+      { ...noteSansCopie, pinnedAt: '2026-12-09T10:00:00.000Z' },
+      { onTogglePin: () => {} },
+    )
+    expect(row?.querySelector('.item-row__pinned')).not.toBeNull()
+  })
+})
