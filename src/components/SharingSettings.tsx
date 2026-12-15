@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Camera,
   Copy,
   Fingerprint,
   FolderOpen,
   LoaderCircle,
   Package,
+  QrCode,
   RefreshCw,
   Users,
+  X,
 } from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { copyToClipboard } from '../lib/clipboard'
@@ -21,6 +24,13 @@ import {
   type ShareRole,
   type SharingIdentity,
 } from '../lib/sharing'
+import { qrDataUrl } from '../lib/qr'
+import { decodeQrTextFromPixels, QrImageError } from '../lib/qrDecode'
+import {
+  createFamilyInvitePayload,
+  familyInviteFilename,
+  parseFamilyInvitePayload,
+} from '../lib/familyInvite'
 import type { FamilyCategory, FamilyLink } from '../lib/familySharing'
 import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
@@ -65,6 +75,14 @@ export function SharingSettings() {
   const [packageText, setPackageText] = useState('')
   const [importText, setImportText] = useState('')
   const [importName, setImportName] = useState('')
+  const [invitePayload, setInvitePayload] = useState('')
+  const [inviteText, setInviteText] = useState('')
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [inviteVerified, setInviteVerified] = useState<string | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const scanRafRef = useRef<number | null>(null)
   const [members, setMembers] = useState<
     import('../lib/types').VaultSharingMember[]
   >([])
@@ -156,6 +174,165 @@ export function SharingSettings() {
       setCopied('identity')
       window.setTimeout(() => setCopied(null), 1_500)
     }
+  }
+
+  // S08 : payload QR de l'identité publique (clés publiques seulement).
+  useEffect(() => {
+    let cancelled = false
+    if (!identity) {
+      setInvitePayload('')
+      return
+    }
+    void createFamilyInvitePayload(publicSharingIdentity(identity))
+      .then((payload) => {
+        if (!cancelled) setInvitePayload(payload)
+      })
+      .catch(() => {
+        if (!cancelled) setInvitePayload('')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [identity])
+
+  const inviteQr = useMemo(() => {
+    if (!invitePayload) return null
+    try {
+      return qrDataUrl(invitePayload)
+    } catch {
+      return null
+    }
+  }, [invitePayload])
+
+  const verifyInvite = async (text: string) => {
+    try {
+      const parsed = await parseFamilyInvitePayload(text)
+      const line = JSON.stringify(parsed)
+      setMemberText((previous) => {
+        const lines = previous
+          .split('\n')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+        if (lines.some((entry) => entry.includes(parsed.fingerprint))) {
+          return previous
+        }
+        return [...lines, line].join('\n')
+      })
+      setInviteVerified(parsed.fingerprint)
+      setInviteError(null)
+    } catch (caught) {
+      setInviteVerified(null)
+      setInviteError(
+        caught instanceof Error
+          ? caught.message
+          : tt('Payload d’invitation invalide'),
+      )
+    }
+  }
+
+  const stopScan = () => {
+    if (scanRafRef.current !== null) {
+      window.cancelAnimationFrame(scanRafRef.current)
+      scanRafRef.current = null
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+    setScanning(false)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (scanRafRef.current !== null) {
+        window.cancelAnimationFrame(scanRafRef.current)
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+    }
+  }, [])
+
+  const toggleScan = async () => {
+    if (scanning) {
+      stopScan()
+      return
+    }
+    setInviteError(null)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setInviteError(
+        tt('Caméra indisponible sur cet appareil : saisissez ou collez le payload.'),
+      )
+      return
+    }
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      })
+    } catch {
+      setInviteError(
+        tt('Caméra indisponible sur cet appareil : saisissez ou collez le payload.'),
+      )
+      return
+    }
+    streamRef.current = stream
+    setScanning(true)
+    await new Promise((resolve) => window.requestAnimationFrame(resolve))
+    const video = videoRef.current
+    if (!video || streamRef.current !== stream) {
+      stopScan()
+      return
+    }
+    video.srcObject = stream
+    try {
+      await video.play()
+    } catch {
+      stopScan()
+      setInviteError(
+        tt('Caméra indisponible sur cet appareil : saisissez ou collez le payload.'),
+      )
+      return
+    }
+    const canvas = document.createElement('canvas')
+    const tick = async () => {
+      const current = videoRef.current
+      if (!current || !streamRef.current) return
+      if (current.readyState >= 2 && current.videoWidth > 0) {
+        canvas.width = current.videoWidth
+        canvas.height = current.videoHeight
+        const context = canvas.getContext('2d')
+        if (context) {
+          context.drawImage(current, 0, 0, canvas.width, canvas.height)
+          try {
+            const image = context.getImageData(0, 0, canvas.width, canvas.height)
+            const text = await decodeQrTextFromPixels(
+              image.data,
+              canvas.width,
+              canvas.height,
+            )
+            stopScan()
+            setInviteText(text)
+            await verifyInvite(text)
+            return
+          } catch (caught) {
+            if (
+              !(
+                caught instanceof QrImageError &&
+                caught.code === 'no-qr-code'
+              )
+            ) {
+              stopScan()
+              setInviteError(
+                caught instanceof Error
+                  ? caught.message
+                  : tt('Payload d’invitation invalide'),
+              )
+              return
+            }
+          }
+        }
+      }
+      scanRafRef.current = window.requestAnimationFrame(() => void tick())
+    }
+    scanRafRef.current = window.requestAnimationFrame(() => void tick())
   }
 
   const generatePackage = async () => {
@@ -458,6 +635,32 @@ export function SharingSettings() {
               {copied === 'identity' ? tt('Identité copiée') : tt('Copier l’identité publique')}
             </button>
           </div>
+          {inviteQr && (
+            <div className="offline-share__qr">
+              <img src={inviteQr} alt={tt('QR code de mon identité publique')} />
+              <span>
+                {tt(
+                  'Scannez ce QR code avec l’appareil du parent, ou transmettez ce payload à la main.',
+                )}
+              </span>
+            </div>
+          )}
+          {invitePayload && (
+            <>
+              <textarea
+                className="input input--mono"
+                rows={3}
+                readOnly
+                value={invitePayload}
+                aria-label={tt('Payload d’invitation')}
+              />
+              <p className="settings-copy">
+                {tt(
+                  'Ce QR code ne contient que des clés publiques, aucun secret. L’empreinte reste à confronter hors bande : le parent doit la vérifier avec vous avant de générer le paquet.',
+                )}
+              </p>
+            </>
+          )}
         </>
       ) : (
         <>
@@ -510,6 +713,69 @@ export function SharingSettings() {
               spellCheck={false}
             />
           </label>
+          <label className="field field--full">
+            <span className="field__label">
+              {tt('QR d’identité de l’enfant (scanné ou saisi)')}
+            </span>
+            <textarea
+              className="input input--mono"
+              rows={3}
+              value={inviteText}
+              onChange={(event) => {
+                setInviteText(event.target.value)
+                setInviteVerified(null)
+                setInviteError(null)
+              }}
+              placeholder={tt('Collez le payload lu dans le QR code')}
+              spellCheck={false}
+            />
+            <span className="field__hint">
+              {tt(
+                'L’empreinte est recalculée depuis les clés publiques et doit concorder ; confrontez-la ensuite hors bande avec l’enfant.',
+              )}
+            </span>
+          </label>
+          <div className="settings-actions settings-actions--start">
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => void verifyInvite(inviteText)}
+              disabled={busy !== null || !inviteText.trim()}
+            >
+              <QrCode size={16} />
+              {tt('Vérifier et ajouter le membre')}
+            </button>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => void toggleScan()}
+              disabled={busy !== null}
+            >
+              {scanning ? <X size={16} /> : <Camera size={16} />}
+              {scanning ? tt('Arrêter le scan') : tt('Scanner avec la caméra')}
+            </button>
+          </div>
+          <video
+            ref={videoRef}
+            className="input"
+            muted
+            playsInline
+            hidden={!scanning}
+            aria-label={tt('Vue de la caméra pour scanner le QR code')}
+          />
+          {inviteVerified && !inviteError && (
+            <p className="settings-copy" role="status">
+              <Fingerprint size={15} /> <span className="mono">{inviteVerified}</span>{' '}
+              {tt(
+                'Empreinte vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.',
+              )}
+            </p>
+          )}
+          {inviteError && (
+            <p className="form-error" role="alert">
+              {inviteError}
+            </p>
+          )}
           <label className="field">
             <span className="field__label">{tt('Rôle des nouveaux membres')}</span>
             <select
@@ -589,6 +855,20 @@ export function SharingSettings() {
               >
                 <Package size={16} />
                 {tt('Télécharger le paquet')}
+              </button>
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() =>
+                  downloadFile(
+                    packageText,
+                    familyInviteFilename(shareVaultId),
+                    'application/json',
+                  )
+                }
+              >
+                <Package size={16} />
+                {tt('Télécharger l’invitation (.coffre-invite)')}
               </button>
             </div>
           </>
@@ -889,7 +1169,7 @@ export function SharingSettings() {
           <input
             className="input"
             type="file"
-            accept=".json,.coffre-shared,application/json"
+            accept=".json,.coffre-shared,.coffre-invite,application/json"
             onChange={(event) => {
               const file = event.target.files?.[0]
               if (!file) return
@@ -910,6 +1190,11 @@ export function SharingSettings() {
         </label>
         <p className="settings-copy">
           {tt('Le paquet complet contient les éléments chiffrés du coffre. Le paquet de clé seule n’ajoute que le coffre vide.')}
+        </p>
+        <p className="settings-copy">
+          {tt(
+            'Un fichier .coffre-invite est le même paquet renommé pour l’usage familial : il s’importe ici comme un paquet de partage.',
+          )}
         </p>
         <label className="field field--full">
           <span className="field__label">{tt('Nom du coffre importé')}</span>

@@ -21,6 +21,22 @@
 une raison autre qu’une annulation, le bilan de sécurité affiche un message
 générique signalant l’échec au lieu de rester sur « en cours ».
 
+- Import des secrets détectés par le scan CLI (X01) : `coffre scan --import
+  --vault <fichier.coffre> <chemin>` (lecture seule livrée avec #176)
+  propose chaque secret détecté sous sa forme masquée, demande une
+  confirmation explicite (« oui », défaut non, lue sur stdin ; avec
+  `--password-stdin`, le mot de passe précède la réponse), copie chaque
+  fichier modifié en « <nom>.bak-coffre-scan » sans jamais écraser de
+  copie, crée un élément par secret dans le premier coffre du fichier
+  donné, puis remplace le secret par
+  `coffre://*/<titre de l’élément>/password`, résolue ensuite par
+  `coffre run --env-file`. Refus de confirmation, échec de copie ou de
+  création d’élément : rien n’est écrit ni dans le coffre ni dans les
+  fichiers, et aucune copie ne subsiste. Aucun secret complet n’est
+  affiché ni journalisé, y compris dans les messages d’erreur. Format
+  `.coffre` inchangé.
+
+
 - Lire un mot de passe sans erreur (U25) : le bouton « Lire le mot de passe
   en grand » de la fiche (connexions et comptes bancaires) déplie chaque
   caractère une fois, en grand et numéroté, pour recopier sur un autre
@@ -64,6 +80,21 @@ générique signalant l’échec au lieu de rester sur « en cours ».
   écriture (adolescent). Format .coffre toujours v4, paquet et bundle
   toujours v1. Reste : invitations QR/fichier (S08), guidage de révocation
   et d’appareil perdu (S09), contact d’urgence familial (S10).
+
+- Invitations familiales par QR code et fichier (S08, tranche 3 de
+  l’option A) : dans Réglages → Sécurité, l’appareil de l’enfant affiche
+  un QR code de son identité publique (clés publiques et empreinte
+  uniquement, aucun secret) ; le parent le scanne avec la caméra ou
+  saisit/colle le payload, l’empreinte est recalculée depuis les clés
+  publiques et doit concorder avant que le membre soit ajouté — un
+  payload malformé, d’une version inconnue ou à l’empreinte incohérente
+  est refusé, et l’interface rappelle que l’empreinte reste à confronter
+  hors bande. Le parent peut aussi télécharger le paquet généré sous le
+  nom « .coffre-invite » : c’est le paquet v1 (ou le bundle complet)
+  existant renommé, importé par le même parseur, sans nouveau format ni
+  appel réseau (le « lien » d’invitation est écarté). Format .coffre
+  toujours v4, paquet et bundle toujours v1. Reste : guidage de
+  révocation et d’appareil perdu (S09), contact d’urgence familial (S10).
 
 - Découpage de « ItemDialog.tsx », bloc historique des versions (O12, quatrième
   tranche ; refactor mécanique, aucun changement visible) : l’état d’ouverture

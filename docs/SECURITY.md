@@ -1144,6 +1144,88 @@ et lancement du sous-processus côté CLI), sans aucun spawn via le pont.
   (`run`, `ssh-sign`, `ssh-config`, `git-credential`, `scan`) ne passent pas
   par le pont dans cette phase : `run` lit toujours le fichier localement.
 
+### 2.11.2 `coffre scan --import` (CLI, lot X01)
+
+`coffre scan <chemin>` reste en lecture seule par défaut : aucun coffre
+n’est ouvert, rien n’est écrit, et seuls des secrets masqués (quatre
+premiers caractères au plus pour les secrets longs, longueur seule pour
+les courts) sont rapportés. Avec
+`coffre scan --import --vault <fichier.coffre> [--password-stdin] <chemin>`,
+chaque secret détecté — hors clés privées PEM, exclues, voir ci-dessous —
+devient une proposition de remplacement affichée avec son secret masqué et
+la référence `coffre://*/<titre>/password` qui le remplacera — jamais la
+valeur complète. Le coffre est ouvert en lecture avant la confirmation pour
+rendre les titres uniques contre ceux déjà présents : la référence affichée
+est celle de l’élément qui sera créé.
+
+- **Confirmation explicite, défaut non.** La réponse est lue sur stdin :
+  seul « oui » (ou « o », casse et espaces ignorés) confirme ; toute autre
+  réponse, une ligne vide ou la fin de flux annule l’import sans rien
+  écrire, ni dans le coffre ni dans les fichiers, et sans laisser de copie.
+  Avec `--password-stdin`, la première ligne de stdin est le mot de passe
+  maître et la deuxième la réponse de confirmation, ce qui rend le parcours
+  scriptable en headless sans jamais passer le mot de passe en argument.
+- **Copie de l’original avant tout remplacement.** Après confirmation, le
+  contenu de chaque fichier à modifier est d’abord copié à côté de
+  l’original sous « <nom>.bak-coffre-scan » ; une copie existante n’est
+  jamais écrasée (suffixes « -1 », « -2 »… via une création exclusive). Si
+  une copie échoue, aucun remplacement n’a lieu et les copies créées pendant
+  l’appel sont retirées. L’écriture de chaque fichier remplacé passe par un
+  temporaire du même dossier renommé par-dessus l’original. Chaque fichier
+  source est canonicalisé avant écriture : pour un lien symbolique interne,
+  c’est sa cible qui est copiée (copie à côté de la cible) et remplacée, le
+  lien reste un lien symbolique. Les permissions de l’original sont
+  préservées sur la copie, sur le fichier remplacé et sur le coffre réécrit
+  (sur Unix ; sans effet hors Unix) : un fichier en 0600 ne ressort pas en
+  0644. Si l’écriture d’une copie ou d’un temporaire échoue, le fichier
+  partiel déjà créé est retiré.
+- **Création dans le coffre avant remplacement.** Un élément est créé par
+  secret détecté dans le premier coffre déverrouillé du fichier `.coffre`
+  donné, par le chemin d’écriture existant de `coffre-core`
+  (`create_item` puis `sign`) : le fichier `.coffre` n’est réécrit qu’une
+  fois, après création de tous les éléments en mémoire, de sorte qu’un
+  échec de création laisse le fichier sur disque inchangé et ne remplace
+  rien dans les fichiers sources. Un coffre en lecture seule (intégrité
+  invalide) est refusé en écriture. Avant l’affichage des propositions et la
+  confirmation, le coffre est ouvert en lecture pour relever les titres déjà
+  présents dans le fichier visé et réserver des titres uniques (suffixe
+  compteur « -2 », « -3 »… en cas de collision, y compris entre exécutions du
+  même fichier) : un ré-import ne crée donc pas de doublon que `coffre run`
+  résoudrait vers l’ancienne valeur. Le scan ne passe pas par le pont
+  desktop : comme `run`, il ouvre le fichier localement avec le mot de
+  passe saisi (terminal ou `--password-stdin`) et ne reçoit jamais la clé
+  maîtresse du pont. Les trouvailles de clé privée PEM
+  (« cle-privee-pem ») sont exclues des propositions d’import : la détection
+  ne couvre que l’en-tête `-----BEGIN ... PRIVATE KEY-----`, un import
+  créerait un élément tronqué et ne remplacerait que l’en-tête ; si toutes
+  les trouvailles sont PEM, l’import est refusé (code 2, refus nommé), aucun
+  élément n’est créé et aucun fichier n’est modifié — le scan en lecture
+  seule continue de les signaler. Pour les autres secrets, le remplacement
+  porte exactement sur la plage détectée ; les fichiers non UTF-8 ou
+  modifiés entre l’analyse et le remplacement sont refusés sans rien écrire.
+- **Échec partiel après écriture du coffre, et limites du renommage.** Si
+  le remplacement d’un fichier source échoue après que les éléments ont été
+  écrits dans le coffre, l’opération n’est pas annulable automatiquement :
+  le message d’erreur liste les fichiers déjà remplacés, les autres fichiers
+  gardent leur secret en clair, les éléments importés restent dans le
+  coffre, et les copies « .bak-coffre-scan » sont conservées pour
+  restauration manuelle (recopier la copie par-dessus l’original —
+  l’original canonique pour un lien symbolique). L’écriture par temporaire
+  renommé a deux limites connues : elle rompt les liens durs (les autres
+  noms du même inode gardent l’ancien contenu, secret en clair compris —
+  aucun suivi des hardlinks n’est fait), et pour les liens symboliques
+  seule la cible canonique est remplacée, le lien lui-même inchangé (voir
+  ci-dessus).
+- **Non-journalisation des secrets.** À aucun stade — proposition,
+  confirmation, copie, création, remplacement, erreurs — la valeur complète
+  d’un secret n’est écrite sur stdout/stderr ni dans un journal : les
+  messages ne contiennent que chemins, types, secrets masqués, titres
+  d’éléments créés et références `coffre://`. La représentation de
+  débogage des occurrences en mémoire masque aussi la valeur. Après
+  remplacement, `coffre run --env-file <fichier>` redonne la valeur exacte
+  en résolvant la référence insérée (critère de fin de la fiche X01, prouvé
+  par un test d’intégration headless sur coffre et fichier temporaires).
+
 ### 2.12 Tableau de bord Sécurité
 
 L’analyse de sécurité est entièrement locale et ne conserve aucun résultat :
@@ -2081,6 +2163,21 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   partagé est en lecture seule et reste possible en écriture (adolescent) :
   refus du client honnête, pas une barrière cryptographique, comme les
   autres refus d'écriture d'un membre en lecture seule ;
+- les invitations familiales (S08) : le QR code affiché dans Réglages →
+  Sécurité encode uniquement l’identité **publique** de partage
+  (`coffre-invite-id:v1:` suivi des clés publiques et de l’empreinte en
+  base64url) — une identité publique n’est pas un secret, mais
+  l’empreinte reste à confronter hors bande : un payload scanné sur un
+  autre appareil ne prouve pas que cet appareil est celui de l’enfant.
+  À la lecture (caméra locale via le décodeur jsQR existant, ou saisie),
+  l’empreinte est recalculée depuis les deux clés publiques et l’égalité
+  est exigée ; payload malformé, de version inconnue ou portant un champ
+  secret (clés privées) est refusé avant tout remplissage de l’ajout de
+  membre. Le fichier `.coffre-invite` transmis par le parent est le
+  paquet v1 (ou le bundle complet) existant sous un autre suffixe,
+  relu par le même parseur à l’import ; aucun nouveau format, aucun
+  nouveau parseur de secrets, aucun appel réseau ajouté ; le « lien »
+  d’invitation est écarté ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le
