@@ -20,6 +20,21 @@
   (1096 → 1097 Kio, justification datée dans le script budget). Format
   .coffre inchangé.
 
+- Corbeille filtrable par coffre (C09) : dans la vue Corbeille, un
+  sélecteur natif « Coffre de la corbeille » (accessible au clavier,
+  jamais persisté dans le coffre) borne la liste au coffre choisi —
+  « Tous les coffres » par défaut — avec le compteur d’éléments en
+  corbeille de chaque coffre. Il commande le même filtre de coffre que
+  la barre latérale. Restaurer et supprimer définitivement restent les
+  appels existants ; « Vider la corbeille » depuis la vue filtrée ne
+  vide que le coffre affiché (compteur de confirmation suivi), celui
+  des Réglages continue de tout vider. État vide propre au coffre
+  choisi (« Corbeille vide pour ce coffre ») quand les autres coffres
+  ont encore des éléments en corbeille. Les archives ne changent pas :
+  il n’existe ni champ ni vue d’archivage aujourd’hui, et en créer un
+  exigerait un changement de format .coffre (décision C13, voir la
+  fiche C09). Format .coffre inchangé.
+
 - Menu contextuel de la liste (A10) : clic droit sur un élément de la liste
 
 - Épinglage et accès rapide personnalisable (C11) : « Épingler » /

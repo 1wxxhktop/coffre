@@ -416,7 +416,7 @@ interface VaultContextValue extends ProviderState {
   favoriteItems: (itemIds: string[], favorite: boolean) => Promise<number>
   restoreItem: (itemId: string) => Promise<VaultItem>
   deleteItemPermanently: (itemId: string) => Promise<void>
-  emptyTrash: () => Promise<number>
+  emptyTrash: (vaultId?: string) => Promise<number>
   getItemVersions: (itemId: string) => Promise<ItemVersion[]>
   restoreItemVersion: (itemId: string, versionId: string) => Promise<VaultItem>
   addAttachment: (
@@ -3027,15 +3027,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  // Sans argument, vide la corbeille de tous les coffres (réglages).
+  // Avec un identifiant (vue Corbeille filtrée, C09), ne vide que ce
+  // coffre : l’action suit ce que la vue affiche.
   const emptyTrash = useCallback(
-    () =>
+    (vaultId?: string) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         const ids = current.items
           .filter(
             (item) =>
-              item.deletedAt && current.session?.vaultRole(item.vaultId) !== 'read',
+              item.deletedAt &&
+              (!vaultId || item.vaultId === vaultId) &&
+              current.session?.vaultRole(item.vaultId) !== 'read',
           )
           .map((item) => item.id)
         if (ids.length === 0) return 0

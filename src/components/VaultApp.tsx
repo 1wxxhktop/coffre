@@ -41,6 +41,7 @@ import { ColumnResizer } from './ColumnResizer'
 import { Menu } from './Menu'
 import {
   FILTER_MESSAGE_KEYS,
+  countTrashedByVault,
   itemTypeMatchesFilter,
   SORT_MESSAGE_KEYS,
   type ItemFilter,
@@ -1289,7 +1290,26 @@ export function VaultApp() {
     [],
   )
 
-  const deletedCount = items.filter((item) => item.deletedAt).length
+  const trashCounts = countTrashedByVault(
+    items,
+    vaults.map((vault) => vault.id),
+  )
+  // Le vidage exclut les coffres partagés en lecture seule
+  // (VaultProvider) : le compteur de sa confirmation suit le même
+  // périmètre, pour « tous les coffres » comme pour un coffre filtré.
+  const emptyTrashCounts = countTrashedByVault(
+    items,
+    vaults.map((vault) => vault.id),
+    {
+      excludedVaultIds: vaults
+        .filter((vault) => vault.role === 'read')
+        .map((vault) => vault.id),
+    },
+  )
+  const emptyTrashCount =
+    activeVaultFilter === 'all'
+      ? emptyTrashCounts.total
+      : (emptyTrashCounts.byVault[activeVaultFilter] ?? 0)
   const selectedItems = items.filter(
     (item) => selectedIds.has(item.id) && !item.deletedAt,
   )
@@ -2387,21 +2407,43 @@ export function VaultApp() {
                 </div>
               )}
 
-              {filter === 'trash' && !securityCategory && filteredItems.length > 0 && (
-                <div className="trash-toolbar">
-                  <span>
-                    <Trash2 size={16} />
-                    {t('vault.trashNotice')}
-                  </span>
-                  <button
-                    type="button"
-                    className="button button--danger button--sm"
-                    onClick={() => setShowEmptyTrash(true)}
-                  >
-                    {t('vault.emptyTrash')}
-                  </button>
-                </div>
-              )}
+              {filter === 'trash' &&
+                !securityCategory &&
+                (filteredItems.length > 0 || trashCounts.total > 0) && (
+                  <div className="trash-toolbar">
+                    <span>
+                      <Trash2 size={16} />
+                      {t('vault.trashNotice')}
+                    </span>
+                    {vaults.length > 1 && (
+                      <label className="trash-toolbar__field">
+                        <span>{t('vault.trashVaultFilter')}</span>
+                        <select
+                          className="input"
+                          value={activeVaultFilter}
+                          onChange={(event) => setVaultFilter(event.target.value)}
+                        >
+                          <option value="all">
+                            {t('sidebar.allVaults')} ({trashCounts.total})
+                          </option>
+                          {vaults.map((vault) => (
+                            <option key={vault.id} value={vault.id}>
+                              {vault.name} ({trashCounts.byVault[vault.id] ?? 0})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      className="button button--danger button--sm"
+                      onClick={() => setShowEmptyTrash(true)}
+                      disabled={emptyTrashCount === 0}
+                    >
+                      {t('vault.emptyTrash')}
+                    </button>
+                  </div>
+                )}
 
               {quickAccess.length >= 2 && (
                 <div className="quick-access" role="group" aria-label={tt('Accès rapide')}>
@@ -2511,6 +2553,25 @@ export function VaultApp() {
                       onClick={() => setSecurityCategory(null)}
                     >
                       {t('vault.showAll')}
+                    </button>
+                  </div>
+                </div>
+              ) : filter === 'trash' &&
+                activeVaultFilter !== 'all' &&
+                trashCounts.total > 0 ? (
+                <div className="empty">
+                  <span className="empty__icon">
+                    <Trash2 size={28} />
+                  </span>
+                  <h2>{t('vault.trashEmptyForVault.title')}</h2>
+                  <p>{t('vault.trashEmptyForVault.copy')}</p>
+                  <div className="empty__actions">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => setVaultFilter('all')}
+                    >
+                      {t('vault.trashShowAllVaults')}
                     </button>
                   </div>
                 </div>
@@ -2853,17 +2914,19 @@ export function VaultApp() {
           title={t('vault.emptyTrash.titleConfirm')}
           description={t(
             pluralKey(
-              deletedCount,
+              emptyTrashCount,
               'vault.emptyTrash.description.one',
               'vault.emptyTrash.description.other',
             ),
-            { count: deletedCount },
+            { count: emptyTrashCount },
           )}
           confirmLabel={t('vault.emptyTrash.confirm')}
           requireText={t('vault.emptyTrash.require')}
           onClose={() => setShowEmptyTrash(false)}
           onConfirm={async () => {
-            const removed = await emptyTrash()
+            const removed = await emptyTrash(
+              activeVaultFilter === 'all' ? undefined : activeVaultFilter,
+            )
             setShowEmptyTrash(false)
             setSelectedId(null)
             toast(

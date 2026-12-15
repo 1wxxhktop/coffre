@@ -181,7 +181,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M | À faire | Accord sur le format d’abord |
 | C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M | À faire | — |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
-| C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | — |
+| C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | À faire | — |
 | C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, perte bornée à la préférence si un ancien binaire relit le fichier (schéma tolérant relu ; le test « schéma ancien » ne prouve que le strip par un schéma jouet)), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés ; coffre partagé : épingles visibles par tous les membres, modifiables par les membres en écriture, membre en lecture seule spectateur (boutons de réordonnancement absents, échange prévalidé sans écriture). Reste : recette mainteneur (appareil réel) |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |
@@ -798,6 +798,63 @@ et se relit intégralement après réouverture, un fichier au-dessus de
 25 Mo est refusé sans lecture, une annulation ne laisse aucune pièce
 partielle, et les suites pièces jointes existantes restent vertes aux
 nouveaux seuils.
+
+#### C09 — Archivage et corbeille par coffre
+
+**État des lieux (vérifié au commit de départ 92cf67d).** La corbeille
+existe : `deletedAt` (date ou `null`) sur le contenu chiffré de chaque
+élément (`src/lib/types.ts`), vue `trash` de `VaultApp.tsx` (liste
+triée par date de suppression), `restoreItem` /
+`deleteItemPermanently` / `emptyTrash` dans `VaultProvider.tsx` et
+purge automatique après le délai de rétention. Le filtrage par coffre
+existe déjà comme état global d’interface : `vaultFilter`
+`'all' | string` dans `VaultApp.tsx`, choisi dans le menu de la barre
+latérale (`Sidebar.tsx`) ; il borne déjà la liste de la corbeille via
+`scopedItems`. Mais dans la vue Corbeille elle-même il n’y a **aucun
+contrôle** pour changer de coffre : il faut rouvrir le menu de la barre
+latérale, dont les compteurs sont ceux des éléments **actifs**
+(`vault.itemCount` exclut `deletedAt`), pas de la corbeille. La barre
+d’outils de la corbeille n’apparaît que si la liste filtrée est non
+vide, et l’état vide annonce « La corbeille est vide » même quand seul
+le coffre choisi est sans élément en corbeille. Enfin « Vider la
+corbeille » vide **tous** les coffres (`emptyTrash()` sans argument),
+même quand un seul coffre est affiché.
+
+**Archives : aucun modèle.** Il n’existe ni champ `archivedAt`, ni vue
+Archives, ni filtre `archived` : les seuls « archivé » du code sont le
+tag « Archivé » posé à l’import 1Password/CSV
+(`onePassword.ts`, `import.ts`), les versions archivées de
+l’historique et les conflits archivés de synchronisation. Rendre des
+archives filtrables par coffre demanderait donc un champ d’élément —
+un changement de format `.coffre`, réservé à la note C13 (« Accord sur
+le format d’abord »). Décision requise, hors de cette fiche : champ
+dédié (migration, anciennes versions, synchronisation) ou vue sur le
+tag existant (tag modifiable par l’utilisateur, donc fragile). **Cette
+PR ne change pas le format** et ne crée pas d’archivage ; elle livre la
+corbeille par coffre et laisse l’archivage au reste de la ligne.
+
+**À faire (corbeille).** Dans la barre d’outils de la vue Corbeille, un
+vrai sélecteur natif accessible, visible dès qu’il y a plusieurs
+coffres **et** dès que la corbeille globale est non vide même si le
+coffre choisi est vide : « Tous les coffres (N) » + chaque coffre avec
+son compteur d’éléments en corbeille. Le sélecteur commande le même
+état `vaultFilter` que le menu de la barre latérale (une seule source,
+aucune persistance nouvelle : préférence d’interface en mémoire,
+jamais dans le coffre). Restaurer et supprimer définitivement restent
+les appels existants, inchangés. « Vider la corbeille » reçoit le
+coffre affiché en argument optionnel : sans argument (Réglages) il
+vide tout comme avant, depuis la vue filtrée il ne vide que le coffre
+choisi, et le compteur de la confirmation suit. État vide filtré
+explicite (« Corbeille vide pour ce coffre ») avec retour à tous les
+coffres.
+
+**Terminé quand** (corbeille) : avec deux coffres, un élément en
+corbeille dans B est invisible quand le filtre de la corbeille est sur
+A, les compteurs par coffre sont exacts, la restauration depuis la vue
+filtrée fonctionne, le vidage filtré ne touche que le coffre choisi,
+et `e2e/trash-history.spec.ts` reste vert. L’archivage reste à faire,
+bloqué sur la décision de format C13 ; la ligne du § 4 ne passe donc
+pas à « Livré » dans cette PR.
 
 ### Reprises des anciens plans et des audits
 
