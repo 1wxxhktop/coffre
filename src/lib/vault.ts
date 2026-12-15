@@ -68,7 +68,11 @@ import {
 } from './mergeItems'
 import { normalizeRecoveryPhrase } from './recovery'
 import { openSharingIdentity, resealSharingIdentity } from './sharingVault'
-import { parseFamilyLinks, type FamilyLink } from './familySharing'
+import {
+  familyCategoryRole,
+  parseFamilyLinks,
+  type FamilyLink,
+} from './familySharing'
 import { parseSharedVaultPackage, type SharedVaultPackage } from './sharingPackage'
 import {
   assertEmergencyRecordContacts,
@@ -4694,8 +4698,29 @@ export async function renameVault(
     session.vaultKey(vaultId),
     vaultMetaAad(vaultId),
   ).catch(() => ({} as Record<string, unknown>))
+  // Filtre les liens fantômes au rescèlement : seul un lien vers un membre
+  // actuel dont le parent est l'admin épinglé survit au renommage. La
+  // présence du champ est préservée (vide explicite reste vide explicite).
+  const renamedMeta: Record<string, unknown> = { ...existingMeta, name: cleanName }
+  if ('familyLinks' in existingMeta) {
+    const rawMembers = Array.isArray(existingMeta.members)
+      ? existingMeta.members.flatMap((entry) =>
+          entry && typeof entry === 'object' &&
+          typeof (entry as Record<string, unknown>).fingerprint === 'string'
+            ? [{ fingerprint: (entry as Record<string, unknown>).fingerprint as string }]
+            : [],
+        )
+      : []
+    renamedMeta.familyLinks = visibleFamilyLinks(
+      parseFamilyLinks(existingMeta.familyLinks),
+      rawMembers,
+      typeof existingMeta.adminFingerprint === 'string'
+        ? existingMeta.adminFingerprint
+        : undefined,
+    )
+  }
   const sealedName = await sealJson(
-    { ...existingMeta, name: cleanName },
+    renamedMeta,
     session.vaultKey(vaultId),
     vaultMetaAad(vaultId),
   )
@@ -4789,6 +4814,25 @@ export async function addSharedVault(
   }
 }
 
+/**
+ * Réduit les liens familiaux affichés/écrits aux liens dont l'enfant est un
+ * membre actuel et dont le parent est l'administrateur épinglé. Un lien
+ * fantôme forgé (non-membre ou parent non-admin) ne doit jamais s'afficher.
+ */
+function visibleFamilyLinks(
+  links: FamilyLink[],
+  members: Pick<VaultSharingMember, 'fingerprint'>[],
+  adminFingerprint?: string,
+): FamilyLink[] {
+  if (!adminFingerprint) return []
+  const memberFingerprints = new Set(members.map((member) => member.fingerprint))
+  return links.filter(
+    (link) =>
+      link.parentFingerprint === adminFingerprint &&
+      memberFingerprints.has(link.childFingerprint),
+  )
+}
+
 /** Lit les membres et l’administrateur d’un coffre partagé. */
 export async function readVaultSharing(
   file: VaultFile,
@@ -4839,13 +4883,17 @@ export async function readVaultSharing(
       pkg = undefined
     }
   }
+  const pinnedAdmin =
+    typeof meta.adminFingerprint === 'string' ? meta.adminFingerprint : undefined
   return {
     members,
-    ...(typeof meta.adminFingerprint === 'string'
-      ? { adminFingerprint: meta.adminFingerprint }
-      : {}),
+    ...(pinnedAdmin ? { adminFingerprint: pinnedAdmin } : {}),
     ...(pkg ? { package: pkg } : {}),
-    familyLinks: parseFamilyLinks(meta.familyLinks),
+    familyLinks: visibleFamilyLinks(
+      parseFamilyLinks(meta.familyLinks),
+      members,
+      pinnedAdmin,
+    ),
   }
 }
 
@@ -4874,10 +4922,15 @@ async function sealVaultSharing(
     role ?? (meta.role === 'read' ? 'read' : 'write')
   // S06 (option A) : les champs inconnus des métadonnées survivent à la
   // réécriture. Sans liste explicite, les liens familiaux existants sont
-  // conservés, réduits aux membres actuels (un membre retiré perd son lien).
-  const memberFingerprints = new Set(members.map((member) => member.fingerprint))
-  const links = (familyLinks ?? parseFamilyLinks(meta.familyLinks)).filter(
-    (link) => memberFingerprints.has(link.childFingerprint),
+  // conservés, réduits aux membres actuels dont le parent est l'admin
+  // épinglé (un membre retiré perd son lien). La liste est toujours écrite
+  // explicitement (même vide) : un bundle d'un client actuel porte donc
+  // « présent mais vide » quand tous les liens ont été retirés, ce que
+  // l'adoption distingue d'un champ absent (ancien client : conserver).
+  const links = visibleFamilyLinks(
+    familyLinks ?? parseFamilyLinks(meta.familyLinks),
+    members,
+    adminFingerprint,
   )
   const nextMeta: Record<string, unknown> = {
     ...meta,
@@ -4885,12 +4938,8 @@ async function sealVaultSharing(
     role: roleValue,
     members,
     adminFingerprint,
+    familyLinks: links,
     ...(packageValue !== undefined ? { package: packageValue } : {}),
-  }
-  if (links.length > 0) {
-    nextMeta.familyLinks = links
-  } else {
-    delete nextMeta.familyLinks
   }
   const nameSealed = await sealJson(nextMeta, key, vaultMetaAad(vaultId))
   const now = new Date().toISOString()
@@ -4978,8 +5027,8 @@ export async function setVaultFamilyLinks(
   if (parsed.length !== links.length) {
     throw new VaultValidationError('Lien familial invalide.')
   }
-  const memberFingerprints = new Set(
-    sharing.members.map((member) => member.fingerprint),
+  const memberByFingerprint = new Map(
+    sharing.members.map((member) => [member.fingerprint, member]),
   )
   const seenChildren = new Set<string>()
   for (const link of parsed) {
@@ -4993,9 +5042,21 @@ export async function setVaultFamilyLinks(
         'L’administrateur ne peut pas être déclaré comme enfant.',
       )
     }
-    if (!memberFingerprints.has(link.childFingerprint)) {
+    const member = memberByFingerprint.get(link.childFingerprint)
+    if (!member) {
       throw new VaultValidationError(
         'L’enfant déclaré doit être membre du coffre.',
+      )
+    }
+    // Mapping catégorie → rôle signé effectif (S06) : la catégorie déclarée
+    // doit correspondre au rôle signé existant du membre, sinon le texte
+    // « un enfant est en lecture seule » serait faux. Promouvoir ou
+    // rétrograder un membre relève d'un nouveau paquet signé (S07).
+    if (familyCategoryRole(link.category) !== member.role) {
+      throw new VaultValidationError(
+        link.category === 'enfant'
+          ? 'Un enfant doit être en lecture seule : déclarez ce membre en adolescent ou adulte seulement avec un rôle en écriture signé.'
+          : 'Un adolescent ou un adulte doit être en écriture : ce membre en lecture seule ne peut être déclaré qu’en enfant.',
       )
     }
     if (seenChildren.has(link.childFingerprint)) {
@@ -5133,6 +5194,7 @@ export async function adoptVaultKey(
   members: VaultSharingMember[],
   adminFingerprint: string,
   role: ShareRole,
+  familyLinks?: FamilyLink[],
 ): Promise<VaultFile> {
   const rotated = await rotateVaultKey(file, session, vaultId, nextVaultKey, {
     allowReadOnly: true,
@@ -5146,6 +5208,7 @@ export async function adoptVaultKey(
     adminFingerprint,
     pkg,
     role,
+    familyLinks,
   )
 }
 

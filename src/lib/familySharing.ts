@@ -6,8 +6,12 @@
  * de partage d’un enfant déclaré, avec une catégorie manuelle. Aucune date
  * de naissance, aucune transition automatique, aucun droit nouveau : la
  * catégorie ne sert qu’à l’affichage et au guidage. Les permissions restent
- * le rôle `read`/`write` signé dans le paquet de partage v1 — un enfant
- * est donc déclaré en `read` par défaut (voir `familyCategoryRole`).
+ * le rôle `read`/`write` signé dans le paquet de partage v1 — la déclaration
+ * exige la correspondance catégorie/rôle (enfant ⇒ lecture seule,
+ * adolescent/adulte ⇒ écriture, voir `familyCategoryRole`), revérifiée par
+ * la couche de déclaration. Réserve du client honnête : un membre en
+ * écriture doté d’un client modifié peut resceller de faux liens sous la
+ * clé du coffre — affichage seulement, jamais les permissions.
  */
 import type { ShareRole } from './sharing'
 

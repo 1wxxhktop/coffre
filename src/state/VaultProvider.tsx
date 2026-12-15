@@ -75,7 +75,11 @@ import {
   type VaultSession,
 } from '../lib/vault'
 import { deriveMasterKey, fromBase64, randomBytes, toBase64, wipe } from '../lib/crypto'
-import type { FamilyCategory, FamilyLink } from '../lib/familySharing'
+import {
+  familyCategoryRole,
+  type FamilyCategory,
+  type FamilyLink,
+} from '../lib/familySharing'
 import type { MergeSummary } from '../lib/mergeItems'
 import {
   deleteBridgeKey,
@@ -1557,6 +1561,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           )
         }
         const next = build(sharing.familyLinks, identity.fingerprint)
+        // Refus avant écriture (message clair dans l'UI) : la catégorie
+        // déclarée doit correspondre au rôle signé existant du membre.
+        // vault.ts revérifie à l'écriture ; seuls les liens ajoutés ou
+        // modifiés sont contrôlés ici pour ne pas bloquer un retrait.
+        const memberByFingerprint = new Map(
+          sharing.members.map((member) => [member.fingerprint, member]),
+        )
+        const previousByChild = new Map(
+          sharing.familyLinks.map((link) => [link.childFingerprint, link]),
+        )
+        for (const link of next) {
+          const previous = previousByChild.get(link.childFingerprint)
+          if (previous && previous.category === link.category) continue
+          const member = memberByFingerprint.get(link.childFingerprint)
+          if (member && familyCategoryRole(link.category) !== member.role) {
+            throw new Error(
+              link.category === 'enfant'
+                ? 'Un enfant doit être en lecture seule : ce membre est en écriture, déclarez-le adolescent ou adulte.'
+                : 'Un adolescent ou un adulte doit être en écriture : ce membre est en lecture seule, déclarez-le enfant.',
+            )
+          }
+        }
         const withLinks = await setVaultFamilyLinks(
           current.file,
           current.session,

@@ -9,9 +9,10 @@
   automatique), visible en badge « Famille · … » dans Réglages → Sécurité.
   Le lien vit dans les métadonnées chiffrées existantes du coffre
   (`familyLinks`), préservées à chaque réécriture ; il ne donne aucun
-  droit — seul le rôle signé du paquet compte, et un enfant reste en lecture
-  seule. Un bundle complet peut porter ces liens chez le membre qui
-  l’importe. Format `.coffre` toujours v4, paquet et bundle toujours v1.
+  droit — seul le rôle signé du paquet compte, et la déclaration exige la
+  correspondance catégorie/rôle (un enfant ne peut être déclaré qu’en
+  lecture seule). Un bundle complet peut porter ces liens chez le membre
+  qui l’importe. Format `.coffre` toujours v4, paquet et bundle toujours v1.
   Reste, hors de cette tranche : rôles et promotion signée (S07),
   invitations QR/fichier (S08), guidage de révocation et d’appareil perdu
   (S09), contact d’urgence familial (S10).

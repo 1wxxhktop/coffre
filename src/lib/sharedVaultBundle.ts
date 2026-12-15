@@ -105,7 +105,7 @@ function newer(
 async function bundleFamilyLinks(
   bundle: SharedVaultBundle,
   vaultKey: Uint8Array,
-): Promise<FamilyLink[]> {
+): Promise<FamilyLink[] | undefined> {
   try {
     const bytes = await openBytes(
       bundle.vault.name,
@@ -116,6 +116,11 @@ async function bundleFamilyLinks(
       const meta = JSON.parse(decoder.decode(bytes)) as {
         familyLinks?: unknown
       }
+      // Absent (ancien client qui ne connaît pas le champ) : undefined,
+      // l'adoption conserve les liens locaux. Présent mais vide (tous les
+      // liens retirés par un client actuel) : [] explicite, l'adoption
+      // efface les liens locaux.
+      if (!('familyLinks' in meta)) return undefined
       const memberFingerprints = new Set(
         bundle.package.members.map((member) => member.identity.fingerprint),
       )
@@ -128,7 +133,7 @@ async function bundleFamilyLinks(
       wipe(bytes)
     }
   } catch {
-    return []
+    return undefined
   }
 }
 
@@ -447,6 +452,7 @@ export async function importSharedVaultBundle(
           'Rotation refusée : le paquet ne vient pas de l’administrateur du coffre.',
         )
       }
+      const carriedOnRotation = await bundleFamilyLinks(bundle, vaultKey)
       file = await adoptVaultKey(
         file,
         session,
@@ -456,6 +462,7 @@ export async function importSharedVaultBundle(
         memberRecords,
         bundle.package.admin.fingerprint,
         imported.role,
+        carriedOnRotation,
       )
       session.setVaultRole(vaultId, imported.role)
       previousPackage = bundle.package
@@ -476,7 +483,7 @@ export async function importSharedVaultBundle(
     } finally {
       wipe(initialName)
     }
-    const carriedLinks = await bundleFamilyLinks(bundle, vaultKey)
+    const carriedLinks = (await bundleFamilyLinks(bundle, vaultKey)) ?? []
     const metadata = encoder.encode(
       JSON.stringify({
         name: nameOverride?.trim() ? nameOverride.trim().slice(0, 80) : name,
@@ -664,7 +671,7 @@ export async function importSharedVaultBundle(
         bundle.package.admin.fingerprint,
         bundle.package,
         imported.role,
-        carriedLinks.length > 0 ? carriedLinks : undefined,
+        carriedLinks,
       )
       session.setVaultRole(vaultId, imported.role)
       changed = true

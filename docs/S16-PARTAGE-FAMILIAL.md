@@ -347,8 +347,18 @@ familyLinks[]: {
   la seule identité que le code sait vérifier. Ni nom d’état civil, ni date
   de naissance, ni lien de parenté légal ne sont demandés ni vérifiés.
 - Le lien est créé par l’administrateur au moment où il émet le paquet
-  incluant l’enfant ; il est donc adossé à l émission du paquet par l administrateur (la catégorie elle-même reste dans les métadonnées scellées par la clé du coffre, modifiables par tout membre write — garde applicative administrateur en S06, jamais source des permissions), sans nouveau
-  type de signature en option A.
+  incluant l’enfant ; il est donc adossé à l’émission du paquet par
+  l’administrateur. Dans le client honnête, seuls l’interface et le provider
+  (identité locale épinglée) permettent cette création, et la déclaration
+  exige la correspondance catégorie/rôle signé (enfant ⇒ `read`,
+  adolescent/adulte ⇒ `write`). La catégorie elle-même reste dans les
+  métadonnées scellées par la clé du coffre : un membre `write` doté d’un
+  client modifié peut donc forger ou resceller des liens (impact affichage/
+  badge seulement, jamais les permissions — garde applicative administrateur
+  en S06 dans le client honnête, jamais source des permissions), sans
+  nouveau type de signature en option A. Un bundle ne prouve pas davantage
+  l’identité de l’expéditeur pour les liens : il prouve qui a émis le
+  bundle, pas que l’administrateur a rédigé le tableau familial.
 - Tous les membres détenteurs de la clé du coffre peuvent lire ce tableau
   (métadonnées scellées par la clé du coffre, pas par membre). C’est assumé :
   la famille ne cache rien à ses membres ; un secret inter-membres exigerait
@@ -558,19 +568,30 @@ Chaque tranche = une PR testable, dans sa piste, sans toucher aux autres.
   l’administrateur ; étiquette « Famille » et badges de catégorie dans
   Réglages → Sécurité → Partage. Aucune permission nouvelle.
 - Critères d’acceptation : tests unitaires (aller-retour métadonnées avec
-  champ inconnu préservé ; lien créé seulement par l’administrateur
-  épinglé) ; parcours e2e headless (deux fichiers, création du lien, badge
+  champ inconnu préservé ; lien créé, dans le client honnête, seulement
+  par l’administrateur épinglé avec catégorie cohérente avec le rôle signé) ; parcours e2e headless (deux fichiers, création du lien, badge
   visible) ; `bun run lint` vert ; format toujours v4 (test de version).
 - Réalité du code (tranche 1, PR #235) : la préservation des champs inconnus
   a dû couvrir aussi le renommage de coffre, qui reconstruisait les
   métadonnées au seul nom, et l’import d’un bundle complet, qui reconstruit
-  les métadonnées locales. Ce dernier reprend les liens déclarés par
-  l’expéditeur quand le parent est l’administrateur du paquet et l’enfant un
-  membre du paquet (premier import et adoption d’un paquet plus récent) —
-  toujours déclaratif, jamais une source de permission. Un import par le
-  seul paquet de clé (v1 inchangé) ne porte pas de lien : le membre importé
-  ne voit alors le badge qu’après un import complet. Aucune autre partie du
-  découpage n’est amendée ; S07–S10 restent nommées ci-dessous.
+  les métadonnées locales. Ce dernier reprend les liens présents dans les
+  métadonnées de l’expéditeur quand le parent est l’administrateur du
+  paquet et l’enfant un membre du paquet (premier import, adoption d’un
+  paquet plus récent et adoption avec rotation de clé) — toujours
+  déclaratif, jamais une source de permission, et sans preuve que
+  l’administrateur a rédigé ces liens (un membre `write` en client modifié
+  peut les resceller sous la clé du coffre ; seul l’affichage est touché).
+  Une liste expéditeur présente mais vide efface les liens locaux à
+  l’adoption ; des métadonnées expéditeur sans `familyLinks` (ancien
+  client) conservent les liens locaux. La déclaration dans le client
+  honnête est réservée à l’administrateur épinglé et exige la
+  correspondance catégorie/rôle signé. Les liens sont filtrés aux membres
+  actuels avec parent admin épinglé à la lecture, au rescèlement des
+  membres/adoptions et au renommage (la rotation de clé seule recopie
+  verbatim, filtré ensuite à la lecture). Un import par le seul paquet de
+  clé (v1 inchangé) ne porte pas de lien : le membre importé ne voit alors
+  le badge qu’après un import complet. Aucune autre partie du découpage
+  n’est amendée ; S07–S10 restent nommées ci-dessous.
 
 ### S07 — Rôles, promotion et rétrogradation
 
