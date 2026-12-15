@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Import des secrets détectés par le scan CLI (X01) : `coffre scan --import
+  --vault <fichier.coffre> <chemin>` (lecture seule livrée avec #176)
+  propose chaque secret détecté sous sa forme masquée, demande une
+  confirmation explicite (« oui », défaut non, lue sur stdin ; avec
+  `--password-stdin`, le mot de passe précède la réponse), copie chaque
+  fichier modifié en « <nom>.bak-coffre-scan » sans jamais écraser de
+  copie, crée un élément par secret dans le premier coffre du fichier
+  donné, puis remplace le secret par
+  `coffre://*/<titre de l’élément>/password`, résolue ensuite par
+  `coffre run --env-file`. Refus de confirmation, échec de copie ou de
+  création d’élément : rien n’est écrit ni dans le coffre ni dans les
+  fichiers, et aucune copie ne subsiste. Aucun secret complet n’est
+  affiché ni journalisé, y compris dans les messages d’erreur. Format
+  `.coffre` inchangé.
+
 - Lire un mot de passe sans erreur (U25) : le bouton « Lire le mot de passe
   en grand » de la fiche (connexions et comptes bancaires) déplie chaque
   caractère une fois, en grand et numéroté, pour recopier sur un autre
