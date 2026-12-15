@@ -12,6 +12,24 @@
   entrée au manifeste du site dans la catégorie Sécurité existante
   (`security.txt` inchangé). Aucun changement de format.
 
+- Diff visuel dans l’historique des versions (C10) : sélectionner une
+  version dans le dialogue d’historique affiche ses différences avec
+  l’élément actuel — champs ajoutés, retirés et modifiés, regroupés par
+  type de changement puis par libellé de champ existant (titre,
+  identifiant, mot de passe, adresse, note, TOTP, champs
+  personnalisés, étiquettes, favori, dates utiles). Les valeurs non
+  secrètes s’affichent avant/après ; les secrets (mot de passe, secret
+  TOTP, champs personnalisés sensibles selon `isSecretFieldType`, champs
+  inconnus au nom sensible) ne s’affichent jamais en clair dans le
+  diff — seul l’état modifié compte, avec un masque ; les mots de passe
+  éventuels dans une URL affichée sont masqués en conservant l’hôte.
+  Les pièces jointes se comparent par nom et taille, sans contenu. Le
+  diff est en lecture seule : la restauration confirmée existante reste
+  la seule porte d’écriture. Logique pure séparée de l’interface
+  (`src/lib/historyDiff.ts`, testée en unitaire) ; format .coffre
+  inchangé, les versions existent déjà.
+
+
 
 - Import direct Dashlane (E07) : l’export JSON déchiffré Dashlane est lu de
   bout en bout dans le flux Réglages existant (même aperçu, mêmes refus

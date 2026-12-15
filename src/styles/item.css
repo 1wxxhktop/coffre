@@ -1053,6 +1053,121 @@
   align-self: center;
 }
 
+.history-item.is-selected {
+  border-color: var(--accent-strong);
+}
+
+.history-item__select {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.history-item__select:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.history-diff {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.history-diff__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 var(--space-2);
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.history-diff__date {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.history-diff__group-title {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-3);
+  font-size: var(--text-overline);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.history-diff__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-diff__entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.history-diff__label {
+  color: var(--text-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.history-diff__value {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.history-diff__value del {
+  color: var(--text-3);
+  text-decoration-line: line-through;
+}
+
+.history-diff__value ins {
+  color: var(--text-1);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.history-diff__value--secret {
+  color: var(--text-3);
+  letter-spacing: 0.08em;
+}
+
+.history-diff__masked {
+  color: var(--text-3);
+  font-size: var(--text-overline);
+  letter-spacing: normal;
+}
+
+.history-diff__empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
 .history-empty {
   display: flex;
   flex-direction: column;

@@ -1872,4 +1872,14 @@ export const EN_TEXT: Record<string, string> = {
     "Family presets are reserved for the personal vault: the open file contains no personal vault. The shared family vault has no emergency envelope via these presets in v1 — the pinned administrator is its fallback.",
   "Collez ou saisissez le payload affiché sur l’appareil du parent : aucun scan caméra dans ce parcours d’urgence — la caméra reste disponible dans l’ajout de membre familial (S08).":
     "Paste or type the payload shown on the parent’s device: no camera scanning in this emergency flow — the camera remains available in the family member addition flow (S08).",
+  'Différences avec l’élément actuel': 'Differences from the current item',
+  'version du': 'version from',
+  'Aucune différence avec l’élément actuel.': 'No differences from the current item.',
+  Modifiés: 'Modified',
+  Ajoutés: 'Added',
+  Retirés: 'Removed',
+  'valeur masquée': 'value masked',
+  "Date d'émission": 'Issue date',
+  échéance: 'expiry',
 }
+
