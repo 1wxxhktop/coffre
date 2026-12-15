@@ -36,6 +36,7 @@ import type {
   VaultSharingMember,
   VaultTombstone,
 } from './types'
+import { parseFamilyLinks, type FamilyLink } from './familySharing'
 import {
   adoptVaultKey,
   adoptVaultSharingMembers,
@@ -92,6 +93,48 @@ function newer(
   right: { updatedAt?: string; createdAt?: string; clock?: { rev: number } },
 ): boolean {
   return (left.updatedAt ?? left.createdAt ?? '') >= (right.updatedAt ?? right.createdAt ?? '')
+}
+
+/**
+ * Liens familiaux déclaratifs portés par les métadonnées scellées de
+ * l’expéditeur du bundle (S06, option A : le format du bundle ne change
+ * pas). Seuls les liens dont le parent est l’administrateur du paquet et
+ * dont l’enfant est membre du paquet sont repris ; ils restent déclaratifs
+ * et n’accordent aucun droit — les rôles signés du paquet font foi.
+ */
+async function bundleFamilyLinks(
+  bundle: SharedVaultBundle,
+  vaultKey: Uint8Array,
+): Promise<FamilyLink[] | undefined> {
+  try {
+    const bytes = await openBytes(
+      bundle.vault.name,
+      vaultKey,
+      vaultMetaAad(bundle.vault.id),
+    )
+    try {
+      const meta = JSON.parse(decoder.decode(bytes)) as {
+        familyLinks?: unknown
+      }
+      // Absent (ancien client qui ne connaît pas le champ) : undefined,
+      // l'adoption conserve les liens locaux. Présent mais vide (tous les
+      // liens retirés par un client actuel) : [] explicite, l'adoption
+      // efface les liens locaux.
+      if (!('familyLinks' in meta)) return undefined
+      const memberFingerprints = new Set(
+        bundle.package.members.map((member) => member.identity.fingerprint),
+      )
+      return parseFamilyLinks(meta.familyLinks).filter(
+        (link) =>
+          link.parentFingerprint === bundle.package.admin.fingerprint &&
+          memberFingerprints.has(link.childFingerprint),
+      )
+    } finally {
+      wipe(bytes)
+    }
+  } catch {
+    return undefined
+  }
 }
 
 /** Construit un paquet de contenu pour un coffre et un paquet de clés. */
@@ -409,6 +452,7 @@ export async function importSharedVaultBundle(
           'Rotation refusée : le paquet ne vient pas de l’administrateur du coffre.',
         )
       }
+      const carriedOnRotation = await bundleFamilyLinks(bundle, vaultKey)
       file = await adoptVaultKey(
         file,
         session,
@@ -418,6 +462,7 @@ export async function importSharedVaultBundle(
         memberRecords,
         bundle.package.admin.fingerprint,
         imported.role,
+        carriedOnRotation,
       )
       session.setVaultRole(vaultId, imported.role)
       previousPackage = bundle.package
@@ -438,6 +483,7 @@ export async function importSharedVaultBundle(
     } finally {
       wipe(initialName)
     }
+    const carriedLinks = (await bundleFamilyLinks(bundle, vaultKey)) ?? []
     const metadata = encoder.encode(
       JSON.stringify({
         name: nameOverride?.trim() ? nameOverride.trim().slice(0, 80) : name,
@@ -445,6 +491,7 @@ export async function importSharedVaultBundle(
         adminFingerprint: imported.admin.fingerprint,
         members: memberRecords,
         package: bundle.package,
+        ...(carriedLinks.length > 0 ? { familyLinks: carriedLinks } : {}),
       }),
     )
     try {
@@ -615,6 +662,7 @@ export async function importSharedVaultBundle(
       !previousPackage ||
       previousPackage.createdAt < bundle.package.createdAt
     ) {
+      const carriedLinks = await bundleFamilyLinks(bundle, vaultKey)
       nextFile = await adoptVaultSharingMembers(
         nextFile,
         session,
@@ -623,6 +671,7 @@ export async function importSharedVaultBundle(
         bundle.package.admin.fingerprint,
         bundle.package,
         imported.role,
+        carriedLinks,
       )
       session.setVaultRole(vaultId, imported.role)
       changed = true

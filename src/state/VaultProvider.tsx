@@ -22,6 +22,7 @@ import {
   addSharedVault,
   readVaultSharing,
   rotateVaultKey,
+  setVaultFamilyLinks,
   setVaultSharingMembers,
   addVault as addVaultToFile,
   appendActivity,
@@ -74,6 +75,11 @@ import {
   type VaultSession,
 } from '../lib/vault'
 import { deriveMasterKey, fromBase64, randomBytes, toBase64, wipe } from '../lib/crypto'
+import {
+  familyCategoryRole,
+  type FamilyCategory,
+  type FamilyLink,
+} from '../lib/familySharing'
 import type { MergeSummary } from '../lib/mergeItems'
 import {
   deleteBridgeKey,
@@ -288,7 +294,19 @@ interface VaultContextValue extends ProviderState {
     members: import('../lib/types').VaultSharingMember[]
     adminFingerprint?: string
     package?: SharedVaultPackage
+    familyLinks: FamilyLink[]
   }>
+  /** Déclare (ou remplace) la catégorie familiale d’un membre. Admin épinglé seul. */
+  declareFamilyLink: (
+    vaultId: string,
+    childFingerprint: string,
+    category: FamilyCategory,
+  ) => Promise<FamilyLink[]>
+  /** Retire le lien familial d’un membre. Admin épinglé seul. */
+  removeFamilyLink: (
+    vaultId: string,
+    childFingerprint: string,
+  ) => Promise<FamilyLink[]>
   /** Configure la synchronisation par dossier d’un coffre partagé. */
   configureSharedFolder: (vaultId: string, dir: string) => Promise<void>
   /** Configure la synchronisation Web via un dossier choisi. */
@@ -1513,6 +1531,97 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       return readVaultSharing(current.file, current.session, vaultId)
     },
     [],
+  )
+
+  const updateFamilyLinks = useCallback(
+    (
+      vaultId: string,
+      build: (links: FamilyLink[], adminFingerprint: string) => FamilyLink[],
+    ) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        if (!current.file.sharing) {
+          throw new Error('Créez d’abord votre identité de partage')
+        }
+        const identity = await openSharingIdentity(
+          current.file.sharing,
+          current.session.masterKey,
+          current.file.id,
+        )
+        const sharing = await readVaultSharing(
+          current.file,
+          current.session,
+          vaultId,
+        )
+        if (sharing.adminFingerprint !== identity.fingerprint) {
+          throw new Error(
+            'Seul l’administrateur épinglé peut gérer les liens familiaux.',
+          )
+        }
+        const next = build(sharing.familyLinks, identity.fingerprint)
+        // Refus avant écriture (message clair dans l'UI) : la catégorie
+        // déclarée doit correspondre au rôle signé existant du membre.
+        // vault.ts revérifie à l'écriture ; seuls les liens ajoutés ou
+        // modifiés sont contrôlés ici pour ne pas bloquer un retrait.
+        const memberByFingerprint = new Map(
+          sharing.members.map((member) => [member.fingerprint, member]),
+        )
+        const previousByChild = new Map(
+          sharing.familyLinks.map((link) => [link.childFingerprint, link]),
+        )
+        for (const link of next) {
+          const previous = previousByChild.get(link.childFingerprint)
+          if (previous && previous.category === link.category) continue
+          const member = memberByFingerprint.get(link.childFingerprint)
+          if (member && familyCategoryRole(link.category) !== member.role) {
+            throw new Error(
+              link.category === 'enfant'
+                ? 'Un enfant doit être en lecture seule : ce membre est en écriture, déclarez-le adolescent ou adulte.'
+                : 'Un adolescent ou un adulte doit être en écriture : ce membre est en lecture seule, déclarez-le enfant.',
+            )
+          }
+        }
+        const withLinks = await setVaultFamilyLinks(
+          current.file,
+          current.session,
+          vaultId,
+          next,
+          identity.fingerprint,
+        )
+        const signed = await persist(current.file, withLinks)
+        apply((previous) => ({ ...previous, file: signed }))
+        return next
+      }),
+    [apply, enqueue, persist],
+  )
+
+  const declareFamilyLink = useCallback(
+    (vaultId: string, childFingerprint: string, category: FamilyCategory) =>
+      updateFamilyLinks(vaultId, (links, adminFingerprint) => {
+        const others = links.filter(
+          (link) => link.childFingerprint !== childFingerprint,
+        )
+        return [
+          ...others,
+          {
+            parentFingerprint: adminFingerprint,
+            childFingerprint,
+            category,
+            createdAt: new Date().toISOString(),
+          },
+        ]
+      }),
+    [updateFamilyLinks],
+  )
+
+  const removeFamilyLink = useCallback(
+    (vaultId: string, childFingerprint: string) =>
+      updateFamilyLinks(vaultId, (links) =>
+        links.filter((link) => link.childFingerprint !== childFingerprint),
+      ),
+    [updateFamilyLinks],
   )
 
   const revokeSharingMember = useCallback(
@@ -4271,6 +4380,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     createSharingBundle,
     importSharingPackage,
     getVaultSharing,
+    declareFamilyLink,
+    removeFamilyLink,
     revokeSharingMember,
     configureSharedFolder,
     configureWebSharedFolder,

@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Socle familial déclaratif (S06, tranche 1 ; option A de
+  `docs/S16-PARTAGE-FAMILIAL.md`) : l’administrateur épinglé d’un coffre
+  partagé peut déclarer un lien familial vers un membre (catégorie manuelle
+  enfant / adolescent / adulte, sans date de naissance ni transition
+  automatique), visible en badge « Famille · … » dans Réglages → Sécurité.
+  Le lien vit dans les métadonnées chiffrées existantes du coffre
+  (`familyLinks`), préservées à chaque réécriture ; il ne donne aucun
+  droit — seul le rôle signé du paquet compte, et la déclaration exige la
+  correspondance catégorie/rôle (un enfant ne peut être déclaré qu’en
+  lecture seule). Un bundle complet peut porter ces liens chez le membre
+  qui l’importe. Format `.coffre` toujours v4, paquet et bundle toujours v1.
+  Reste, hors de cette tranche : rôles et promotion signée (S07),
+  invitations QR/fichier (S08), guidage de révocation et d’appareil perdu
+  (S09), contact d’urgence familial (S10).
+
 - Découpage de « ItemDialog.tsx », bloc historique des versions (O12, quatrième
   tranche ; refactor mécanique, aucun changement visible) : l’état d’ouverture
   de l’historique et le branchement du dialogue passent dans
@@ -19,6 +34,7 @@
   l’appel du hook et celui du composant — seul l’endroit du code change. Avec
   la lecture (#228), l’édition (#229) et les pièces jointes (#233), les quatre
   blocs nommés par la fiche O12 sont extraits. Aucun format modifié.
+
 
 - Site de documentation (O01) : les documents du dépôt (`README.md`,
   `CHANGELOG.md` et `docs/`) sont maintenant assemblés en un site HTML

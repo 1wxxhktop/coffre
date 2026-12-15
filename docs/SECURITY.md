@@ -2033,6 +2033,40 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   au contact d’urgence ;
 - les rôles `read`/`write` sont signés par Ed25519 sur une chaîne canonique
   incluant le coffre, le membre, le rôle, la date et l’émetteur ;
+- les liens familiaux (S06, tranche 1) sont une convention déclarative dans
+  les mêmes métadonnées chiffrées du coffre (`familyLinks` : empreinte du
+  parent administrateur épinglé, empreinte de l’enfant, catégorie manuelle
+  enfant/adolescent/adulte, date de déclaration). Dans le client honnête,
+  leur création est réservée à l’administrateur épinglé : l’interface et le
+  provider vérifient l’identité locale épinglée, et la couche de déclaration
+  revérifie l’administrateur épinglé, l’appartenance au coffre et la
+  correspondance catégorie/rôle signé (enfant ⇒ `read`, adolescent/adulte
+  ⇒ `write`), sinon rejet sans écriture. Cette réserve ne vaut que pour le
+  client honnête : les métadonnées sont scellées sous la clé du coffre,
+  donc un membre `write` doté d’un client modifié peut forger ou resceller
+  des liens ; l’impact reste l’affichage (badge « Famille »), jamais les
+  permissions, seul le rôle `read`/`write` signé du paquet étant opérant
+  (prouvé en test). Ni date de naissance, ni transition automatique, ni
+  droit supplémentaire. Le client actuel préserve les champs inconnus des
+  métadonnées à chaque réécriture (ils survivent notamment à la rotation de
+  clé, prouvé en test) et filtre les liens aux membres actuels dont le
+  parent est l’administrateur épinglé sur ces chemins : lecture
+  (`readVaultSharing`), rescèlement par `sealVaultSharing` (liste des
+  membres, déclaration de liens, adoption de métadonnées y compris après
+  rotation de clé) et renommage (`renameVault` rescelle filtré). La rotation
+  de clé seule recopie les métadonnées verbatim sous la nouvelle clé :
+  un lien fantôme y survit physiquement mais reste filtré à la lecture et
+  aux rescèlements suivants. Un ancien client peut encore perdre ces liens
+  en réécrivant les métadonnées, sans autre effet que la perte de badges
+  déclaratifs. Un bundle complet peut porter les liens présents dans les
+  métadonnées déjà chiffrées de l’expéditeur (parent égal à
+  l’administrateur du paquet, enfant membre du paquet, puis refiltrés au
+  rescèlement) : la signature du bundle ne prouve pas davantage que
+  l’administrateur a rédigé ces liens, seulement qui a émis le bundle. À
+  l’adoption, une liste expéditeur présente mais vide efface les liens
+  locaux, tandis que des métadonnées expéditeur sans champ `familyLinks`
+  (ancien client) conservent les liens locaux ; format du fichier toujours
+  v4, paquet et bundle toujours v1, aucun nouvel appel réseau ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le
