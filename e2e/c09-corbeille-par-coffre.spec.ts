@@ -37,6 +37,19 @@ async function trashFromCard(page: Page, title: string): Promise<void> {
   await expect(page.locator('.item-panel')).toHaveCount(0)
 }
 
+/** Crée le deuxième coffre « Travail » via le menu de la barre latérale. */
+async function createTravailVault(page: Page) {
+  await page.locator('.sidebar__vault-trigger').click()
+  await page
+    .getByRole('menu', { name: 'Choisir un coffre' })
+    .getByRole('menuitem', { name: 'Créer un coffre' })
+    .click()
+  const vaultDialog = page.getByRole('dialog')
+  await vaultDialog.getByLabel('Nom du coffre').fill('Travail')
+  await vaultDialog.getByRole('button', { name: 'Créer', exact: true }).click()
+  await expect(vaultDialog).toBeHidden()
+}
+
 test('C09 : corbeille filtrable par coffre, compteurs et restauration filtrée', async ({
   page,
 }) => {
@@ -111,4 +124,64 @@ test('C09 : corbeille filtrable par coffre, compteurs et restauration filtrée',
   await vaultSelect.selectOption({ label: 'Tous les coffres (1)' })
   await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
   await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toHaveCount(0)
+})
+
+test('C09 : vidage depuis la vue filtrée ne vide que le coffre affiché', async ({
+  page,
+}) => {
+  await createVault(page)
+  await addLogin(page, 'GitHub')
+  await closeDialog(page)
+
+  await createTravailVault(page)
+  await addLoginInVault(page, 'Voyage', 'Travail')
+  await closeDialog(page)
+  await addLoginInVault(page, 'Train', 'Travail')
+  await closeDialog(page)
+
+  // Corbeilles non vides des deux côtés : Personnel (1), Travail (2).
+  await trashFromCard(page, 'GitHub')
+  await trashFromCard(page, 'Voyage')
+  await trashFromCard(page, 'Train')
+
+  await page.locator('.sidebar').getByRole('button', { name: /^Corbeille/ }).click()
+  const vaultSelect = page.getByLabel('Coffre de la corbeille')
+  await expect(vaultSelect.locator('option')).toHaveText([
+    'Tous les coffres (3)',
+    'Personnel (1)',
+    'Travail (2)',
+  ])
+
+  // Filtre sur Personnel, puis vidage confirmé depuis la vue filtrée :
+  // la confirmation annonce le seul élément du coffre affiché.
+  await vaultSelect.selectOption({ label: 'Personnel (1)' })
+  await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
+  await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toHaveCount(0)
+  await expect(page.locator('.item-row').filter({ hasText: 'Train' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Vider la corbeille' }).click()
+  const confirm = page.getByRole('dialog').last()
+  await expect(
+    confirm.getByRole('heading', { name: 'Vider la corbeille ?' }),
+  ).toBeVisible()
+  await expect(confirm.getByText(/1 élément et ses pièces jointes/)).toBeVisible()
+  await confirm.getByLabel(/Tapez/).fill('SUPPRIMER')
+  await confirm.getByRole('button', { name: 'Vider définitivement' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Le coffre affiché est vide, celui de Travail est intact (compteurs).
+  await expect(vaultSelect.locator('option')).toHaveText([
+    'Tous les coffres (2)',
+    'Personnel (0)',
+    'Travail (2)',
+  ])
+  await expect(
+    page.getByRole('heading', { name: 'Corbeille vide pour ce coffre' }),
+  ).toBeVisible()
+
+  await vaultSelect.selectOption({ label: 'Tous les coffres (2)' })
+  await expect(page.locator('.item-row')).toHaveCount(2)
+  await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toBeVisible()
+  await expect(page.locator('.item-row').filter({ hasText: 'Train' })).toBeVisible()
+  await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toHaveCount(0)
 })

@@ -1285,10 +1285,22 @@ export function VaultApp() {
     items,
     vaults.map((vault) => vault.id),
   )
+  // Le vidage exclut les coffres partagés en lecture seule
+  // (VaultProvider) : le compteur de sa confirmation suit le même
+  // périmètre, pour « tous les coffres » comme pour un coffre filtré.
+  const emptyTrashCounts = countTrashedByVault(
+    items,
+    vaults.map((vault) => vault.id),
+    {
+      excludedVaultIds: vaults
+        .filter((vault) => vault.role === 'read')
+        .map((vault) => vault.id),
+    },
+  )
   const emptyTrashCount =
     activeVaultFilter === 'all'
-      ? trashCounts.total
-      : (trashCounts.byVault[activeVaultFilter] ?? 0)
+      ? emptyTrashCounts.total
+      : (emptyTrashCounts.byVault[activeVaultFilter] ?? 0)
   const selectedItems = items.filter(
     (item) => selectedIds.has(item.id) && !item.deletedAt,
   )
