@@ -2,6 +2,11 @@
 
 ## Non publié
 
+- Correctif de compilation Android : la recherche rapide classique appelait
+  `unminimize`, absent de Tauri sur Android (erreur E0599 du job « Bêta
+  Android (APK) »). L’appel est désormais exclu sur cette cible ; le
+  comportement desktop est inchangé. Aucun changement de format.
+
 - Limites de pièces jointes relevées et ajout en streaming (C06) :
   25 Mo par fichier (au lieu de 5), 50 Mo par élément (au lieu de 25) et
   64 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par

@@ -125,7 +125,12 @@ pub fn hide_quick<R: Runtime>(app: &AppHandle<R>) {
 /// focalisée par l’événement historique.
 fn activate_classic<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
+        // Tauri n’expose pas « unminimize » sur Android (pas de fenêtre
+        // minimisable) : l’appel n’y est pas compilé, le reste suit.
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = window.unminimize();
+        }
         let _ = window.show();
         let _ = window.set_focus();
     }
