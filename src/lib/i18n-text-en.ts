@@ -1842,4 +1842,32 @@ export const EN_TEXT: Record<string, string> = {
     'Download the bundle for the remaining members (.coffre-shared.json)',
   'Pour un appareil perdu ou un membre à retirer, utilisez les guidages de chaque lien familial : les cinq limites s’affichent avant confirmation.':
     'For a lost device or a member to remove, use the guidance under each family link: the five limits are shown before confirmation.',
+  "Configuration d’accès d’urgence":
+    "Emergency access configuration",
+  "Configuration libre":
+    "Free configuration",
+  "Famille : un parent":
+    "Family: one parent",
+  "Famille : deux parents":
+    "Family: two parents",
+  "Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est enveloppée immédiatement pour ce parent. Le parent doit posséder le fichier de l’enfant et sa clé privée pour l’ouvrir — sans serveur, aucun délai ne peut lui être imposé.":
+    "Family preset for the child’s personal vault: the master key is immediately wrapped for this parent. The parent must have the child’s file and their private key to open it — without a server, no delay can be imposed on them.",
+  "Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est partagée en Shamir entre les deux parents (seuil de 2). Deux identités parentales distinctes sont requises.":
+    "Family preset for the child’s personal vault: the master key is split with Shamir between the two parents (threshold of 2). Two distinct parental identities are required.",
+  "Vérifiez l’empreinte du parent hors bande avant de configurer : le payload collé ou saisi doit être celui du parent.":
+    "Check the parent’s fingerprint out of band before configuring: the pasted or entered payload must be the parent’s.",
+  "Identité publique du parent (QR S08 ou JSON)":
+    "Parent’s public identity (S08 QR code or JSON)",
+  "Identité publique du premier parent (QR S08 ou JSON)":
+    "First parent’s public identity (S08 QR code or JSON)",
+  "Identité publique du deuxième parent (QR S08 ou JSON)":
+    "Second parent’s public identity (S08 QR code or JSON)",
+  "Collez le payload QR de l’identité publique ou l’identité publique JSON":
+    "Paste the public identity QR payload or the public identity JSON",
+  "Contact d’urgence familial : cette configuration se fait sur l’appareil de l’enfant, dans « Accès d’urgence » de son coffre personnel — pas sur le coffre familial. Le coffre familial n’a pas d’enveloppe d’urgence propre en v1 : l’administrateur épinglé en est le recours, et la perte de son identité se traite par recréation de l’identité puis ré-émission des paquets. Sur l’appareil de l’enfant, choisissez « Famille : un parent » ou « Famille : deux parents » avec l’identité publique du parent (payload affiché sur l’appareil du parent, collé ou saisi à la main — pas de caméra dans ce parcours d’urgence).":
+    "Family emergency contact: this configuration is done on the child’s device, in “Emergency access” of their personal vault — not on the family vault. The family vault itself has no emergency envelope of its own in v1: the pinned administrator is its fallback, and losing that identity is handled by recreating it and reissuing the packages. On the child’s device, choose “Family: one parent” or “Family: two parents” with the parent’s public identity (payload shown on the parent’s device, pasted or typed by hand — no camera in this emergency flow).",
+  "Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1 — l’administrateur épinglé en est le recours.":
+    "Family presets are reserved for the personal vault: the open file contains no personal vault. The shared family vault has no emergency envelope via these presets in v1 — the pinned administrator is its fallback.",
+  "Collez ou saisissez le payload affiché sur l’appareil du parent : aucun scan caméra dans ce parcours d’urgence — la caméra reste disponible dans l’ajout de membre familial (S08).":
+    "Paste or type the payload shown on the parent’s device: no camera scanning in this emergency flow — the camera remains available in the family member addition flow (S08).",
 }

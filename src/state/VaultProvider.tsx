@@ -137,6 +137,7 @@ import {
 import {
   createEmergencyRecord,
   createShamirEmergencyRecord,
+  hasPersonalVault,
 } from '../lib/emergencyVault'
 import type { ImportedAttachment } from '../lib/import'
 import {
@@ -357,11 +358,15 @@ interface VaultContextValue extends ProviderState {
   /** Lit l’enveloppe d’accès d’urgence du fichier. */
   getEmergencyAccess: () => EmergencyAccessRecord | null
   /** Crée ou remplace l’enveloppe d’accès d’urgence. */
-  createEmergencyAccess: (contactText: string) => Promise<void>
+  createEmergencyAccess: (
+    contactText: string,
+    options?: { familyPreset?: boolean },
+  ) => Promise<void>
   /** Crée un accès d’urgence Shamir pour plusieurs contacts. */
   createShamirEmergencyAccess: (
     contactTexts: string[],
     threshold?: number,
+    options?: { familyPreset?: boolean },
   ) => Promise<void>
   /** Supprime l’enveloppe d’accès d’urgence. */
   removeEmergencyAccess: () => Promise<void>
@@ -1819,11 +1824,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createEmergencyAccess = useCallback(
-    (contactText: string) =>
+    (contactText: string, options?: { familyPreset?: boolean }) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        // Garde S10 (préréglages familiaux seulement, mode libre inchangé) :
+        // refusés sans coffre personnel dans le fichier ouvert — signal
+        // canonique VaultSummary.adminFingerprint (métadonnées de partage).
+        if (options?.familyPreset && !hasPersonalVault(current.vaults)) {
+          throw new Error(
+            'Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1.',
+          )
+        }
         const contact = await parsePublicSharingIdentity(contactText)
         const emergency = await createEmergencyRecord(
           current.session.masterKey,
@@ -1836,11 +1849,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createShamirEmergencyAccess = useCallback(
-    (contactTexts: string[], threshold = 2) =>
+    (contactTexts: string[], threshold = 2, options?: { familyPreset?: boolean }) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        if (options?.familyPreset && !hasPersonalVault(current.vaults)) {
+          throw new Error(
+            'Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1.',
+          )
+        }
         const contacts = []
         for (const text of contactTexts) {
           if (text.trim()) contacts.push(await parsePublicSharingIdentity(text))

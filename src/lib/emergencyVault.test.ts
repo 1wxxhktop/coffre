@@ -76,6 +76,19 @@ describe('accès d’urgence', () => {
     )
   })
 
+  it('refuse des contacts Shamir dont les empreintes sont dupliquées (défense en profondeur)', async () => {
+    const contact = await generateSharingIdentity()
+    const pub = publicSharingIdentity(contact)
+    // Même identité deux fois : elle ouvrirait alors les deux parts et
+    // un seuil de 2 ne protégerait plus rien. Refus nommé avant enveloppement.
+    await expect(
+      createShamirEmergencyRecord(masterKey, [pub, pub], 2),
+    ).rejects.toThrow(/dupliqu/)
+    await expect(
+      createShamirEmergencyRecord(masterKey, [pub, pub, pub], 2),
+    ).rejects.toThrow(/dupliqu/)
+  })
+
   it('survit à un changement de mot de passe du fichier', async () => {
     const {
       changeMasterPassword,
