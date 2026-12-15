@@ -2,7 +2,23 @@
 
 ## Non publié
 
-- Menu contextuel de la liste (A10) : clic droit sur un élément de la liste
+- Épinglage et accès rapide personnalisable (C11) : « Épingler » /
+  « Désépingler » dans le menu contextuel de la ligne (clic droit, touche
+  Menu ou Maj+F10, comme les copies A10), badge épinglé sur la ligne, et
+  section « Épinglés » dans la barre latérale listant les éléments épinglés
+  dans l’ordre choisi — chaque entrée ouvre la fiche. Réordonnancement au
+  clavier par les boutons « Monter » / « Descendre » de l’entrée (le focus
+  est rendu à l’entrée quand le bouton devient désactivé en extrémité).
+  L’épinglage est porté par le champ optionnel `pinnedAt` du contenu
+  chiffré de l’élément (pattern du favori et de `syncConflict`) : il suit le
+  fichier, survit au verrouillage / déverrouillage, et ne crée aucune
+  version d’historique. Les éléments en corbeille sont filtrés (l’épingle
+  revient à la restauration) ; les éléments supprimés définitivement
+  emportent la leur. Une ancienne version qui lit un fichier récent ignore
+  le champ sans toucher au contenu — seul l’épinglage disparaît (test
+  d’aller-retour). En coffre partagé en lecture seule, aucune action
+  d’épinglage n’est proposée.
+- Menu contextuel de la ligne (A10) : clic droit sur un élément de la liste
   (touche Menu ou Maj+F10 au clavier sur la ligne focalisée) propose
   « Copier le mot de passe » quand l’élément porte un mot de passe et
   « Copier le code 2FA » quand un secret TOTP valide est présent. État des

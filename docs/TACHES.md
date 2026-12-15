@@ -183,7 +183,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | — |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | À faire | — |
-| C11 | Épinglage et accès rapide personnalisable | P2 | 0.19 | S | À faire | — |
+| C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, aller-retour du schéma tolérant v4 prouvé par test), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés. Reste : recette mainteneur (appareil réel) |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |
 | C13 | Archivage d’un élément (note de conception avec C01) | P2 | — | M | À faire | Accord sur le format d’abord |
 | C07 | Recherche plein texte dans les pièces jointes (OCR local opt-in) | P3 | — | L | Plus tard | — |
