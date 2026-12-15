@@ -680,10 +680,10 @@ fn scan_aide_documente_les_codes_de_sortie() {
 }
 
 #[test]
-fn scan_import_est_refuse_en_lecture_seule() {
+fn scan_import_sans_coffre_refuse() {
     let sortie = lance_scan(&[".", "--import"]);
     assert_eq!(sortie.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&sortie.stderr).contains("pas pris en charge"));
+    assert!(String::from_utf8_lossy(&sortie.stderr).contains("--vault"));
 }
 
 #[cfg(unix)]
@@ -880,7 +880,10 @@ fn assert_sans_secret_import(sortie: &std::process::Output) {
 fn scan_import_confirme_puis_run_redonne_la_valeur() {
     let dossier = dossier_temp_scan_import("confirme");
     let fichier = dossier.join("service.env");
-    let contenu_initial = format!("DB_PASSWORD={SECRET_SCAN_IMPORT}\nAUTRE=rien\n");
+    // La deuxième ligne est un commentaire : préservée dans le fichier, elle
+    // est ignorée par `coffre run --env-file` (qui n’accepte que des
+    // références coffre:// sur les lignes actives).
+    let contenu_initial = format!("DB_PASSWORD={SECRET_SCAN_IMPORT}\n# AUTRE=rien\n");
     std::fs::write(&fichier, &contenu_initial).unwrap();
     let coffre = copie_coffre_temp("confirme");
 
@@ -898,7 +901,7 @@ fn scan_import_confirme_puis_run_redonne_la_valeur() {
     let contenu = std::fs::read_to_string(&fichier).unwrap();
     assert!(contenu.contains("coffre://"), "{contenu}");
     assert!(!contenu.contains(SECRET_SCAN_IMPORT), "{contenu}");
-    assert!(contenu.contains("AUTRE=rien"), "{contenu}");
+    assert!(contenu.contains("# AUTRE=rien"), "{contenu}");
 
     // Une copie de l’original existe, intacte, à côté du fichier.
     let copie = dossier
@@ -917,7 +920,11 @@ fn scan_import_confirme_puis_run_redonne_la_valeur() {
 
     // L’élément importé est dans le coffre…
     let liste = run_with_password(&[coffre.to_str().unwrap(), "--password-stdin", "list"]);
-    assert!(liste.status.success(), "{}", String::from_utf8_lossy(&liste.stderr));
+    assert!(
+        liste.status.success(),
+        "{}",
+        String::from_utf8_lossy(&liste.stderr)
+    );
     assert!(
         String::from_utf8_lossy(&liste.stdout).contains("scan-import"),
         "{}",
@@ -977,15 +984,10 @@ fn scan_import_sans_coffre_est_refuse() {
     let contenu_initial = format!("DB_PASSWORD={SECRET_SCAN_IMPORT}\n");
     std::fs::write(&fichier, &contenu_initial).unwrap();
 
-    let sortie = lance_scan(&[
-        "--import",
-        "--password-stdin",
-        fichier.to_str().unwrap(),
-    ]);
+    let sortie = lance_scan(&["--import", "--password-stdin", fichier.to_str().unwrap()]);
     assert_sans_secret_import(&sortie);
     assert_eq!(sortie.status.code(), Some(2));
     assert_eq!(std::fs::read_to_string(&fichier).unwrap(), contenu_initial);
 
     let _ = std::fs::remove_dir_all(&dossier);
 }
-

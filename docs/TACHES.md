@@ -289,7 +289,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| X01 | `coffre scan` | P1 | 0.19 | M | À faire | Lecture seule livrée (#176) ; reste `--import` |
+| X01 | `coffre scan` | P1 | 0.19 | M | Livré | #240 ; non publié. Lecture seule (#176) et `--import` (confirmation explicite, copie d’origine, `coffre run` redonne la valeur après remplacement, prouvé par test d’intégration) |
 | X09 | Clés SSH FIDO2 | P2 | 0.19 | M | À faire | — |
 | X11 | Déverrouillage CLI socket/named pipe | P2 | 0.19 | M | À faire | macOS et Linux livrés (#193) ; reste Windows, après M09 |
 | X02 | GitHub Action | P2 | — | M | Plus tard | — |
@@ -648,14 +648,6 @@ Détecter `gnome-keyring` déjà actif et l’expliquer.
 
 **Terminé quand** `secret-tool store` puis `secret-tool lookup` marchent coffre
 ouvert et échouent coffre verrouillé.
-
-#### X01 — `coffre scan --import`
-
-**À faire** : créer un élément par secret trouvé et le remplacer par une
-référence `coffre://`, après confirmation et avec copie du fichier d’origine.
-Jamais de secret complet à l’écran ni dans les journaux.
-
-**Terminé quand** `coffre run` redonne la bonne valeur après remplacement.
 
 ---
 

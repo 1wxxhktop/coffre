@@ -1,13 +1,20 @@
 //! `coffre scan` : détection de secrets en clair dans des fichiers.
 //!
-//! Parcours **en lecture seule** du système de fichiers : aucun coffre n’est
-//! ouvert, rien n’est écrit (ni dans les fichiers sources, ni ailleurs), et
-//! aucun secret complet n’est affiché. Pour un secret de plus de huit
-//! caractères, seuls ses quatre premiers caractères et sa longueur sont
-//! rapportés ; pour un secret de huit caractères ou moins, aucun préfixe
-//! n’est affiché, seule la longueur. L’import dans le coffre
-//! (`--import`, remplacement par une référence `coffre://`) n’est **pas**
-//! pris en charge : il est reporté.
+//! Parcours **en lecture seule** du système de fichiers par défaut : aucun
+//! coffre n’est ouvert, rien n’est écrit (ni dans les fichiers sources, ni
+//! ailleurs), et aucun secret complet n’est affiché. Pour un secret de plus
+//! de huit caractères, seuls ses quatre premiers caractères et sa longueur
+//! sont rapportés ; pour un secret de huit caractères ou moins, aucun
+//! préfixe n’est affiché, seule la longueur.
+//!
+//! Avec `--import --vault <fichier.coffre>`, chaque secret détecté est
+//! importé dans le coffre déverrouillé (un élément créé par secret, par le
+//! chemin d’écriture de `coffre-core`) et remplacé dans son fichier d’origine
+//! par une référence `coffre://`, après confirmation explicite lue sur stdin
+//! et copie préalable de l’original. Aucun secret complet n’est affiché ni
+//! journalisé, y compris dans les messages d’erreur ; un refus de
+//! confirmation ou un échec de copie/de création d’élément ne produit aucun
+//! remplacement.
 //!
 //! Les fichiers ignorés pendant le parcours (trop volumineux, illisibles,
 //! `.gitignore` non conforme) sont comptés dans le bilan du rapport ; ils ne
@@ -16,8 +23,10 @@
 //! Codes de sortie : `0` aucun secret détecté dans les fichiers analysés,
 //! `1` secret(s) détecté(s), `2` erreur (usage ou racine inaccessible).
 
+use coffre_core::{VaultFile, create_item, open, sign};
 use std::collections::HashSet;
 use std::fs;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 /// Nombre maximal de fichiers analysés pendant un parcours.
@@ -37,6 +46,7 @@ const ENTROPIE_MIN: f64 = 4.2;
 
 const AIDE: &str = "\
 coffre scan <chemin>
+coffre scan --import --vault <fichier.coffre> [--password-stdin] <chemin>
 
 Analyse en lecture seule les fichiers d’un dossier (ou d’un fichier unique)
 et signale les secrets en clair détectés : clés privées PEM, clés AWS,
@@ -54,8 +64,27 @@ trop gros…) est ignoré comme motif et compté dans le bilan.
 Aucun secret n’est affiché en entier : pour un secret de plus de 8 caractères,
 seuls les quatre premiers caractères et la longueur sont rapportés ; pour un
 secret de 8 caractères ou moins, aucun préfixe n’est affiché, seule la
-longueur est rapportée. Aucun fichier n’est modifié ; l’import dans un
-coffre (`--import`) n’est pas pris en charge.
+longueur est rapportée. Sans `--import`, aucun fichier n’est modifié
+et aucun coffre n’est ouvert.
+
+Avec `--import --vault <fichier.coffre> [--password-stdin]`, chaque
+secret détecté est proposé au remplacement : la liste affichée ne contient
+que le secret masqué (jamais sa valeur complète) et la référence
+`coffre://*/<titre de l’élément>/password` qui le remplacera. La
+confirmation explicite est lue sur stdin (« oui » ; toute autre réponse,
+une ligne vide ou la fin de flux annule sans rien écrire, ni dans le coffre
+ni dans les fichiers). Après confirmation, une copie de chaque fichier
+modifié est écrite à côté de l’original sous « <nom>.bak-coffre-scan »
+(jamais écrasée : suffixes « -1 », « -2 »… si elle existe déjà ; l’échec
+d’une copie annule tout remplacement), un élément est créé par secret dans
+le premier coffre du fichier `.coffre` donné (mot de passe lu sur le
+terminal, ou sur stdin avec `--password-stdin` — première ligne de
+stdin, avant la réponse de confirmation), puis le secret est remplacé dans
+le fichier par la référence, résolue ensuite par
+`coffre run --env-file`. Aucun secret complet n’est écrit sur
+stdout/stderr ni journalisé, y compris dans les messages d’erreur. Les
+fichiers non UTF-8 ou modifiés depuis l’analyse sont refusés pour le
+remplacement, sans rien écrire.
 
 Les fichiers ignorés pendant le parcours (trop volumineux, illisibles,
 `.gitignore` non conforme, dossier illisible) sont comptés dans le bilan
@@ -64,9 +93,12 @@ signifie qu’aucun secret n’a été détecté dans les fichiers effectivement
 analysés.
 
 Codes de sortie :
-  0  aucun secret détecté dans les fichiers analysés
-  1  au moins un secret détecté
-  2  erreur (usage ou racine inaccessible)
+  0  aucun secret détecté dans les fichiers analysés ; avec --import :
+     import terminé ou rien à importer
+  1  au moins un secret détecté (scan en lecture seule) ; avec --import :
+     confirmation refusée ou absente, rien n’a été écrit
+  2  erreur (usage, racine inaccessible, échec de copie, de création
+     d’élément ou d’écriture)
 ";
 
 /// Un secret détecté, déjà masqué (préfixe éventuel + longueur, jamais la valeur).
@@ -111,10 +143,51 @@ impl Finding {
     }
 }
 
+/// Une occurrence réelle (valeur complète incluse) : sert uniquement au
+/// remplacement `--import`, en mémoire. Sa représentation de débogage ne
+/// montre jamais la valeur, pour qu’un `{:?}` accidentel ne la journalise
+/// pas.
+pub struct OccurrenceImport {
+    /// Chemin relatif à la racine analysée (même clé que `Finding::chemin`).
+    pub chemin: PathBuf,
+    /// Chemin absolu du fichier à relire et à remplacer.
+    pub absolu: PathBuf,
+    /// Décalage en octets du début du secret dans le fichier.
+    pub debut: usize,
+    /// Décalage en octets de la fin du secret dans le fichier.
+    pub fin: usize,
+    /// Type de secret détecté.
+    pub kind: &'static str,
+    /// Valeur complète du secret : ne quitte jamais le processus (ni
+    /// stdout/stderr, ni les journaux, ni les erreurs construites ici).
+    pub valeur: String,
+}
+
+impl std::fmt::Debug for OccurrenceImport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("OccurrenceImport")
+            .field("chemin", &self.chemin)
+            .field("absolu", &self.absolu)
+            .field("debut", &self.debut)
+            .field("fin", &self.fin)
+            .field("kind", &self.kind)
+            .field(
+                "valeur",
+                &format!("<masqué : {} caractères>", self.valeur.chars().count()),
+            )
+            .finish()
+    }
+}
+
 /// Résultat d’une analyse.
 #[derive(Debug, Default)]
 pub struct Rapport {
     pub trouvailles: Vec<Finding>,
+    /// Occurrences réelles, dans le même ordre que `trouvailles` (triées par
+    /// chemin puis décalage) : index pour index, chaque occurrence porte la
+    /// valeur et la position du secret de la trouvaille correspondante.
+    pub occurrences: Vec<OccurrenceImport>,
     /// Nombre de fichiers effectivement analysés.
     pub fichiers: usize,
     /// Nombre de fichiers ignorés pendant le parcours (trop volumineux,
@@ -760,6 +833,7 @@ const FICHIERS_VERROUILLAGE: &[&str] = &[
 #[derive(Default)]
 struct Etat {
     trouvailles: Vec<Finding>,
+    occurrences: Vec<OccurrenceImport>,
     fichiers: usize,
     fichiers_ignores: usize,
     plafond_atteint: bool,
@@ -828,7 +902,14 @@ fn scan_fichier(absolu: &Path, relatif: &Path, etat: &mut Etat) {
         .iter()
         .any(|verrouillage| verrouillage.eq_ignore_ascii_case(nom_fichier));
     let texte = String::from_utf8_lossy(&contenu);
-    for (index, ligne) in texte.lines().enumerate() {
+    // Décalage absolu (en octets) du début de chaque ligne dans le texte :
+    // nécessaire pour retrouver le secret lors d’un remplacement --import.
+    let mut depart_ligne = 0usize;
+    for (index, morceau) in texte.split_inclusive('\n').enumerate() {
+        let ligne = match morceau.strip_suffix('\n') {
+            Some(sans_fin) => sans_fin.strip_suffix('\r').unwrap_or(sans_fin),
+            None => morceau,
+        };
         for (debut, fin, kind) in detecte_ligne(ligne, entropie_active) {
             let secret = &ligne[debut..fin];
             etat.trouvailles.push(Finding {
@@ -838,7 +919,16 @@ fn scan_fichier(absolu: &Path, relatif: &Path, etat: &mut Etat) {
                 prefixe: prefixe_masque(secret),
                 longueur: secret.chars().count(),
             });
+            etat.occurrences.push(OccurrenceImport {
+                chemin: relatif.to_path_buf(),
+                absolu: absolu.to_path_buf(),
+                debut: depart_ligne + debut,
+                fin: depart_ligne + fin,
+                kind,
+                valeur: secret.to_string(),
+            });
         }
+        depart_ligne += morceau.len();
     }
 }
 
@@ -1059,29 +1149,426 @@ pub fn analyser(racine: &Path) -> Result<Rapport, String> {
             .then_with(|| a.ligne.cmp(&b.ligne))
             .then_with(|| a.kind.cmp(b.kind))
     });
+    // Même ordre que les trouvailles : sur une même ligne, les occurrences
+    // sont déjà triées par décalage par `detecte_ligne`.
+    etat.occurrences
+        .sort_by(|a, b| a.chemin.cmp(&b.chemin).then_with(|| a.debut.cmp(&b.debut)));
     Ok(Rapport {
         trouvailles: etat.trouvailles,
+        occurrences: etat.occurrences,
         fichiers: etat.fichiers,
         fichiers_ignores: etat.fichiers_ignores,
         plafond_atteint: etat.plafond_atteint,
     })
 }
 
+// ---------------------------------------------------------------------------
+// Import (--import) : confirmation, copie de l’original, création dans le
+// coffre, remplacement par une référence coffre://
+// ---------------------------------------------------------------------------
+
+/// Titre de l’élément créé pour un remplacement : déterministe, sans le
+/// secret (ni même un extrait), et unique par son numéro global.
+fn titre_import(relatif: &Path, ligne: usize, kind: &str, numero: usize) -> String {
+    let base = relatif
+        .file_name()
+        .and_then(|nom| nom.to_str())
+        .unwrap_or("fichier");
+    let mut nom_sain = String::with_capacity(base.len());
+    for caractere in base.chars().take(40) {
+        if caractere.is_ascii_alphanumeric() || matches!(caractere, '.' | '-' | '_') {
+            nom_sain.push(caractere);
+        } else {
+            nom_sain.push('-');
+        }
+    }
+    if nom_sain.is_empty() {
+        nom_sain.push_str("fichier");
+    }
+    format!("scan-import-{nom_sain}-L{ligne}-{kind}-{numero}")
+}
+
+/// Encodage par pourcentage d’un segment de référence `coffre://` :
+/// seuls les caractères non réservés restent tels quels ; le décodage
+/// côté `coffre run` (`percent_decode`) redonne le titre exact.
+fn encoder_segment_reference(valeur: &str) -> String {
+    let mut encode = String::with_capacity(valeur.len());
+    for octet in valeur.bytes() {
+        if octet.is_ascii_alphanumeric() || matches!(octet, b'-' | b'_' | b'.' | b'~') {
+            encode.push(octet as char);
+        } else {
+            encode.push_str(&format!("%{octet:02X}"));
+        }
+    }
+    encode
+}
+
+fn reference_coffre(titre: &str) -> String {
+    format!("coffre://*/{}/password", encoder_segment_reference(titre))
+}
+
+/// Propositions d’import : pour chaque trouvaille (dans l’ordre du rapport),
+/// le titre de l’élément à créer et la référence qui remplacera le secret.
+fn propositions_import(rapport: &Rapport) -> (Vec<String>, Vec<String>) {
+    let mut titres = Vec::with_capacity(rapport.trouvailles.len());
+    let mut references = Vec::with_capacity(rapport.trouvailles.len());
+    for (index, trouvee) in rapport.trouvailles.iter().enumerate() {
+        let titre = titre_import(&trouvee.chemin, trouvee.ligne, trouvee.kind, index + 1);
+        references.push(reference_coffre(&titre));
+        titres.push(titre);
+    }
+    (titres, references)
+}
+
+/// Seules « oui » (ou « o »), en ignorant la casse et les espaces autour,
+/// confirment l’import. Tout le reste — ligne vide, fin de flux, autre
+/// réponse — vaut refus : le défaut est non.
+fn confirmation_acceptee(reponse: &str) -> bool {
+    let reponse = reponse.trim();
+    reponse.eq_ignore_ascii_case("oui") || reponse.eq_ignore_ascii_case("o")
+}
+
+/// Copie intégrale de l’original à côté du fichier, sans jamais écraser une
+/// copie existante : « <nom>.bak-coffre-scan », puis « …-1 », « …-2 », …
+fn copie_origine(absolu: &Path, contenu: &[u8]) -> Result<PathBuf, String> {
+    let nom = absolu
+        .file_name()
+        .and_then(|nom| nom.to_str())
+        .ok_or_else(|| "nom de fichier invalide pour la copie de l’original".to_string())?;
+    let dossier = absolu
+        .parent()
+        .ok_or_else(|| "dossier parent introuvable pour la copie de l’original".to_string())?;
+    for tentative in 0..1000u32 {
+        let suffixe = if tentative == 0 {
+            String::new()
+        } else {
+            format!("-{tentative}")
+        };
+        let chemin = dossier.join(format!("{nom}.bak-coffre-scan{suffixe}"));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&chemin)
+        {
+            Ok(mut fichier) => {
+                fichier.write_all(contenu).map_err(|_| {
+                    format!("copie de l’original impossible : {}", chemin.display())
+                })?;
+                return Ok(chemin);
+            }
+            Err(erreur) if erreur.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => {
+                return Err(format!(
+                    "copie de l’original impossible : {}",
+                    chemin.display()
+                ));
+            }
+        }
+    }
+    Err("trop de copies de l’original déjà présentes".to_string())
+}
+
+/// Écriture via un fichier temporaire du même dossier puis renommage : le
+/// fichier cible n’est jamais laissé à moitié écrit.
+fn ecrire_nouveau_fichier(absolu: &Path, contenu: &[u8]) -> Result<(), String> {
+    let nom = absolu
+        .file_name()
+        .and_then(|nom| nom.to_str())
+        .ok_or_else(|| format!("nom de fichier invalide : {}", absolu.display()))?;
+    let temporaire = absolu.with_file_name(format!("{nom}.coffre-scan-tmp-{}", std::process::id()));
+    {
+        let mut fichier = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporaire)
+            .map_err(|_| format!("écriture temporaire impossible : {}", absolu.display()))?;
+        fichier
+            .write_all(contenu)
+            .map_err(|_| format!("écriture temporaire impossible : {}", absolu.display()))?;
+    }
+    fs::rename(&temporaire, absolu).map_err(|_| {
+        let _ = fs::remove_file(&temporaire);
+        format!("écriture impossible : {}", absolu.display())
+    })?;
+    Ok(())
+}
+
+/// Construit, sans rien écrire, le nouveau contenu de chaque fichier touché.
+/// Tout fichier non UTF-8, illisible ou modifié depuis l’analyse (le secret
+/// ne correspond plus aux décalages relevés) fait échouer l’ensemble.
+fn contenus_remplaces(
+    rapport: &Rapport,
+    references: &[String],
+) -> Result<Vec<(PathBuf, String)>, String> {
+    let mut par_fichier: std::collections::BTreeMap<PathBuf, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (index, occurrence) in rapport.occurrences.iter().enumerate() {
+        par_fichier
+            .entry(occurrence.absolu.clone())
+            .or_default()
+            .push(index);
+    }
+    let mut resultats = Vec::with_capacity(par_fichier.len());
+    for (absolu, indices) in par_fichier {
+        let octets = fs::read(&absolu).map_err(|_| {
+            format!(
+                "fichier illisible, remplacement refusé : {}",
+                absolu.display()
+            )
+        })?;
+        let mut texte = String::from_utf8(octets).map_err(|_| {
+            format!(
+                "fichier non UTF-8, remplacement refusé : {}",
+                absolu.display()
+            )
+        })?;
+        for &index in &indices {
+            let occurrence = &rapport.occurrences[index];
+            if texte.get(occurrence.debut..occurrence.fin) != Some(occurrence.valeur.as_str()) {
+                return Err(format!(
+                    "fichier modifié depuis l’analyse, remplacement refusé : {}",
+                    absolu.display()
+                ));
+            }
+        }
+        let mut par_debut = indices;
+        par_debut.sort_by_key(|&index| rapport.occurrences[index].debut);
+        for &index in par_debut.iter().rev() {
+            let occurrence = &rapport.occurrences[index];
+            texte.replace_range(occurrence.debut..occurrence.fin, references[index].as_str());
+        }
+        resultats.push((absolu, texte));
+    }
+    Ok(resultats)
+}
+
+/// Résultat d’un import appliqué.
+pub struct ResultatImport {
+    /// Copies des fichiers d’origine créées avant remplacement.
+    pub copies: Vec<PathBuf>,
+    /// Nombre de fichiers remplacés.
+    pub fichiers: usize,
+}
+
+fn nettoyer_copies(copies: &[PathBuf]) {
+    for copie in copies {
+        let _ = fs::remove_file(copie);
+    }
+}
+
+/// Applique l’import après confirmation (la confirmation elle-même est lue
+/// par l’appelant) : nouveaux contenus vérifiés, copies des originaux,
+/// création des éléments dans le coffre par le callback `creer` (qui ne doit
+/// rien écrire dans le fichier `.coffre` tant que tous les éléments ne sont
+/// pas créables), puis remplacement dans les fichiers sources.
+///
+/// Si une copie ou la création échoue, aucun fichier source n’est remplacé
+/// et les copies créées pendant cet appel sont retirées. Si l’écriture d’un
+/// fichier source échoue après création des éléments, les copies sont
+/// conservées pour permettre la restauration manuelle.
+/// Callback de création des éléments : reçoit, par secret, le titre de
+/// l’élément, sa valeur complète et le type détecté.
+type CreateurElements<'a> = dyn FnMut(&[(String, String, String)]) -> Result<(), String> + 'a;
+
+fn appliquer_import(
+    rapport: &Rapport,
+    titres: &[String],
+    references: &[String],
+    creer: &mut CreateurElements<'_>,
+) -> Result<ResultatImport, String> {
+    if titres.len() != rapport.occurrences.len() || references.len() != titres.len() {
+        return Err("propositions d’import incohérentes".to_string());
+    }
+    let nouveaux = contenus_remplaces(rapport, references)?;
+
+    let mut copies: Vec<PathBuf> = Vec::new();
+    for (absolu, _) in &nouveaux {
+        let contenu = match fs::read(absolu) {
+            Ok(contenu) => contenu,
+            Err(_) => {
+                nettoyer_copies(&copies);
+                return Err(format!(
+                    "fichier illisible, copie de l’original impossible : {}",
+                    absolu.display()
+                ));
+            }
+        };
+        match copie_origine(absolu, &contenu) {
+            Ok(copie) => copies.push(copie),
+            Err(erreur) => {
+                nettoyer_copies(&copies);
+                return Err(erreur);
+            }
+        }
+    }
+
+    let elements: Vec<(String, String, String)> = titres
+        .iter()
+        .zip(&rapport.occurrences)
+        .map(|(titre, occurrence)| {
+            (
+                titre.clone(),
+                occurrence.valeur.clone(),
+                occurrence.kind.to_string(),
+            )
+        })
+        .collect();
+    if let Err(erreur) = creer(&elements) {
+        nettoyer_copies(&copies);
+        return Err(erreur);
+    }
+
+    let fichiers = nouveaux.len();
+    for (absolu, texte) in &nouveaux {
+        ecrire_nouveau_fichier(absolu, texte.as_bytes())?;
+    }
+    Ok(ResultatImport { copies, fichiers })
+}
+
+/// Horodatage ISO 8601 UTC depuis un nombre de secondes depuis l’époque
+/// Unix (conversion calendaire sans dépendance externe).
+fn horodatage_depuis_secondes(secondes: u64) -> String {
+    let jours = (secondes / 86_400) as i64;
+    let reste = secondes % 86_400;
+    // Jours civils depuis 1970-01-01 (algorithme de Hinnant).
+    let z = jours + 719_468;
+    let ere = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - ere * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + ere * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let jour = doy - (153 * mp + 2) / 5 + 1;
+    let mois = if mp < 10 { mp + 3 } else { mp - 9 };
+    let annee = if mois <= 2 { y + 1 } else { y };
+    format!(
+        "{annee:04}-{mois:02}-{jour:02}T{:02}:{:02}:{:02}.000Z",
+        reste / 3600,
+        (reste % 3600) / 60,
+        reste % 60
+    )
+}
+
+fn horodatage_iso() -> String {
+    let secondes = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duree| duree.as_secs())
+        .unwrap_or(0);
+    horodatage_depuis_secondes(secondes)
+}
+
+/// Crée les éléments dans le coffre déverrouillé et réécrit le fichier
+/// `.coffre` une seule fois, après création de tous les éléments en mémoire
+/// : si une création échoue, le fichier sur disque reste inchangé. Le mot
+/// de passe est lu sur stdin (`--password-stdin`) ou sur le terminal ; il
+/// n’est jamais journalisé, et aucun message d’erreur construit ici ne
+/// contient de valeur de secret.
+fn importer_dans_coffre(
+    coffre: &Path,
+    mot_de_passe_deja_lu: Option<String>,
+    elements: &[(String, String, String)],
+) -> Result<(), String> {
+    let texte = fs::read_to_string(coffre)
+        .map_err(|_| format!("fichier coffre inaccessible : {}", coffre.display()))?;
+    let fichier_avant = VaultFile::parse(&texte).map_err(|erreur| erreur.to_string())?;
+    // Avec `--password-stdin`, l’appelant a déjà lu la première ligne de
+    // stdin (avant la ligne de confirmation) ; sinon, lecture sur le
+    // terminal, jamais journalisée.
+    let mot_de_passe = match mot_de_passe_deja_lu {
+        Some(mot_de_passe) => mot_de_passe,
+        None => rpassword::prompt_password("Mot de passe maître : ")
+            .map_err(|_| "lecture du mot de passe impossible".to_string())?,
+    };
+    let mut opened = open(&fichier_avant, &mot_de_passe).map_err(|erreur| erreur.to_string())?;
+    if opened.read_only {
+        return Err("coffre en lecture seule (intégrité invalide) : écriture refusée".to_string());
+    }
+    let vault_id = opened
+        .vaults
+        .first()
+        .map(|coffre| coffre.id.clone())
+        .ok_or_else(|| "aucun coffre déverrouillé dans le fichier".to_string())?;
+    let maintenant = horodatage_iso();
+    for (titre, valeur, kind) in elements {
+        let contenu = serde_json::json!({
+            "type": "login",
+            "title": titre,
+            "username": "",
+            "password": valeur,
+            "notes": format!("Importé par coffre scan --import (secret détecté : {kind})."),
+            "urls": [],
+            "tags": [],
+            "customFields": [],
+            "attachments": [],
+            "favorite": false,
+            "deletedAt": null,
+            "expiresAt": "",
+        });
+        create_item(
+            &mut opened.file,
+            &opened.session,
+            &vault_id,
+            contenu,
+            &maintenant,
+        )
+        .map_err(|erreur| erreur.to_string())?;
+    }
+    let fichier_modifie = opened.file.clone();
+    let signe = sign(
+        fichier_modifie,
+        &mut opened.session,
+        Some(&fichier_avant),
+        "coffre-cli scan --import",
+        &maintenant,
+    )
+    .map_err(|erreur| erreur.to_string())?;
+    let serialise = serde_json::to_string_pretty(&signe)
+        .map_err(|_| "sérialisation du coffre impossible".to_string())?;
+    ecrire_nouveau_fichier(coffre, serialise.as_bytes())
+}
+
+fn bilan_partage(rapport: &Rapport) {
+    if rapport.fichiers_ignores > 0 {
+        eprintln!(
+            "coffre scan : {} fichier(s) ignoré(s) (trop volumineux, illisibles ou .gitignore non conforme) : le résultat peut être incomplet",
+            rapport.fichiers_ignores
+        );
+    }
+    if rapport.plafond_atteint {
+        eprintln!("coffre scan : plafond de {MAX_FICHIERS} fichiers atteint, parcours interrompu");
+    }
+}
+
 /// Point d’entrée du dispatch `scan` : analyse les arguments qui suivent le
 /// mot-clé `scan` et retourne le code de sortie (0, 1 ou 2).
 pub fn run(arguments: &[String]) -> u8 {
+    let stdin = std::io::stdin();
+    let mut entree = stdin.lock();
+    run_avec(arguments, &mut entree)
+}
+
+fn run_avec(arguments: &[String], stdin: &mut dyn BufRead) -> u8 {
     let mut chemin: Option<PathBuf> = None;
-    for argument in arguments {
-        match argument.as_str() {
+    let mut import = false;
+    let mut vault: Option<PathBuf> = None;
+    let mut password_stdin = false;
+    let mut index = 0usize;
+    while index < arguments.len() {
+        let argument = arguments[index].as_str();
+        match argument {
             "-h" | "--help" => {
                 print!("{AIDE}");
                 return 0;
             }
-            "--import" => {
-                eprintln!(
-                    "coffre scan : --import n’est pas pris en charge (reporté) : le scan est en lecture seule"
-                );
-                return 2;
+            "--import" => import = true,
+            "--password-stdin" => password_stdin = true,
+            "--vault" => {
+                let Some(suivant) = arguments.get(index + 1) else {
+                    eprintln!("coffre scan : --vault requiert un chemin de fichier .coffre");
+                    return 2;
+                };
+                vault = Some(PathBuf::from(suivant));
+                index += 1;
             }
             autre if autre.starts_with('-') && autre.len() > 1 => {
                 eprintln!("coffre scan : option inconnue : {autre}");
@@ -1096,44 +1583,108 @@ pub fn run(arguments: &[String]) -> u8 {
                 chemin = Some(PathBuf::from(autre));
             }
         }
+        index += 1;
     }
     let Some(chemin) = chemin else {
         eprintln!("coffre scan : chemin manquant");
         eprintln!("coffre scan : lancez `coffre scan --help`");
         return 2;
     };
-    match analyser(&chemin) {
-        Ok(rapport) => {
-            for trouvee in &rapport.trouvailles {
-                println!("{}", trouvee.ligne_rapport());
-            }
-            if rapport.trouvailles.is_empty() {
-                eprintln!(
-                    "coffre scan : aucun secret détecté ({} fichier(s) analysé(s))",
-                    rapport.fichiers
-                );
-            } else {
-                eprintln!(
-                    "coffre scan : {} secret(s) détecté(s) ({} fichier(s) analysé(s))",
-                    rapport.trouvailles.len(),
-                    rapport.fichiers
-                );
-            }
-            if rapport.fichiers_ignores > 0 {
-                eprintln!(
-                    "coffre scan : {} fichier(s) ignoré(s) (trop volumineux, illisibles ou .gitignore non conforme) : le résultat peut être incomplet",
-                    rapport.fichiers_ignores
-                );
-            }
-            if rapport.plafond_atteint {
-                eprintln!(
-                    "coffre scan : plafond de {MAX_FICHIERS} fichiers atteint, parcours interrompu"
-                );
-            }
-            if rapport.trouvailles.is_empty() { 0 } else { 1 }
-        }
+    if vault.is_some() && !import {
+        eprintln!("coffre scan : --vault requiert --import");
+        return 2;
+    }
+    if import && vault.is_none() {
+        eprintln!("coffre scan : --import requiert --vault <fichier.coffre>");
+        eprintln!("coffre scan : lancez `coffre scan --help`");
+        return 2;
+    }
+    let rapport = match analyser(&chemin) {
+        Ok(rapport) => rapport,
         Err(erreur) => {
             eprintln!("coffre scan : {erreur}");
+            return 2;
+        }
+    };
+    if !import {
+        for trouvee in &rapport.trouvailles {
+            println!("{}", trouvee.ligne_rapport());
+        }
+        if rapport.trouvailles.is_empty() {
+            eprintln!(
+                "coffre scan : aucun secret détecté ({} fichier(s) analysé(s))",
+                rapport.fichiers
+            );
+        } else {
+            eprintln!(
+                "coffre scan : {} secret(s) détecté(s) ({} fichier(s) analysé(s))",
+                rapport.trouvailles.len(),
+                rapport.fichiers
+            );
+        }
+        bilan_partage(&rapport);
+        return if rapport.trouvailles.is_empty() { 0 } else { 1 };
+    }
+
+    // --import : la liste affichée ci-dessous est la proposition soumise à
+    // la confirmation (secrets masqués uniquement).
+    if rapport.trouvailles.is_empty() {
+        eprintln!(
+            "coffre scan : aucun secret détecté ({} fichier(s) analysé(s)), rien à importer",
+            rapport.fichiers
+        );
+        bilan_partage(&rapport);
+        return 0;
+    }
+    let (titres, references) = propositions_import(&rapport);
+    for (trouvee, reference) in rapport.trouvailles.iter().zip(&references) {
+        println!("{} → {reference}", trouvee.ligne_rapport());
+    }
+    let vault = vault.expect("vérifié ci-dessus : --import requiert --vault");
+    // Avec `--password-stdin`, la première ligne de stdin est le mot de
+    // passe maître : elle est lue avant la ligne de confirmation.
+    let mot_de_passe = if password_stdin {
+        let mut ligne = String::new();
+        match stdin.read_line(&mut ligne) {
+            Ok(_) => Some(ligne.trim_end_matches(['\r', '\n']).to_string()),
+            Err(_) => {
+                eprintln!("coffre scan : lecture du mot de passe impossible");
+                return 2;
+            }
+        }
+    } else {
+        None
+    };
+    eprint!(
+        "coffre scan : importer {} secret(s) dans {} et les remplacer dans les fichiers ? Tapez « oui » pour confirmer (défaut : non) : ",
+        rapport.trouvailles.len(),
+        vault.display()
+    );
+    let _ = std::io::stderr().flush();
+    let mut reponse = String::new();
+    let _ = stdin.read_line(&mut reponse);
+    if !confirmation_acceptee(&reponse) {
+        eprintln!("coffre scan : import annulé, aucun coffre ni fichier modifié");
+        return 1;
+    }
+    let mut creer = |elements: &[(String, String, String)]| {
+        importer_dans_coffre(&vault, mot_de_passe.clone(), elements)
+    };
+    match appliquer_import(&rapport, &titres, &references, &mut creer) {
+        Ok(resultat) => {
+            eprintln!(
+                "coffre scan : {} secret(s) importé(s) dans le coffre, {} fichier(s) mis à jour",
+                rapport.trouvailles.len(),
+                resultat.fichiers
+            );
+            for copie in &resultat.copies {
+                eprintln!("coffre scan : copie de l’original : {}", copie.display());
+            }
+            bilan_partage(&rapport);
+            0
+        }
+        Err(erreur) => {
+            eprintln!("coffre scan : import annulé : {erreur}");
             2
         }
     }
@@ -1161,6 +1712,129 @@ mod tests {
     const AWS: &str = "AKIAZ9Y8X7W6V5U4T3S2";
     const JWT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IlRlc3QifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
     const ENTROPIE: &str = "Xk9Qm2Lp7Rt4Vw8Zs3Nb6Yh1Jd5Fg0KaQ7";
+
+    #[test]
+    fn confirmation_defaut_non() {
+        assert!(confirmation_acceptee("oui"));
+        assert!(confirmation_acceptee(" OUI "));
+        assert!(confirmation_acceptee("o"));
+        assert!(!confirmation_acceptee("non"));
+        assert!(!confirmation_acceptee(""));
+        assert!(!confirmation_acceptee("oui non"));
+        assert!(!confirmation_acceptee("yes"));
+    }
+
+    #[test]
+    fn titre_et_reference_sans_secret() {
+        let titre = titre_import(Path::new("service.env"), 1, "secret-en-dur", 1);
+        assert_eq!(titre, "scan-import-service.env-L1-secret-en-dur-1");
+        assert_eq!(
+            reference_coffre(&titre),
+            "coffre://*/scan-import-service.env-L1-secret-en-dur-1/password"
+        );
+        assert_eq!(encoder_segment_reference("a b/ç"), "a%20b%2F%C3%A7");
+        assert!(!titre.contains("FauxMotDePasse"));
+    }
+
+    #[test]
+    fn horodatage_calendaire() {
+        assert_eq!(horodatage_depuis_secondes(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(
+            horodatage_depuis_secondes(1_700_000_000),
+            "2023-11-14T22:13:20.000Z"
+        );
+    }
+
+    #[test]
+    fn debug_occurrence_masque_la_valeur() {
+        let dossier = dossier_temp("import-debug");
+        let secret = "FauxMotDePasse42!";
+        fs::write(
+            dossier.join("config.txt"),
+            format!("DB_PASSWORD={secret}\n"),
+        )
+        .unwrap();
+        let rapport = analyser(&dossier).unwrap();
+        assert_eq!(rapport.occurrences.len(), 1);
+        assert_eq!(rapport.occurrences[0].valeur, secret);
+        let representation = format!("{:?}", rapport.occurrences[0]);
+        assert!(!representation.contains(secret), "{representation}");
+        let _ = fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn import_confirme_remplace_et_copie_l_original() {
+        let dossier = dossier_temp("import-confirme");
+        let secret = "FauxMotDePasse42!";
+        let contenu_initial = format!("DB_PASSWORD={secret}\nAUTRE=rien\n");
+        let fichier = dossier.join("config.txt");
+        fs::write(&fichier, &contenu_initial).unwrap();
+        let rapport = analyser(&dossier).unwrap();
+        let (titres, references) = propositions_import(&rapport);
+        assert_eq!(titres.len(), 1);
+
+        let recus = std::cell::RefCell::new(Vec::new());
+        let mut creer = |elements: &[(String, String, String)]| {
+            recus.borrow_mut().extend(elements.iter().cloned());
+            Ok(())
+        };
+        let resultat = appliquer_import(&rapport, &titres, &references, &mut creer).unwrap();
+
+        assert_eq!(resultat.fichiers, 1);
+        assert_eq!(resultat.copies.len(), 1);
+        assert_eq!(
+            fs::read_to_string(&resultat.copies[0]).unwrap(),
+            contenu_initial
+        );
+        let contenu = fs::read_to_string(&fichier).unwrap();
+        assert!(contenu.contains(&references[0]), "{contenu}");
+        assert!(!contenu.contains(secret), "{contenu}");
+        assert!(contenu.contains("AUTRE=rien"), "{contenu}");
+        let recus = recus.borrow();
+        assert_eq!(recus.len(), 1);
+        assert_eq!(recus[0].0, titres[0]);
+        assert_eq!(recus[0].1, secret);
+        assert_eq!(recus[0].2, "secret-en-dur");
+        let _ = fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn import_echec_creation_ne_remplace_rien() {
+        let dossier = dossier_temp("import-echec");
+        let secret = "FauxMotDePasse42!";
+        let contenu_initial = format!("DB_PASSWORD={secret}\n");
+        let fichier = dossier.join("config.txt");
+        fs::write(&fichier, &contenu_initial).unwrap();
+        let rapport = analyser(&dossier).unwrap();
+        let (titres, references) = propositions_import(&rapport);
+
+        let mut creer = |_elements: &[(String, String, String)]| Err("échec factice".to_string());
+        let erreur = appliquer_import(&rapport, &titres, &references, &mut creer)
+            .err()
+            .expect("échec attendu");
+        assert_eq!(erreur, "échec factice");
+        assert_eq!(fs::read_to_string(&fichier).unwrap(), contenu_initial);
+        // Aucune copie ne subsiste : seul le fichier source est présent.
+        let entrees: Vec<_> = fs::read_dir(&dossier)
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert_eq!(entrees.len(), 1);
+        let _ = fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn copie_origine_jamais_ecrasee() {
+        let dossier = dossier_temp("copie-origine");
+        let fichier = dossier.join("config.txt");
+        fs::write(&fichier, "contenu un").unwrap();
+        let premiere = copie_origine(&fichier, b"contenu un").unwrap();
+        let deuxieme = copie_origine(&fichier, b"contenu deux").unwrap();
+        assert_ne!(premiere, deuxieme);
+        assert_eq!(fs::read_to_string(&premiere).unwrap(), "contenu un");
+        assert_eq!(fs::read_to_string(&deuxieme).unwrap(), "contenu deux");
+        let _ = fs::remove_dir_all(&dossier);
+    }
 
     #[test]
     fn detecte_tous_les_motifs_connus() {
