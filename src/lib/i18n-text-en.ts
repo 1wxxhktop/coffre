@@ -800,6 +800,8 @@ export const EN_TEXT: Record<string, string> = {
   'Copier le paquet': 'Copy package',
   'Les rôles sont vérifiés à l’import ; l’écriture n’est pas encore restreinte par le rôle.':
     'Roles are verified on import; write access is not yet restricted by role.',
+  'Le rôle signé est vérifié à l’import : un membre en lecture seule ne peut pas modifier ce coffre dans l’application.':
+    'The signed role is verified on import: a read-only member cannot modify this vault in the app.',
   'Importer un coffre partagé': 'Import a shared vault',
   'Collez le paquet JSON reçu': 'Paste the received JSON package',
   'Nom du coffre importé': 'Imported vault name',
@@ -840,6 +842,23 @@ export const EN_TEXT: Record<string, string> = {
   'Lien familial retiré': 'Family link removed',
   'Déclaration du lien impossible.': 'Could not declare the link.',
   'Retrait du lien impossible.': 'Could not remove the link.',
+  'Rôle des nouveaux membres': 'Role for new members',
+  'Un enfant déclaré doit être en lecture seule ; un adolescent ou un adulte, en écriture.':
+    'A declared child must be read-only; a teenager or adult must be able to write.',
+  'Promouvoir en adolescent': 'Promote to teenager',
+  'Rétrograder': 'Demote',
+  'Déclarer adulte': 'Declare adult',
+  'Membre promu en adolescent, nouveau paquet généré.':
+    'Member promoted to teenager, new package generated.',
+  'Membre rétrogradé, nouveau paquet généré.':
+    'Member demoted, new package generated.',
+  'Membre déclaré adulte, nouveau paquet généré.':
+    'Member declared adult, new package generated.',
+  'Changement de rôle impossible.': 'Could not change the role.',
+  'Promouvoir, rétrograder ou déclarer adulte produit un nouveau paquet complet signé par l’administrateur épinglé, affiché dans « Créer un paquet de partage » : transmettez-le au membre concerné.':
+    'Promoting, demoting or declaring an adult produces a new full package signed by the pinned administrator, shown under “Create a sharing package”: send it to the member concerned.',
+  'Partage ponctuel impossible : ce coffre partagé est en lecture seule.':
+    'One-off sharing is not possible: this shared vault is read-only.',
   'Membres du coffre': 'Vault members',
   'Aucun membre enregistré.': 'No members saved.',
   'Écriture': 'Write',

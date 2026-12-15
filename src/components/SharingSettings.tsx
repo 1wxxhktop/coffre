@@ -16,7 +16,11 @@ import {
   pickWebSharedDirectory,
   webSyncAvailable,
 } from '../lib/syncWebStorage'
-import { publicSharingIdentity, type SharingIdentity } from '../lib/sharing'
+import {
+  publicSharingIdentity,
+  type ShareRole,
+  type SharingIdentity,
+} from '../lib/sharing'
 import type { FamilyCategory, FamilyLink } from '../lib/familySharing'
 import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
@@ -33,6 +37,7 @@ export function SharingSettings() {
     getVaultSharing,
     declareFamilyLink,
     removeFamilyLink,
+    changeFamilyMemberCategory,
     revokeSharingMember,
     syncRevision,
     configureSharedFolder,
@@ -45,7 +50,14 @@ export function SharingSettings() {
   const { toast } = useToast()
   const [identity, setIdentity] = useState<SharingIdentity | null>(null)
   const [busy, setBusy] = useState<
-    'identity' | 'package' | 'bundle' | 'import' | 'revoke' | 'family' | null
+    | 'identity'
+    | 'package'
+    | 'bundle'
+    | 'import'
+    | 'revoke'
+    | 'family'
+    | 'role'
+    | null
   >(null)
   const [copied, setCopied] = useState<'identity' | 'package' | null>(null)
   const [shareVaultId, setShareVaultId] = useState(vaults[0]?.id ?? '')
@@ -60,6 +72,7 @@ export function SharingSettings() {
   const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([])
   const [familyChild, setFamilyChild] = useState('')
   const [familyCategory, setFamilyCategory] = useState<FamilyCategory>('enfant')
+  const [newMemberRole, setNewMemberRole] = useState<ShareRole>('read')
   const [hasPackage, setHasPackage] = useState(false)
   const [sharedStatus, setSharedStatus] = useState<
     import('../lib/sharedSyncConfig').SharedSyncConfig | null
@@ -152,6 +165,7 @@ export function SharingSettings() {
       const pkg = await createSharingPackage(
         shareVaultId,
         memberText.split('\n'),
+        newMemberRole,
       )
       setPackageText(JSON.stringify(pkg, null, 2))
       await loadMembers(shareVaultId)
@@ -173,6 +187,7 @@ export function SharingSettings() {
       const bundle = await createSharingBundle(
         shareVaultId,
         memberText.split('\n'),
+        newMemberRole,
       )
       setPackageText(JSON.stringify(bundle, null, 2))
       await loadMembers(shareVaultId)
@@ -344,6 +359,40 @@ export function SharingSettings() {
     }
   }
 
+  const changeCategory = async (
+    childFingerprint: string,
+    category: FamilyCategory,
+  ) => {
+    if (!shareVaultId || busy) return
+    setBusy('role')
+    try {
+      const bundle = await changeFamilyMemberCategory(
+        shareVaultId,
+        childFingerprint,
+        category,
+      )
+      setPackageText(JSON.stringify(bundle, null, 2))
+      await loadMembers(shareVaultId)
+      toast(
+        tt(
+          category === 'adolescent'
+            ? 'Membre promu en adolescent, nouveau paquet généré.'
+            : category === 'adulte'
+              ? 'Membre déclaré adulte, nouveau paquet généré.'
+              : 'Membre rétrogradé, nouveau paquet généré.',
+        ),
+        'success',
+      )
+    } catch (caught) {
+      toast(
+        caught instanceof Error ? caught.message : tt('Changement de rôle impossible.'),
+        'error',
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const familyCategoryLabel = (category: FamilyCategory): string =>
     tt(category === 'enfant' ? 'Enfant' : category === 'adolescent' ? 'Adolescent' : 'Adulte')
   const familyBadge = (fingerprint: string): string => {
@@ -461,6 +510,25 @@ export function SharingSettings() {
               spellCheck={false}
             />
           </label>
+          <label className="field">
+            <span className="field__label">{tt('Rôle des nouveaux membres')}</span>
+            <select
+              className="input"
+              aria-label={tt('Rôle des nouveaux membres')}
+              value={newMemberRole}
+              onChange={(event) =>
+                setNewMemberRole(event.target.value as ShareRole)
+              }
+            >
+              <option value="read">{tt('Lecture')}</option>
+              <option value="write">{tt('Écriture')}</option>
+            </select>
+            <span className="field__hint">
+              {tt(
+                'Un enfant déclaré doit être en lecture seule ; un adolescent ou un adulte, en écriture.',
+              )}
+            </span>
+          </label>
         </div>
         <div className="settings-actions settings-actions--start">
           <button
@@ -527,7 +595,7 @@ export function SharingSettings() {
         )}
         <p className="settings-copy">
           {tt(
-            'Les rôles sont vérifiés à l’import ; l’écriture n’est pas encore restreinte par le rôle.',
+            'Le rôle signé est vérifié à l’import : un membre en lecture seule ne peut pas modifier ce coffre dans l’application.',
           )}
         </p>
       </details>
@@ -584,6 +652,11 @@ export function SharingSettings() {
               'Catégorie déclarative définie par l’administrateur épinglé. Elle ne donne aucun droit : seul le rôle signé du paquet compte, et un enfant est en lecture seule.',
             )}
           </p>
+          <p className="settings-copy">
+            {tt(
+              'Promouvoir, rétrograder ou déclarer adulte produit un nouveau paquet complet signé par l’administrateur épinglé, affiché dans « Créer un paquet de partage » : transmettez-le au membre concerné.',
+            )}
+          </p>
           {familyLinks.length === 0 ? (
             <p className="settings-copy">{tt('Aucun lien familial déclaré.')}</p>
           ) : (
@@ -599,6 +672,66 @@ export function SharingSettings() {
                     </span>
                     {isFamilyAdmin && (
                       <span className="detail-row__actions">
+                        {link.category === 'enfant' && (
+                          <button
+                            type="button"
+                            className="button button--secondary"
+                            onClick={() =>
+                              void changeCategory(link.childFingerprint, 'adolescent')
+                            }
+                            disabled={busy !== null}
+                          >
+                            {busy === 'role' ? (
+                              <LoaderCircle size={16} className="spin" />
+                            ) : null}
+                            {tt('Promouvoir en adolescent')}
+                          </button>
+                        )}
+                        {link.category === 'adolescent' && (
+                          <>
+                            <button
+                              type="button"
+                              className="button button--secondary"
+                              onClick={() =>
+                                void changeCategory(link.childFingerprint, 'enfant')
+                              }
+                              disabled={busy !== null}
+                            >
+                              {busy === 'role' ? (
+                                <LoaderCircle size={16} className="spin" />
+                              ) : null}
+                              {tt('Rétrograder')}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button--secondary"
+                              onClick={() =>
+                                void changeCategory(link.childFingerprint, 'adulte')
+                              }
+                              disabled={busy !== null}
+                            >
+                              {busy === 'role' ? (
+                                <LoaderCircle size={16} className="spin" />
+                              ) : null}
+                              {tt('Déclarer adulte')}
+                            </button>
+                          </>
+                        )}
+                        {link.category === 'adulte' && (
+                          <button
+                            type="button"
+                            className="button button--secondary"
+                            onClick={() =>
+                              void changeCategory(link.childFingerprint, 'enfant')
+                            }
+                            disabled={busy !== null}
+                          >
+                            {busy === 'role' ? (
+                              <LoaderCircle size={16} className="spin" />
+                            ) : null}
+                            {tt('Rétrograder')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="button button--danger-text"
