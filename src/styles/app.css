@@ -233,6 +233,31 @@ body:has(.app-shell) {
   color: var(--accent-strong);
 }
 
+.sidebar__pinned {
+  margin-top: var(--space-2);
+}
+
+.sidebar__pinned-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sidebar__pinned-open {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar__pinned-moves {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.sidebar.is-collapsed .sidebar__pinned-moves {
+  display: none;
+}
+
 .sidebar__item--trash {
   margin-top: var(--space-1);
   border-top: 1px solid var(--border-1);
@@ -893,6 +918,12 @@ body:has(.app-shell) {
 }
 
 .item-row__favorite {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.item-row__pinned {
   flex: none;
   margin-top: 2px;
   color: var(--warning);

@@ -95,6 +95,7 @@ test('menu contextuel : copier le mot de passe puis le code 2FA courant', async 
     name: 'Copier le mot de passe',
   })
   const copyTotp = page.getByRole('menuitem', { name: 'Copier le code 2FA' })
+  const pinEntry = page.getByRole('menuitem', { name: 'Épingler' })
 
   // Beta : mot de passe seul, pas de secret TOTP — une seule action, et le
   // mot de passe n'apparaît jamais en clair dans le menu.
@@ -145,8 +146,9 @@ test('menu contextuel : copier le mot de passe puis le code 2FA courant', async 
   await expect(copyTotp).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(copyPassword).toBeFocused()
+  // C11 : « Épingler » suit les copies — End vise donc la dernière entrée.
   await page.keyboard.press('End')
-  await expect(copyTotp).toBeFocused()
+  await expect(pinEntry).toBeFocused()
   await page.keyboard.press('Home')
   await expect(copyPassword).toBeFocused()
   await page.keyboard.press('Escape')
@@ -162,7 +164,7 @@ test('menu contextuel : copier le mot de passe puis le code 2FA courant', async 
   await expect(rowAlpha).toBeFocused()
 })
 
-test('élément sans mot de passe ni TOTP : aucun menu contextuel', async ({ page }) => {
+test('élément sans mot de passe ni TOTP : seul Épingler au menu (C11)', async ({ page }) => {
   await createVault(page)
   const trigger = await newItemButton(page)
   await trigger.click()
@@ -176,7 +178,9 @@ test('élément sans mot de passe ni TOTP : aucun menu contextuel', async ({ pag
 
   const row = page.locator('.item-row').filter({ hasText: 'GammaNote' })
   await row.click({ button: 'right' })
-  await expect(page.getByRole('menu')).toHaveCount(0)
+  // C11 : sans copie possible, le menu s’ouvre quand même avec Épingler.
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Épingler' })).toBeVisible()
   await expect(
     page.getByRole('menuitem', { name: 'Copier le mot de passe' }),
   ).toHaveCount(0)

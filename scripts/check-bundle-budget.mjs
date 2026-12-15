@@ -39,6 +39,15 @@
  * Correctif S10 du 15 décembre 2026 : préréglages familiaux d’urgence
  * (mesures locales 384 901 o bruts / 108 031 o gzip sur le principal,
  * totaux 1 121 931 o / 324 031 o) — seuils relevés à 1096/317/376/106 Kio.
+ *
+ * Correctif d’audit C11, 15 décembre 2026 (run CI 49504940020, tête
+ * adfc7fb) : l’épinglage (PR #249) a porté le total premier écran brut
+ * à 1 122 544 o pour 1 122 304 o budgétés (1096 Kio) et le principal
+ * brut à 385 080 o pour 385 024 o budgétés (376 Kio) ; mesures locales
+ * après correctifs d’audit identiques en brut (1122544 / 385080 o,
+ * gzip 324174 / 108062 o, sous les seuils inchangés). Seuils relevés
+ * au plus juste au-dessus : totalBrut 1096 -> 1097 Kio (1 123 328 o),
+ * principalBrut 376 -> 377 Kio (386 048 o) ; gzip inchangés.
 
  * Correctif P22 du 15 décembre 2026 (processus O11) : la Public Suffix
  * List complète (10 600 règles) part dans un chunk paresseux séparé
@@ -89,7 +98,7 @@ import { pathToFileURL } from 'node:url'
 export const BUDGETS_KIB = {
   totalBrut: 1098,
   totalGzip: 318,
-  principalBrut: 376,
+  principalBrut: 377,
   principalGzip: 106,
 }
 

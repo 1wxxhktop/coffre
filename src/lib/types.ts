@@ -174,6 +174,12 @@ export interface ItemBase {
   customFields: CustomField[]
   /** Conflit de synchronisation en attente de résolution, si applicable. */
   syncConflict?: SyncConflictMarker
+  /**
+   * Horodatage d’épinglage (C11), si l’élément est épinglé. Champ optionnel
+   * du format 4 comme `syncConflict` : les anciennes versions l’ignorent à
+   * la lecture. L’ordre des épinglés est l’ordre croissant de ce champ.
+   */
+  pinnedAt?: string
   /** Modèle d’élément personnalisé utilisé, si applicable. */
   templateId?: string
   attachments: AttachmentMeta[]
