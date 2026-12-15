@@ -1594,7 +1594,9 @@ export const EN_TEXT: Record<string, string> = {
   "Élément sélectionné": "Selected item",
   "Copier l’identifiant": "Copy username",
   "Copier le code 2FA": "Copy 2FA code",
-  "Copies de l’élément": "Item copy actions",
+  "Épingler": "Pin",
+  "Désépingler": "Unpin",
+  "Impossible de modifier l’épinglage": "Could not change the pin",
   "Copier le mot de passe (p)": "Copy password (p)",
   "Ouvrir le site (o)": "Open site (o)",
   "Dupliquer l’élément affiché dans le détail":

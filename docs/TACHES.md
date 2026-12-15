@@ -183,7 +183,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | À faire | — |
-| C11 | Épinglage et accès rapide personnalisable | P2 | 0.19 | S | À faire | — |
+| C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, perte bornée à la préférence si un ancien binaire relit le fichier (schéma tolérant relu ; le test « schéma ancien » ne prouve que le strip par un schéma jouet)), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés ; coffre partagé : épingles visibles par tous les membres, modifiables par les membres en écriture, membre en lecture seule spectateur (boutons de réordonnancement absents, échange prévalidé sans écriture). Reste : recette mainteneur (appareil réel) |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |
 | C13 | Archivage d’un élément (note de conception avec C01) | P2 | — | M | À faire | Accord sur le format d’abord |
 | C07 | Recherche plein texte dans les pièces jointes (OCR local opt-in) | P3 | — | L | Plus tard | — |
@@ -404,6 +404,126 @@ Les noms de fichiers et de fonctions datent du commit `926c155`.
 - e2e : un compte sans 2FA au mot de passe solide ne propose pas de changer le
   mot de passe ; un compte faible le propose.
 
+#### C11 — Épinglage et accès rapide personnalisable
+
+**État des lieux** (vérifié le 15 décembre 2026 sur origin/main 92cf67d,
+avant tout code) :
+
+- Aucune action d’épinglage n’existe : ni menu de ligne, ni fiche, ni section
+  dédiée. Les seules occurrences de « pinned » sont l’administrateur épinglé
+  des liens familiaux et la correspondance `pinned` → favori des imports.
+- Favoris : champ `favorite` porté par l’élément, dans le contenu chiffré
+  (`src/lib/types.ts`, `src/lib/vault.ts`), bascule par l’étoile dans la
+  fiche, vue « Favoris » en barre latérale, tri en tête de liste. Le favori
+  est exclu de l’empreinte de version (`versionFingerprint`) : le changer ne
+  crée aucune version d’historique.
+- Récents et fréquents : `src/lib/usage.ts` conserve identifiants, compteurs
+  et horodatages en `localStorage` (aucun titre). Ils alimentent la vue
+  « Récents », la carte « Récents » du tableau de bord et la rangée
+  « Accès rapide » (fréquents, `quickAccessItems` dans `palette.ts`) de la
+  liste, affichée seulement à partir de deux éléments. Ce sont des
+  statistiques d’appareil, purgées à la réinitialisation du coffre.
+- Menu contextuel de ligne (A10, PR #246) : clic droit, touche Menu ou
+  Maj+F10 ; propose seulement « Copier le mot de passe » et « Copier le code
+  2FA », et ne s’ouvre que si l’une de ces actions existe.
+- Barre latérale : filtres et compteurs seulement ; aucune entrée d’élément
+  cliquable, et le tableau de bord n’ouvre un élément que depuis ses cartes
+  Récents / Points d’attention.
+
+**Choix de stockage : champ optionnel `pinnedAt` sur l’élément, dans le
+contenu chiffré du coffre.** C’est le pattern dominant du code pour un
+marqueur personnel porté par l’élément (le favori ; aussi `syncConflict`,
+`templateId`, `relatedIds`, tous optionnels dans le schéma v4). L’ordre des
+épingles est l’ordre croissant de `pinnedAt` ; réordonner échange les
+`pinnedAt` adjacents. Avantages sur un réglage local d’appareil (liste
+d’identifiants en clair, comme `usage.ts`) : l’épinglage suit le fichier
+`.coffre` (autre appareil, synchronisation), survit au verrouillage et à la
+réinstallation, et ne révèle aucun identifiant hors du contenu chiffré —
+les règles du § 3 demandent que ce qui révèle des usages vive dans le
+contenu chiffré, jamais en clair. L’élément supprimé définitivement emporte
+son épingle ; l’élément en corbeille est filtré à l’affichage (`deletedAt`)
+et retrouve son épingle à la restauration.
+
+Compatibilité du format : `pinnedAt` est optionnel et borné dans le schéma
+zod de l’élément, écrit seulement quand il est défini (comme `syncConflict`
+dans `cleanDraft`). Une ancienne version qui lit un fichier récent ignore
+le champ (`z.object` retire les clés inconnues) : le schéma tolérant est
+relu sans erreur, le contenu de l’élément reste intact et la perte est
+bornée à la seule préférence d’épinglage — aucune corruption. La version
+actuelle qui lit un ancien fichier voit un champ absent. Sans survendre :
+le test « schéma ancien » ne prouve que le strip de la clé par un schéma
+jouet sans le champ ; aucun ancien binaire réel n’est rejoué dans ce lot.
+L’aller-retour du champ lui-même (sans champ, avec champ, écriture puis
+réouverture) est en revanche prouvé sur le vrai schéma v4. Comme le
+favori, `pinnedAt` est exclu de `versionFingerprint` et des lignes de résolution de conflit : épingler,
+désépingler ou réordonner ne crée ni version d’historique ni conflit de
+synchronisation. Rust ne parse pas le contenu chiffré champ par champ :
+aucun changement de ce côté, aucune dépendance nouvelle.
+
+**Sémantique en coffre partagé.** `pinnedAt` vit dans le contenu chiffré
+commun de l’élément : dans un coffre partagé, l’épingle est donc visible
+par tous les membres qui déchiffrent ce coffre, et modifiable par chaque
+membre en écriture (épingler, désépingler, réordonner y sont des écritures
+du coffre partagé, ensuite visibles des autres membres). Un membre en
+lecture seule voit les épingles sans pouvoir les changer : aucune action
+d’épinglage au menu de ligne, boutons Monter/Descendre absents pour ses
+épingles dans la section, et le réordonnancement prévalide avant toute
+écriture que tous les coffres touchés par l’échange sont en écriture
+(refus net, aucun demi-échange ; le refus au niveau du coffre reste la
+dernière garde). Ce n’est pas une préférence par appareil : deux membres
+en écriture peuvent déplacer la même épingle, l’horodatage posé en
+dernier fait foi dans l’ordre.
+
+**À faire**
+
+- Action « Épingler » / « Désépingler » dans le menu contextuel de la ligne
+  (`ItemRow.tsx`, menu A10), y compris pour un élément sans action de copie
+  (note, document…) ; une seule source de vérité : `pinnedAt`. Pas d’action
+  dans la fiche : le menu de ligne est le pattern le plus simple livré par
+  A10, et la fiche reste hors de la piste de cette tâche.
+- Section « Épinglés » dans la barre latérale (`Sidebar.tsx`), dans le
+  périmètre du coffre affiché, dans l’ordre épinglé : chaque entrée ouvre la
+  fiche comme les cartes du tableau de bord (`onOpenItem`). Badge épinglé sur
+  la ligne de la liste, comme l’étoile des favoris.
+- Réordonnancement au clavier : boutons « Monter » / « Descendre » sur
+  l’entrée épinglée, libellés avec le titre, désactivés aux extrémités, le
+  focus restant sur le bouton après le déplacement. Pas de glisser-déposer
+  (aucune bibliothèque de déplacement dans le dépôt).
+- Épingles relues depuis le contenu déchiffré après verrouillage /
+  déverrouillage ; éléments en corbeille ou supprimés définitivement absents
+  de la section. Lecture seule (coffre partagé) : pas d’action d’épinglage
+  proposée, comme l’écriture y est déjà refusée ; dans la section
+  Épinglés, les boutons Monter/Descendre sont absents pour une épingle
+  dont le coffre est en lecture seule, et tout réordonnancement
+  prévalide avant écriture que les coffres touchés par l’échange sont
+  tous en écriture (aucun demi-échange).
+- Textes français et anglais (`i18n.ts`, `i18n-text-en.ts`), styles sur les
+  jetons existants (`.sidebar__item`, `.menu__item`).
+
+**Fichiers** : `src/lib/types.ts` (champ), `src/lib/vault.ts` (schéma +
+`cleanDraft`), `src/lib/pinned.ts` (nouveau : ordre, horodatage d’ajout,
+échange adjacent) et son test, `src/components/ItemRow.tsx` (action de menu
++ badge), `src/components/Sidebar.tsx` (section), `src/components/VaultApp.tsx`
+(câblage seul : `onTogglePin`, `onOpenItem`, réordonnancement via l’action
+`updateItem` existante — aucune nouvelle action dans `VaultProvider`),
+`src/lib/i18n.ts`, `src/lib/i18n-text-en.ts`, `src/styles/app.css`,
+`CHANGELOG.md`, cette fiche et la ligne du § 4.
+
+**Tests** : rouge d’abord (aucune action d’épinglage). Unitaires : logique
+d’ordre/persistance de `pinned.ts`, aller-retour du champ dans le schéma
+(sans champ, avec champ, schéma ancien), menu de ligne, section de la barre
+latérale. E2E en Chromium headless (`e2e/pinned.spec.ts`) : épingler deux
+éléments depuis le menu de ligne, réordonner au clavier, verrouiller /
+déverrouiller et retrouver l’ordre, désépingler retire de la liste.
+`bun run typecheck`, `bun run lint`. Capture 390 px seulement si la section
+change la disposition mobile ; sinon « Non vérifié » explicite.
+
+**Terminé quand** épingler et désépingler se font depuis le menu de ligne,
+la section Épinglés liste les éléments dans l’ordre choisi et les ouvre,
+le réordonnancement au clavier fonctionne, l’ordre survit au
+verrouillage / déverrouillage, et corbeille / éléments supprimés sont
+filtrés — sans changement de format au-delà du champ optionnel prouvé
+ci-dessus.
 ### Piste R — Remplissage
 
 #### P16 — Menu de l’extension protégé du détournement de clic
