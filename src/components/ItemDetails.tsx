@@ -49,6 +49,7 @@ import { handleExternalClick, openExternal } from '../lib/external'
 import { hostFromUrl } from '../lib/extensionProtocol'
 import { siteSecurityForHost } from '../lib/siteSecurity'
 import { isTotpUri } from '../lib/totp'
+import { loginPasswordAndTotpTogether } from '../lib/totpColocation'
 import {
   formatCustomDate,
   formatCustomMonth,
@@ -172,6 +173,12 @@ interface ItemDetailsProps {
   vaultLocked?: boolean
   /** U25 : délai de masquage du mode lecture fourni par le parent (réglage presse-papiers) ; absent = défaut du composant. */
   readingAutoHideMs?: number
+  /** P21 : signaler mot de passe + secret TOTP dans le même élément (opt-in, défaut off). */
+  passwordTotpColocationAlert?: boolean
+  /** P21 : autres coffres où déplacer le seul code 2FA. */
+  otherVaults?: Array<{ id: string; name: string }>
+  /** P21 : déplace le secret TOTP vers le coffre cible ; lève en cas d’échec. */
+  onMoveTotpToVault?: (targetVaultId: string) => Promise<void>
 }
 
 export function ItemDetails({
@@ -207,6 +214,9 @@ export function ItemDetails({
   onUsed,
   vaultLocked = false,
   readingAutoHideMs,
+  passwordTotpColocationAlert = false,
+  otherVaults = [],
+  onMoveTotpToVault,
 }: ItemDetailsProps) {
   const { tt, intl } = useI18n()
   const [showWifiQr, setShowWifiQr] = useState(false)
@@ -219,6 +229,19 @@ export function ItemDetails({
   }
   const toggleReading = (key: string) =>
     setReadingKey((previous) => (previous === key ? null : key))
+  // P21 : confirmation du déplacement du seul code 2FA, réinitialisée par élément.
+  const [totpMoveOpen, setTotpMoveOpen] = useState(false)
+  const [totpMoveTargetId, setTotpMoveTargetId] = useState('')
+  const [totpMoveBusy, setTotpMoveBusy] = useState(false)
+  const [totpMoveError, setTotpMoveError] = useState<string | null>(null)
+  const [totpMoveItemId, setTotpMoveItemId] = useState(item.id)
+  if (totpMoveItemId !== item.id) {
+    setTotpMoveItemId(item.id)
+    setTotpMoveOpen(false)
+    setTotpMoveTargetId('')
+    setTotpMoveBusy(false)
+    setTotpMoveError(null)
+  }
   // Dans la fiche, la copie se confirme dans la ligne, sans notification.
   const copyValue = (value: string, label: string) =>
     copyWithToast(value, label, { quiet: true })
@@ -240,6 +263,8 @@ export function ItemDetails({
   const passwordIssue =
     issue && PASSWORD_ISSUE_CATEGORIES.includes(issue.category) ? issue : null
   const otherIssue = issue && !passwordIssue ? issue : null
+  const totpColocation =
+    passwordTotpColocationAlert && loginPasswordAndTotpTogether(item)
   const strength =
     item.type === 'login' && item.password
       ? passwordStrength(estimateEntropy(item.password))
@@ -355,6 +380,104 @@ export function ItemDetails({
       </div>
 
       {otherIssue && issueBanner(otherIssue, false)}
+
+      {totpColocation && (
+        <div className="alert-banner" role="status">
+          <ShieldAlert size={17} aria-hidden="true" />
+          <div className="alert-banner__body">
+            <strong>{tt('Mot de passe et code 2FA au même endroit')}</strong>
+            <p>
+              {tt(
+                'Cette connexion conserve son mot de passe et le secret de son code 2FA dans le même élément : qui obtient ce coffre obtient les deux facteurs.',
+              )}
+            </p>
+            {!readOnly &&
+              !vaultReadOnly &&
+              onMoveTotpToVault &&
+              otherVaults.length > 0 &&
+              !totpMoveOpen && (
+                <button
+                  type="button"
+                  className="button button--secondary button--sm"
+                  onClick={() => {
+                    setTotpMoveTargetId(otherVaults[0].id)
+                    setTotpMoveError(null)
+                    setTotpMoveOpen(true)
+                  }}
+                >
+                  {tt('Déplacer le code 2FA vers un autre coffre')}
+                </button>
+              )}
+            {!readOnly && !vaultReadOnly && otherVaults.length === 0 && (
+              <p>{tt('Créez un second coffre pour séparer le mot de passe et le code 2FA.')}</p>
+            )}
+            {totpMoveOpen && onMoveTotpToVault && (
+              <>
+                <label className="field">
+                  <span className="field__label">{tt('Coffre de destination')}</span>
+                  <select
+                    className="input"
+                    value={totpMoveTargetId}
+                    disabled={totpMoveBusy}
+                    onChange={(event) => setTotpMoveTargetId(event.target.value)}
+                  >
+                    {otherVaults.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p>
+                  {tt(
+                    'Déplacer le code 2FA de « {source} » vers « {cible} » ? Le retrait dans la source reste réversible depuis son historique.',
+                  )
+                    .replace('{source}', vaultName)
+                    .replace(
+                      '{cible}',
+                      otherVaults.find((candidate) => candidate.id === totpMoveTargetId)
+                        ?.name ?? '',
+                    )}
+                </p>
+                <div className="alert-banner__actions">
+                  <button
+                    type="button"
+                    className="button button--primary button--sm"
+                    disabled={totpMoveBusy || !totpMoveTargetId}
+                    onClick={async () => {
+                      setTotpMoveBusy(true)
+                      setTotpMoveError(null)
+                      try {
+                        await onMoveTotpToVault(totpMoveTargetId)
+                        setTotpMoveOpen(false)
+                      } catch (caught) {
+                        setTotpMoveError(
+                          caught instanceof Error
+                            ? caught.message
+                            : tt('Déplacement impossible'),
+                        )
+                      } finally {
+                        setTotpMoveBusy(false)
+                      }
+                    }}
+                  >
+                    {tt('Confirmer le déplacement')}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--secondary button--sm"
+                    disabled={totpMoveBusy}
+                    onClick={() => setTotpMoveOpen(false)}
+                  >
+                    {tt('Annuler')}
+                  </button>
+                </div>
+              </>
+            )}
+            {totpMoveError && <p role="alert">{totpMoveError}</p>}
+          </div>
+        </div>
+      )}
 
       {item.type === 'login' && (
         <div className="detail-list">

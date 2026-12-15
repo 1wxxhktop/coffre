@@ -17,6 +17,14 @@
  *   - plus gros JS brut         :   367 326 o -> budget   370 Ko
  *   - plus gros JS gzip         :   102 976 o -> budget   104 Ko
  *
+ * Correctif du 15 décembre 2026 (P21, processus O11) : l’alerte mot de passe
+ * + code 2FA et le déplacement du code (PR #242) portent le plus gros JS brut
+ * mesuré à 379 656 o en build local, identique au run CI 49469378945
+ * (+776 o au-dessus des 378 880 o budgétés). Seuil principalBrut relevé de
+ * 370 à 371 Kio (379 904 o), au plus juste au-dessus de la mesure ; le gzip
+ * du principal (106 377 o mesurés après correctif) reste sous le seuil
+ * inchangé de 104 Kio (106 496 o) et les totaux premier écran sont inchangés.
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -38,7 +46,7 @@ import { pathToFileURL } from 'node:url'
 export const BUDGETS_KIB = {
   totalBrut: 1093,
   totalGzip: 315,
-  principalBrut: 370,
+  principalBrut: 371,
   principalGzip: 104,
 }
 
