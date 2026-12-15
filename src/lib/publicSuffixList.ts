@@ -34,10 +34,13 @@ let listLoading: Promise<void> | null = null
  */
 export function loadPublicSuffixList(): Promise<void> {
   if (isPublicSuffixListLoaded()) return Promise.resolve()
-  listLoading ??= import('./public-suffix-list.json?raw')
+  listLoading ??= import('./public-suffix-list.json')
     .then((module) => {
-      const parsed = JSON.parse(module.default) as { rules: string[] }
-      setPublicSuffixRules(parsed.rules)
+      const raw: unknown = module.default
+      const data = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
+        rules: string[]
+      }
+      setPublicSuffixRules(data.rules)
     })
     .catch(() => {
       // Repli réduit conservé pour l'affichage : ne jamais casser un

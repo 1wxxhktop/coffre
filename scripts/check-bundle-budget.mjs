@@ -79,6 +79,9 @@
  * juste : totalBrut 1097 → 1098 Kio (1 124 352 o), totalGzip 317 → 318 Kio
  * (325 632 o). Les seuils du plus gros JS sont inchangés et vérifiés
  * (384 900 o bruts / 108 038 o gzip).
+ * Après fusion de C09 (#248) et C11 (#249), mesure cumulée du 15
+ * décembre 2026 : total premier écran brut 1 124 752 o — totalBrut
+ * relevé à 1099 Kio (1 125 376 o) au plus juste au-dessus.
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -99,7 +102,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1098,
+  totalBrut: 1099,
   totalGzip: 318,
   principalBrut: 377,
   principalGzip: 106,
