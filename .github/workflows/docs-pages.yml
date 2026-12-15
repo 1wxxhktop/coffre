@@ -1,0 +1,51 @@
+name: Documentation (site)
+
+# O01 : site de documentation généré depuis les Markdown du dépôt.
+# Publication uniquement manuelle : la fiche O01 exige l'accord explicite
+# du mainteneur avant toute mise en ligne (voir site/README.md). Aucun
+# déclenchement automatique sur push ou sur PR.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Construire le site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Le générateur n'utilise que la bibliothèque standard de Node :
+      # aucune installation de dépendances n'est nécessaire.
+      - name: Construire le site
+        run: node site/build.mjs
+
+      - name: Conserver le site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    name: Publier (GitHub Pages)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publier
+        id: deployment
+        uses: actions/deploy-pages@v4

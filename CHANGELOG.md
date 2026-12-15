@@ -2,6 +2,19 @@
 
 ## Non publié
 
+- Site de documentation (O01) : les documents du dépôt (`README.md`,
+  `CHANGELOG.md` et `docs/`) sont maintenant assemblés en un site HTML
+  statique (`bun run docs:build`, voir `site/README.md`), sans JavaScript,
+  sans police externe et sans nouvelle dépendance — le générateur
+  n’utilise que la bibliothèque standard de Node et échoue si un lien
+  interne ou une ancre de titre est mort. La page d’accueil organise les
+  gestes « installer, migrer, synchroniser, récupérer, dépanner » de la
+  fiche O01 en liens vers les sections existantes, sans texte dupliqué.
+  Publication en attente de l’accord du mainteneur (GitHub Pages, workflow
+  manuel `docs-pages.yml`). Correctif associé : le lien « § 5.2 » de
+  `docs/SECURITY.md` pointait vers une ancre inexistante
+  (`#52-sauvegarde-locale` → `#52-sauvegardes-locales`). Aucun format modifié.
+
 - Découpage de « ItemDialog.tsx », bloc écriture des pièces jointes (O12, troisième PR ;
   refactor mécanique, aucun changement visible) : l’ajout borné (5 Mo par fichier,
   10 par élément, 25 Mo au total), la suppression confirmée (le blob n’est retiré
@@ -14,6 +27,7 @@
   le VaultProvider sont appelés avec les mêmes paramètres et le même ordre).
   Reste pour O12 : l’historique, en tranche suivante nommée explicitement.
   Aucun format modifié.
+
 
 - Parcours complet sans souris (U29) : un nouveau parcours e2e rejoue au
   clavier seul (Tab, flèches, Entrée, Échap, frappe — aucun clic) la création

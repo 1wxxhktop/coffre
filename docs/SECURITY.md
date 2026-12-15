@@ -190,7 +190,7 @@ Le changement de mot de passe :
 Les éléments ne sont pas réchiffrés : leurs clés et leurs contenus restent
 inchangés. Cette opération est atomique du point de vue du fichier produit, mais
 la sauvegarde locale (fichier natif ou IndexedDB) peut encore contenir la
-version précédente. Voir [§ 5.2](#52-sauvegarde-locale).
+version précédente. Voir [§ 5.2](#52-sauvegardes-locales).
 
 Si l’écriture échoue après le changement de clés, la session est verrouillée :
 le fichier sur disque utilise encore l’ancien mot de passe, et l’application ne
