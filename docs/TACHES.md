@@ -809,6 +809,51 @@ Notes reprises de l’ancienne feuille de route. Elles servent à écrire une fi
 
 **Acceptation :** audit sans finding critique/haut, migration PQ testée, fuzzing en CI.
 
+#### P22 — Liste complète des suffixes publics (Public Suffix List)
+
+**Pourquoi.** Trois listes réduites coexistent sans joker ni exception PSL :
+src/lib/public-suffixes.json (39 règles, lue par publicSuffix.ts et par
+coffre-core en Rust), le jeu codé en dur dans src/lib/domains.ts (39
+règles, anti-hameçonnage et titres) et MULTI_LABEL_SUFFIXES dans
+extension/siteExclusions.ts (43 règles à deux étiquettes). Aucune ne connaît
+*.sch.uk, *.ck, !www.ck, k12.ca.us ni la plupart des suffixes du secteur privé :
+un domaine enregistrable peut donc être tronqué, et un suffixe public méconnu
+peut passer pour un domaine enregistrable (RP ID passkey, exclusions).
+
+**À faire**
+- Jeu officiel embarqué et daté : télécharger une seule fois la Public Suffix
+  List officielle pendant le développement, la ranger en donnée générée sous
+  src/lib/ avec date de génération en en-tête, régénérable par un script
+  commité sous scripts/ (téléchargement explicite ou fichier local, jamais
+  à l'exécution), source, version et licence (MPL-2.0) citées dans NOTICE.
+- Algorithme PSL complet dans src/lib/publicSuffix.ts, même API publique
+  (isPublicSuffix, registrableDomain inchangés pour les appelants) :
+  règles normales, jokers (*.sch.uk) et exceptions (!www.ck) selon la
+  spécification officielle, équivalence Unicode/punycode. domains.ts délègue
+  à ce module en gardant sa sémantique propre (chaîne non nulle, www retiré).
+- Pendant Rust aligné : coffre-core/src/domain.rs lit le même fichier
+  généré et applique le même algorithme ; extension/siteExclusions.ts
+  délègue aussi, pour qu'il n'y ait qu'une seule règle de correspondance.
+- Poids du premier écran mesuré avant/après (bun run build + bun run budget) :
+  le jeu complet part dans un chunk paresseux (import(), précédent
+  siteSecurity/i18n), le repli synchrone reste le jeu réduit actuel tant
+  qu'il n'est pas chargé. Relevé de seuils éventuel au plus juste, daté et
+  justifié dans le script budget (processus O11).
+- Vecteurs communs test-vectors/public-suffix.json (cas officiels : normal,
+  joker, exception, TLD inconnu, casse, point final, Unicode/punycode) relus
+  par les tests TypeScript et Rust.
+
+**Fichiers** : scripts/ (générateur), src/lib/publicSuffix.ts et données
+générées sous src/lib/, src/lib/domains.ts, extension/siteExclusions.ts,
+src-tauri/crates/coffre-core/src/domain.rs, NOTICE, docs/SECURITY.md,
+CHANGELOG.md.
+
+**Terminé quand** la liste complète datée et l'algorithme sont livrés, les
+vecteurs passent en TS et en Rust, le budget du premier écran est mesuré et
+respecté (ou relevé au plus juste avec justification datée), et SECURITY.md
+ne dit plus que la liste est réduite. Aucun changement de format .coffre,
+aucun appel réseau à l'exécution.
+
 ### Développeurs (X01 à X14)
 
 1. **`coffre scan`** (Q11) : motifs, entropie, `.gitignore`, masquage, `--import`, `coffre run`.
