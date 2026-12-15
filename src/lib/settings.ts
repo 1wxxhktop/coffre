@@ -113,6 +113,10 @@ export function loadSettings(): AppSettings {
         typeof parsed.breachCheck === 'boolean'
           ? parsed.breachCheck
           : DEFAULT_SETTINGS.breachCheck,
+      passwordTotpColocationAlert:
+        typeof parsed.passwordTotpColocationAlert === 'boolean'
+          ? parsed.passwordTotpColocationAlert
+          : DEFAULT_SETTINGS.passwordTotpColocationAlert,
       backupFrequency: BACKUP_FREQUENCIES.includes(
         parsed.backupFrequency as (typeof BACKUP_FREQUENCIES)[number],
       )
