@@ -261,17 +261,14 @@ export async function createMemberRoleChangePackage(input: {
   vaultId: string
   vaultKey: Uint8Array
   admin: SharingIdentity
-  pinnedAdminFingerprint?: string
+  pinnedAdminFingerprint: string
   currentMembers: readonly PackageMemberRecord[]
   targetFingerprint: string
   nextRole: ShareRole
   createdAt?: string
 }): Promise<{ package: SharedVaultPackage; members: PackageMemberRecord[] }> {
   assertShareRole(input.nextRole)
-  if (
-    input.pinnedAdminFingerprint &&
-    input.admin.fingerprint !== input.pinnedAdminFingerprint
-  ) {
+  if (input.admin.fingerprint !== input.pinnedAdminFingerprint) {
     throw new Error(
       'Seul l’administrateur épinglé peut modifier le rôle d’un membre.',
     )

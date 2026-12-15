@@ -191,9 +191,10 @@ function parseShareFile(text: string): OfflineShareFile {
 /**
  * Prépare un partage chiffré ; la clé est retournée séparément.
  *
- * S07 : quand le rôle de la session sur le coffre de l'élément est passé en
- * option et vaut « read », la création est refusée applicativement (un
- * adolescent en écriture reste autorisé à partager ponctuellement). Ce
+ * S07 : le rôle de la session sur le coffre de l’élément doit être passé
+ * explicitement — absent ou « read », la création est refusée
+ * applicativement (un adolescent en écriture reste autorisé à partager
+ * ponctuellement). Ce
  * refus n'est pas cryptographique : il vaut pour le client honnête, comme
  * le refus d'écriture d'un membre en lecture seule.
  */
@@ -202,7 +203,12 @@ export async function createOfflineShare(
   expiresAt?: string,
   options?: { vaultRole?: ShareRole },
 ): Promise<CreatedOfflineShare> {
-  if (options?.vaultRole === 'read') {
+  if (!options?.vaultRole) {
+    throw new OfflineShareError(
+      'Rôle du coffre requis pour créer un partage ponctuel.',
+    )
+  }
+  if (options.vaultRole === 'read') {
     throw new OfflineShareError(
       'Partage ponctuel refusé : ce coffre partagé est en lecture seule.',
     )
