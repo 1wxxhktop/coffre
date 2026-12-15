@@ -50,6 +50,18 @@ générique signalant l’échec au lieu de rester sur « en cours ».
   fragments du secret ne vivent dans le DOM que pendant l’ouverture du
   mode lecture. Aucun format modifié.
 
+- Retrait familial guidé (S09) : dans Réglages → Sécurité → Liens
+  familiaux, l’administrateur épinglé peut traiter un appareil perdu
+  (révocation de l’ancienne identité, rotation systématique de la clé du
+  coffre familial, puis ré-invitation de la nouvelle identité par QR code
+  ou fichier `.coffre-invite`) ou retirer un membre (même révocation et
+  rotation, sans ré-invitation). Les deux guidages affichent les cinq
+  limites du retrait — l’ancien contenu déjà reçu reste lisible par le
+  membre révoqué, la rotation ne protège que les écritures futures —
+  avant une confirmation explicite, puis régénèrent le paquet complet
+  pour les membres restants et retirent le lien familial. Aucun format
+  ni protocole nouveau.
+
 - Socle familial déclaratif (S06, tranche 1 ; option A de
   `docs/S16-PARTAGE-FAMILIAL.md`) : l’administrateur épinglé d’un coffre
   partagé peut déclarer un lien familial vers un membre (catégorie manuelle

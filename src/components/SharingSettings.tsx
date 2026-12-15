@@ -31,7 +31,13 @@ import {
   familyInviteFilename,
   parseFamilyInvitePayload,
 } from '../lib/familyInvite'
-import type { FamilyCategory, FamilyLink } from '../lib/familySharing'
+import {
+  FAMILY_REVOCATION_LIMITS,
+  familyRemovalGuidance,
+  type FamilyCategory,
+  type FamilyLink,
+  type FamilyRemovalKind,
+} from '../lib/familySharing'
 import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
 import { useVault } from '../state/VaultProvider'
@@ -90,6 +96,16 @@ export function SharingSettings() {
   const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([])
   const [familyChild, setFamilyChild] = useState('')
   const [familyCategory, setFamilyCategory] = useState<FamilyCategory>('enfant')
+  const [removalRequest, setRemovalRequest] = useState<{
+    fingerprint: string
+    kind: FamilyRemovalKind
+  } | null>(null)
+  const [removalAcknowledged, setRemovalAcknowledged] = useState(false)
+  const [revocationResult, setRevocationResult] = useState<{
+    kind: FamilyRemovalKind
+    fingerprint: string
+    bundleText: string
+  } | null>(null)
   const [newMemberRole, setNewMemberRole] = useState<ShareRole>('read')
   const [hasPackage, setHasPackage] = useState(false)
   const [sharedStatus, setSharedStatus] = useState<
@@ -467,10 +483,61 @@ export function SharingSettings() {
     if (busy) return
     setBusy('revoke')
     try {
-      const pkg = await revokeSharingMember(shareVaultId, fingerprint)
-      setPackageText(JSON.stringify(pkg, null, 2))
+      const { bundle } = await revokeSharingMember(shareVaultId, fingerprint)
+      setPackageText(JSON.stringify(bundle, null, 2))
       await loadMembers(shareVaultId)
       toast(tt('Membre révoqué, nouveau paquet généré.'), 'success')
+    } catch (caught) {
+      toast(
+        caught instanceof Error ? caught.message : tt('Révocation impossible.'),
+        'error',
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const openRemovalGuidance = (
+    fingerprint: string,
+    kind: FamilyRemovalKind,
+  ) => {
+    setRemovalRequest({ fingerprint, kind })
+    setRemovalAcknowledged(false)
+    setRevocationResult(null)
+  }
+
+  const closeRemovalGuidance = () => {
+    setRemovalRequest(null)
+    setRemovalAcknowledged(false)
+  }
+
+  const confirmRemoval = async () => {
+    if (!removalRequest || !removalAcknowledged || busy) return
+    const request = removalRequest
+    setBusy('revoke')
+    try {
+      const { bundle } = await revokeSharingMember(
+        shareVaultId,
+        request.fingerprint,
+      )
+      const bundleText = JSON.stringify(bundle, null, 2)
+      setPackageText(bundleText)
+      setRevocationResult({
+        kind: request.kind,
+        fingerprint: request.fingerprint,
+        bundleText,
+      })
+      setRemovalRequest(null)
+      setRemovalAcknowledged(false)
+      await loadMembers(shareVaultId)
+      toast(
+        tt(
+          request.kind === 'lost-device'
+            ? 'Appareil perdu : membre révoqué, clé tournée, nouveau paquet généré.'
+            : 'Membre retiré, clé tournée, nouveau paquet généré.',
+        ),
+        'success',
+      )
     } catch (caught) {
       toast(
         caught instanceof Error ? caught.message : tt('Révocation impossible.'),
@@ -691,7 +758,11 @@ export function SharingSettings() {
             <select
               className="input"
               value={shareVaultId}
-              onChange={(event) => setShareVaultId(event.target.value)}
+              onChange={(event) => {
+                setShareVaultId(event.target.value)
+                closeRemovalGuidance()
+                setRevocationResult(null)
+              }}
             >
               {vaults.map((vault) => (
                 <option key={vault.id} value={vault.id}>
@@ -900,7 +971,8 @@ export function SharingSettings() {
                     {familyBadge(member.fingerprint)}
                   </span>
                   {member.fingerprint === adminFingerprint ||
-                  adminFingerprint !== identity?.fingerprint ? null : (
+                  adminFingerprint !== identity?.fingerprint ||
+                  familyLinkByChild.has(member.fingerprint) ? null : (
                     <span className="detail-row__actions">
                       <button
                         type="button"
@@ -937,12 +1009,18 @@ export function SharingSettings() {
               'Promouvoir, rétrograder ou déclarer adulte produit un nouveau paquet complet signé par l’administrateur épinglé, affiché dans « Créer un paquet de partage » : transmettez-le au membre concerné.',
             )}
           </p>
+          <p className="settings-copy">
+            {tt(
+              'Pour un appareil perdu ou un membre à retirer, utilisez les guidages de chaque lien familial : les cinq limites s’affichent avant confirmation.',
+            )}
+          </p>
           {familyLinks.length === 0 ? (
             <p className="settings-copy">{tt('Aucun lien familial déclaré.')}</p>
           ) : (
             <div className="detail-list">
               {familyLinks.map((link) => (
-                <div className="detail-row" key={link.childFingerprint}>
+                <div key={link.childFingerprint}>
+                  <div className="detail-row">
                   <span className="detail-row__label">
                     <span className="mono">{link.childFingerprint}</span>
                   </span>
@@ -1023,8 +1101,160 @@ export function SharingSettings() {
                       </span>
                     )}
                   </span>
+                  </div>
+                  {isFamilyAdmin && (
+                    <div className="settings-actions settings-actions--start">
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        onClick={() =>
+                          openRemovalGuidance(link.childFingerprint, 'lost-device')
+                        }
+                        disabled={busy !== null}
+                      >
+                        {tt('Appareil perdu')}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        onClick={() =>
+                          openRemovalGuidance(link.childFingerprint, 'remove-member')
+                        }
+                        disabled={busy !== null}
+                      >
+                        {tt('Retirer ce membre')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
+            </div>
+          )}
+          {removalRequest &&
+            (() => {
+              const guidance = familyRemovalGuidance(removalRequest.kind)
+              return (
+                <div
+                  className="settings-copy"
+                  role="region"
+                  aria-label={tt(guidance.title)}
+                >
+                  <p>
+                    <strong>{tt(guidance.title)}</strong> ·{' '}
+                    <span className="mono">{removalRequest.fingerprint}</span>
+                  </p>
+                  <p>{tt(guidance.intro)}</p>
+                  <p>
+                    {tt(
+                      'Avant de confirmer, lisez ces cinq limites : le retrait ne peut pas les reprendre.',
+                    )}
+                  </p>
+                  <ol>
+                    {FAMILY_REVOCATION_LIMITS.map((limit) => (
+                      <li key={limit}>{tt(limit)}</li>
+                    ))}
+                  </ol>
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={removalAcknowledged}
+                      onChange={(event) =>
+                        setRemovalAcknowledged(event.target.checked)
+                      }
+                    />
+                    <span>
+                      {tt('Je confirme avoir compris ces cinq limites.')}
+                    </span>
+                  </label>
+                  <div className="settings-actions settings-actions--start">
+                    <button
+                      type="button"
+                      className="button button--danger-text"
+                      onClick={() => void confirmRemoval()}
+                      disabled={busy !== null || !removalAcknowledged}
+                    >
+                      {busy === 'revoke' ? (
+                        <LoaderCircle size={16} className="spin" />
+                      ) : null}
+                      {tt(guidance.confirmLabel)}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={closeRemovalGuidance}
+                      disabled={busy !== null}
+                    >
+                      {tt('Annuler')}
+                    </button>
+                  </div>
+                </div>
+              )
+            })()}
+          {revocationResult && (
+            <div
+              className="settings-copy"
+              role="region"
+              aria-label={tt('Nouveau paquet pour les membres restants')}
+            >
+              <p>
+                <strong>{tt('Nouveau paquet pour les membres restants')}</strong>
+              </p>
+              <p>
+                {revocationResult.kind === 'lost-device'
+                  ? tt(
+                      'Ré-invitez le membre depuis son nouvel appareil : demandez-lui le QR code de sa nouvelle identité publique (ou la saisie de cette identité), confrontez l’empreinte hors bande dans « Créer un paquet de partage », ajoutez la nouvelle identité, générez l’invitation (.coffre-invite) et transmettez-la-lui.',
+                    )
+                  : tt(
+                      'Aucune ré-invitation : transmettez ce nouveau paquet aux membres restants seulement.',
+                    )}
+              </p>
+              <textarea
+                className="input input--mono"
+                rows={6}
+                readOnly
+                value={revocationResult.bundleText}
+                aria-label={tt('Nouveau paquet après révocation')}
+              />
+              <div className="settings-actions settings-actions--start">
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => void copyPackage()}
+                >
+                  <Copy size={16} />
+                  {copied === 'package'
+                    ? tt('Paquet copié')
+                    : tt('Copier le paquet')}
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() =>
+                    downloadFile(
+                      revocationResult.bundleText,
+                      `partage-${shareVaultId}.coffre-shared.json`,
+                      'application/json',
+                    )
+                  }
+                >
+                  <Package size={16} />
+                  {tt('Télécharger le paquet')}
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() =>
+                    downloadFile(
+                      revocationResult.bundleText,
+                      familyInviteFilename(shareVaultId),
+                      'application/json',
+                    )
+                  }
+                >
+                  <Package size={16} />
+                  {tt('Télécharger l’invitation (.coffre-invite)')}
+                </button>
+              </div>
             </div>
           )}
           {isFamilyAdmin && childCandidates.length > 0 && (

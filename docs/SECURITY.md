@@ -2178,6 +2178,28 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   relu par le même parseur à l’import ; aucun nouveau format, aucun
   nouveau parseur de secrets, aucun appel réseau ajouté ; le « lien »
   d’invitation est écarté ;
+- le retrait familial guidé (S09) : dans Réglages → Sécurité → Liens
+  familiaux, l’administrateur épinglé seul choisit entre « appareil
+  perdu » (révocation de l’ancienne identité + rotation systématique de
+  la clé du coffre familial (arbitrage Q5), puis ré-invitation de la
+  nouvelle identité par les flux QR/fichier existants (S08)) et
+  « retirer un membre » (même révocation et rotation, sans
+  ré-invitation) ; les deux guidages affichent les cinq limites
+  ci-dessous avant une confirmation explicite (case à cocher), puis
+  régénèrent le paquet complet signé (bundle) pour les membres restants
+  et retirent le lien familial du membre révoqué. Comme pour toute
+  révocation (voir ci-dessus) : (1) les contenus déjà reçus restent
+  lisibles par l’ancien membre avec l’ancienne clé — la rotation ne
+  protège que les écritures futures, comportement assumé et prouvé en
+  test, pas un bug ; (2) ce qui a été lu, copié ou exporté en clair ne
+  revient pas ; (3) les bundles déjà déposés dans le dossier de sync
+  restent importables par les membres restants tant qu’ils y sont ;
+  (4) les métadonnées familiales déjà lues restent connues de l’ancien
+  membre ; (5) son identité de partage continue d’ouvrir son fichier
+  personnel, seule la clé du coffre familial a changé — en cas de
+  compromission, considérer les secrets familiaux déjà lus comme
+  exposés. Un bundle tourné par un autre administrateur reste refusé à
+  l’adoption (épinglage ci-dessus) ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le
