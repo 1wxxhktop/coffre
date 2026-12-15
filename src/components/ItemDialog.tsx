@@ -27,7 +27,6 @@ import { Modal } from './Modal'
 import { Menu } from './Menu'
 import { ConfirmDialog } from './ConfirmDialog'
 import { GeneratorDialog } from './GeneratorDialog'
-import { HistoryDialog } from './HistoryDialog'
 import { ShareItemDialog } from './ShareItemDialog'
 import { AutoTypeDialog } from './AutoTypeDialog'
 import { PasswordChangeDialog } from './PasswordChangeDialog'
@@ -38,6 +37,8 @@ import { ItemEditForm } from './ItemEditForm'
 import { ItemEditActions } from './ItemEditActions'
 import { ItemAttachmentDialogs } from './ItemAttachmentDialogs'
 import { useItemAttachments } from './useItemAttachments'
+import { ItemHistoryDialog } from './ItemHistoryDialog'
+import { useItemHistory } from './useItemHistory'
 import {
   validateAutotypeSequence,
   type AutotypeSequenceIssue,
@@ -327,7 +328,7 @@ export function ItemDialog({
   const [relatedDetailIds, setRelatedDetailIds] = useState<string[]>([])
   const [showDelete, setShowDelete] = useState(false)
   const [showPermanentDelete, setShowPermanentDelete] = useState(false)
-  const [showHistory, setShowHistory] = useState(false)
+  const { showHistory, openHistory, closeHistory } = useItemHistory()
   const [showShare, setShowShare] = useState(false)
   const [showAutoType, setShowAutoType] = useState(false)
   const [showAlias, setShowAlias] = useState(false)
@@ -1094,7 +1095,7 @@ export function ItemDialog({
           type="button"
           role="menuitem"
           className="menu__item"
-          onClick={() => setShowHistory(true)}
+          onClick={openHistory}
         >
           <History size={16} />
           Historique
@@ -1566,17 +1567,16 @@ export function ItemDialog({
         />
       )}
 
-      {showHistory && current && (
-        <HistoryDialog
-          item={current}
-          onClose={() => setShowHistory(false)}
-          onRestored={(restored) => {
-            setCurrent(restored)
-            setDraft({ ...restored })
-            setTagsInput(restored.tags.join(', '))
-          }}
-        />
-      )}
+      <ItemHistoryDialog
+        item={current}
+        open={showHistory}
+        onClose={closeHistory}
+        onRestored={(restored) => {
+          setCurrent(restored)
+          setDraft({ ...restored })
+          setTagsInput(restored.tags.join(', '))
+        }}
+      />
 
       {showShare && current && (
         <ShareItemDialog item={current} onClose={() => setShowShare(false)} />
