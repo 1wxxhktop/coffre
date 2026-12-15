@@ -691,9 +691,10 @@ n’est ni réutilisé ni invalidé.
   permission n’est ajoutée par l’accueil ou la page d’options.
 - **Exclusions par site** : deux listes locales, `neverFillSites` et
   `neverSaveSites`, contiennent uniquement des domaines normalisés. Le domaine
-  retenu est le domaine enregistrable usuel (`login.example.com` →
-  `example.com`) à partir d’une liste bornée de suffixes multi-étiquettes ;
-  la liste publique complète n’est pas embarquée. Une exclusion « remplissage »
+  retenu est le domaine enregistrable de la Public Suffix List complète
+  embarquée et datée (`login.example.com` → `example.com`, règles normales,
+  jokers et exceptions comprises ; voir la limite passkeys ci-dessous pour
+  le chargement paresseux et le repli réduit synchrone). Une exclusion « remplissage »
   bloque le menu, les raccourcis, la génération et les messages de remplissage
   dans le content script et dans le service worker ; une exclusion
   « enregistrement » bloque la création et la conservation des propositions
@@ -712,7 +713,8 @@ n’est ni réutilisé ni invalidé.
   l’origine de `sender.url`, jamais d’un champ fourni par la page, et vérifie
   que le `rpId` est l’hôte ou un parent enregistrable. L’application répète ce
   contrôle avec `isValidRpId` (origine HTTPS ou `localhost`, refus des IP, des
-  domaines à une étiquette et des suffixes publics courants) avant toute
+  domaines à une étiquette et des suffixes publics de la liste complète —
+  repli réduit avant le chargement du chunk) avant toute
   opération.
 - Une **fenêtre de confirmation d’origine extension** affiche le domaine, le
   compte et le type d’opération ; aucune création ou signature n’a lieu avant un
@@ -800,9 +802,16 @@ n’est ni réutilisé ni invalidé.
 - Le manifeste fournit `background.scripts` pour Firefox et
   `background.service_worker` pour Chromium ; les appels passent par l’API
   `browser` (promesses) sur Firefox et `chrome` sur Chromium.
-- Limites passkeys : la liste de suffixes publics est embarquée et doit être
-  mise à jour à chaque release ; elle ne remplace pas la Public Suffix List
-  complète. L’import/export FIDO CXF n’est pas encore disponible, et
+- Limites passkeys : la Public Suffix List complète officielle est embarquée
+  et datée (instantané du 13 décembre 2026, régénéré par
+  `scripts/update-public-suffix-list.mjs`, licence MPL-2.0 dans `NOTICE`) et
+  doit être régénérée à chaque release. Dans l'application et le service
+  worker de l'extension, elle arrive dans un chunk paresseux : tant qu'il
+  n'est pas chargé (ou s'il échoue), la correspondance utilise un repli
+  réduit synchrone de 57 suffixes normaux. Le content script, compilé en
+  fichier IIFE unique imposé par Manifest V3, reste sur ce repli ; le
+  service worker, l'application et Rust revérifient chaque opération avec
+  la liste complète. L’import/export FIDO CXF n’est pas encore disponible, et
   l’interception n’est pas revendiquée comme un authentificateur matériel.
 - Badge et méthode A18 (tranche 1) : les résumés de connexion peuvent porter
   deux champs optionnels non secrets, calculés côté application en lecture
@@ -923,7 +932,8 @@ Interface et journal :
 - le bandeau ne s’affiche pas pour un remplissage normal dont l’hôte
   correspond déjà à l’élément ; les signaux IP, HTTP et port restent vérifiés.
 
-Limites : la liste de suffixes publics est réduite (voir 2.10), la table de
+Limites : la liste de suffixes publics est complète, sous réserve du repli
+réduit synchrone tant que le chunk paresseux n'est pas chargé (voir 2.10), la table de
 confusables est volontairement partielle, une faute de frappe peut passer si
 elle affecte plusieurs caractères ou un domaine très court, et l’utilisateur
 peut toujours forcer l’action après l’avertissement. La protection complète le
@@ -1507,7 +1517,9 @@ reste sur l’implémentation TypeScript.
 - fusion L3 pure et déterministe : horloges, empreintes de ciphertexts,
   tombstones, unions de versions/pièces jointes et conflits signalés ;
 - correspondance de domaines partagée : `coffre-core` lit la même liste
-  `src/lib/public-suffixes.json` que TypeScript. La règle vérifie le schéma,
+  `src/lib/public-suffix-list.json` que TypeScript (PSL complète datée,
+  algorithme identique : normales, jokers, exceptions ; vecteurs communs
+  `test-vectors/public-suffix.json`). La règle vérifie le schéma,
   les ports explicites, les suffixes publics, les IP, `localhost`, les hôtes
   d’une étiquette et la relation parent/sous-domaine. Les vecteurs
   `test-vectors/domain-matching.json` (plus de 40 cas, dont IDN, ports, IP,

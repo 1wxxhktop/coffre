@@ -246,7 +246,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | P10 | Anti-hameçonnage v2 | P1 | 0.19 | M | À faire | Première version livrée ; signaux supplémentaires |
 | P14 | Fuzzing des parseurs | P1 | 0.19.0 | M | Livré | #223 ; non publié. Corpus seedé de fichiers valides mutés (KDBX, CXF, .1pux, XML), erreurs typées seules, bornes mesurées ; pas de fuzzing longue durée |
 | P18 | Revue d’attaque interne avant l’audit | P1 | 0.19.0 | M | Livré | #222 ; non publié. Rapport docs/AUDIT-P18-2026-12-13.md ; aucun constat grave ; expiration du partage hors ligne non authentifiée signalée (format v2) |
-| P22 | Liste complète des suffixes publics | P1 | 0.19 | S | À faire | Liste embarquée réduite aujourd’hui |
+| P22 | Liste complète des suffixes publics | P1 | 0.19.0 | S | Livré | #250 ; non publié. PSL complète datée embarquée (10 600 règles, générée le 2026-12-15, MPL-2.0 NOTICE §12) + algorithme normal/joker/exception identique TS/Rust/extension, vecteurs communs ; chunk paresseux avec repli réduit synchrone (57 règles, content script IIFE sur le repli). Reste : régénérer le jeu à chaque release (scripts/update-public-suffix-list.mjs) ; recette mainteneur extension réelle non vérifiée ici (headless uniquement) |
 | P06 | Santé des passkeys | P2 | 0.19 | S | À faire | « Passkey disponible » livré ; reste la liste des passkeys |
 | P13 | Journal d’audit à chaîne de hachage | P2 | 0.20 | M | À faire | — |
 | P17 | Prudence quand le navigateur est piloté | P2 | 0.20 | M | À faire | — |
@@ -815,7 +815,7 @@ Notes reprises de l’ancienne feuille de route. Elles servent à écrire une fi
 src/lib/public-suffixes.json (39 règles, lue par publicSuffix.ts et par
 coffre-core en Rust), le jeu codé en dur dans src/lib/domains.ts (39
 règles, anti-hameçonnage et titres) et MULTI_LABEL_SUFFIXES dans
-extension/siteExclusions.ts (43 règles à deux étiquettes). Aucune ne connaît
+extension/siteExclusions.ts (41 règles à deux étiquettes). Aucune ne connaît
 *.sch.uk, *.ck, !www.ck, k12.ca.us ni la plupart des suffixes du secteur privé :
 un domaine enregistrable peut donc être tronqué, et un suffixe public méconnu
 peut passer pour un domaine enregistrable (RP ID passkey, exclusions).
