@@ -88,10 +88,61 @@ export interface AttachmentMeta {
   sha256?: string
 }
 
-export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
+/**
+ * Limites des pièces jointes inline (C06), définies une seule fois ici :
+ * tout contrôle et tout message les lit, jamais un nombre recopié.
+ * 25 Mio par fichier et 50 Mio par élément relèvent l’ancien plafond
+ * (5 / 25 Mio). Le plafond par coffre est fixé à 64 Mio de clair :
+ * les pièces inline sont sérialisées en base64 dans le .coffre
+ * (environ 4/3 du clair) et relues entièrement à chaque mutation,
+ * et le fichier sérialisé est plafonné à 100 Mio côté synchronisation
+ * (MAX_SYNC_FILE_BYTES, MAX_WEB_SYNC_BYTES) : 64 Mio de clair font
+ * environ 85 Mio de caractères base64, sous ce plafond avec marge
+ * pour le reste du JSON, alors que 100 Mio de clair produiraient
+ * environ 133 Mio de base64, insynchronisable. Le nombre de pièces
+ * par élément reste 10.
+ */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 export const MAX_ATTACHMENTS_PER_ITEM = 10
-export const MAX_ATTACHMENTS_TOTAL_BYTES = 25 * 1024 * 1024
-export const MAX_VAULT_ATTACHMENT_BYTES = 50 * 1024 * 1024
+export const MAX_ATTACHMENTS_TOTAL_BYTES = 50 * 1024 * 1024
+export const MAX_VAULT_ATTACHMENT_BYTES = 64 * 1024 * 1024
+
+/** Libellé d’une limite en Mo (« 25 Mo »), construit depuis la constante. */
+export function attachmentLimitLabel(bytes: number): string {
+  const mo = bytes / (1024 * 1024)
+  return `${Number.isInteger(mo) ? String(mo) : String(Math.round(mo * 10) / 10)} Mo`
+}
+
+/** Message de refus au-delà du plafond par fichier (nommé dans l’interface). */
+export function attachmentTooLargeMessage(name?: string): string {
+  const limite = attachmentLimitLabel(MAX_ATTACHMENT_BYTES)
+  return name
+    ? `« ${name} » dépasse la limite de ${limite}.`
+    : `La pièce jointe dépasse la limite de ${limite}`
+}
+
+/** Message de refus au-delà du total par élément (déclaratif, ou conditionnel avant ajout). */
+export function attachmentsTotalTooLargeMessage(conditional = false): string {
+  const limite = attachmentLimitLabel(MAX_ATTACHMENTS_TOTAL_BYTES)
+  return conditional
+    ? `Les pièces jointes de cet élément dépasseraient ${limite}.`
+    : `Les pièces jointes de cet élément dépassent ${limite}`
+}
+
+/** Message de refus au-delà du total par élément lors d’une fusion. */
+export function mergedAttachmentsTooLargeMessage(): string {
+  return `Les pièces jointes fusionnées dépassent ${attachmentLimitLabel(MAX_ATTACHMENTS_TOTAL_BYTES)}`
+}
+
+/** Message de refus au-delà du total par coffre (pièces inline). */
+export function vaultAttachmentsTooLargeMessage(): string {
+  return `Le coffre ne peut pas contenir plus de ${attachmentLimitLabel(MAX_VAULT_ATTACHMENT_BYTES)} de pièces jointes`
+}
+
+/** Message de refus au-delà du nombre de pièces par élément. */
+export function tooManyAttachmentsMessage(): string {
+  return `Un élément ne peut pas contenir plus de ${MAX_ATTACHMENTS_PER_ITEM} pièces jointes`
+}
 export const MAX_CUSTOM_FIELDS = 30
 /** Nombre de versions conservées par élément. */
 export const MAX_ITEM_VERSIONS = 20

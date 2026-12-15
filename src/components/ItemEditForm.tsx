@@ -23,6 +23,7 @@ import {
 import { Menu } from './Menu'
 import { SiteUrlsField } from './SiteUrlsField'
 import { AttachmentsSection } from './ItemAttachmentsSection'
+import type { AttachmentProgress } from './useItemAttachments'
 import { TotpCode } from './TotpCode'
 import { TotpQrImagePicker } from './TotpQrImagePicker'
 import { ItemIcon } from './ItemIcon'
@@ -129,6 +130,8 @@ interface ItemEditFormProps {
   items: VaultItem[]
   attachmentBusy: boolean
   attachmentError: string | null
+  attachmentProgress: AttachmentProgress | null
+  onCancelAttachmentUpload: () => void
   uploadAttachments: (files: FileList | null) => Promise<void>
   uploadLargeAttachment: () => Promise<void>
   previewAttachment: (attachment: AttachmentMeta) => Promise<void>
@@ -194,6 +197,8 @@ export function ItemEditForm({
   items,
   attachmentBusy,
   attachmentError,
+  attachmentProgress,
+  onCancelAttachmentUpload,
   uploadAttachments,
   uploadLargeAttachment,
   previewAttachment,
@@ -1709,6 +1714,8 @@ export function ItemEditForm({
             : 'Enregistrez d’abord l’élément pour pouvoir y ajouter une pièce jointe.'
         }
         onAdd={uploadAttachments}
+        progress={attachmentProgress}
+        onCancelUpload={onCancelAttachmentUpload}
         onAddLarge={isTauriRuntime() ? uploadLargeAttachment : undefined}
         onPreview={previewAttachment}
         onDownload={saveAttachment}

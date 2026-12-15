@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixtureBase64 from './__fixtures__/NewDatabaseBrowser.kdbx.b64?raw'
-import { KdbxError, parseKeePassXml, readKdbx, writeKdbx } from './kdbx'
-import type { LoginItem, NoteItem, RecoveryCodesItem, VaultItem } from './types'
+import { KdbxError, parseKeePassDocument, parseKeePassXml, readKdbx, writeKdbx } from './kdbx'
+import { MAX_ATTACHMENT_BYTES, type LoginItem, type NoteItem, type RecoveryCodesItem, type VaultItem } from './types'
 
 const NOW = '2026-11-08T10:00:00.000Z'
 const FAST_KDF = { memoryKiB: 8_192, iterations: 1, parallelism: 1 }
@@ -272,5 +272,59 @@ describe('parseKeePassXml — bornes XML (sondes P18)', () => {
       '<String><Key>UserName</Key><Value>ada</Value></String></Entry></Group></Root></KeePassFile>'
     const result = parseKeePassXml(xml, 'v1')
     expect(String(result.items[0]?.title ?? '').length).toBeLessThan(1000)
+  })
+})
+
+describe('parseKeePassDocument — avertissement des binaires KDBX (C06)', () => {
+  const docWithBinaryRef = () => ({
+    KeePassFile: {
+      Meta: { Generator: 'test' },
+      Root: {
+        Group: {
+          Name: 'Racine',
+          Entry: [
+            {
+              String: [
+                { Key: 'Title', Value: 'Élément avec pièce' },
+                { Key: 'UserName', Value: 'ada' },
+              ],
+              Binary: [{ Key: 'contrat.bin', Value: { '@_Ref': '0' } }],
+            },
+          ],
+        },
+      },
+    },
+  })
+
+  it('compte un binaire au-dessus de l’ancienne limite locale de 5 Mio dans l’avertissement, sans importer la pièce', () => {
+    // Avant C06, kdbx.ts doublonnait un plafond local de 5 Mio : un
+    // binaire de 6 Mio n’était pas compté et disparaissait sans
+    // avertissement. La constante centrale (25 Mio) le compte
+    // désormais dans l’avertissement « pièce non importée ».
+    const sixMio = 6 * 1024 * 1024
+    expect(sixMio).toBeGreaterThan(5 * 1024 * 1024)
+    expect(sixMio).toBeLessThanOrEqual(MAX_ATTACHMENT_BYTES)
+    const binaries = [new Uint8Array(sixMio)]
+    const result = parseKeePassDocument(docWithBinaryRef(), 'v1', null, binaries)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].title).toBe('Élément avec pièce')
+    expect(result.items[0].attachments).toEqual([])
+    expect(result.warnings.join(' ')).toMatch(/1 pièce jointe KDBX non importée/)
+    // Aucun état caché : un second passage donne le même résultat.
+    const again = parseKeePassDocument(docWithBinaryRef(), 'v1', null, binaries)
+    expect(again.warnings).toEqual(result.warnings)
+    expect(again.items[0].attachments).toEqual([])
+  })
+
+  it('ne compte pas un binaire au-delà de la limite centrale par fichier', () => {
+    const result = parseKeePassDocument(
+      docWithBinaryRef(),
+      'v1',
+      null,
+      [new Uint8Array(MAX_ATTACHMENT_BYTES + 1)],
+    )
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].attachments).toEqual([])
+    expect(result.warnings.join(' ')).not.toMatch(/pièce.*KDBX non importée/)
   })
 })

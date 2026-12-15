@@ -598,6 +598,12 @@ export const EN_TEXT: Record<string, string> = {
   'Ajouter un champ': 'Add a field',
   'Ajouter une adresse': 'Add an address',
   'Ajouter une pièce jointe': 'Add an attachment',
+  'Ajout de': 'Adding',
+  'Annuler l’ajout': 'Cancel upload',
+  'Les pièces jointes de cet élément dépasseraient 50 Mo.':
+    'The attachments on this item would exceed 50 MB.',
+  'Un élément ne peut pas contenir plus de 10 pièces jointes.':
+    'An item cannot contain more than 10 attachments.',
   'Adresse': 'Address',
   'Adresse web': 'Web address',
   'Adresses du site': 'Site addresses',

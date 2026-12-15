@@ -21,6 +21,7 @@ import {
   Wand2,
 } from 'lucide-react'
 import { AttachmentsSection } from './ItemAttachmentsSection'
+import type { AttachmentProgress } from './useItemAttachments'
 import { MarkdownNotes } from './MarkdownNotes'
 import { TotpCode } from './TotpCode'
 import { ItemIcon } from './ItemIcon'
@@ -160,6 +161,8 @@ interface ItemDetailsProps {
   onOpenItem?: (itemId: string) => void
   attachmentBusy: boolean
   attachmentError: string | null
+  attachmentProgress?: AttachmentProgress | null
+  onCancelAttachmentUpload?: () => void
   onAddAttachment: (files: FileList | null) => Promise<void>
   onDownloadAttachment: (attachmentId: string) => Promise<void>
   onDeleteAttachment: (attachment: AttachmentMeta) => void
@@ -205,6 +208,8 @@ export function ItemDetails({
   onOpenItem,
   attachmentBusy,
   attachmentError,
+  attachmentProgress,
+  onCancelAttachmentUpload,
   onAddAttachment,
   onDownloadAttachment,
   onDeleteAttachment,
@@ -1333,6 +1338,8 @@ export function ItemDetails({
         canAdd={!readOnly}
         canDelete={!readOnly}
         onAdd={onAddAttachment}
+        progress={attachmentProgress}
+        onCancelUpload={onCancelAttachmentUpload}
         onPreview={onPreviewAttachment}
         onDownload={onDownloadAttachment}
         onDelete={onDeleteAttachment}

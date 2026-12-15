@@ -217,6 +217,7 @@ import {
 import { acquireVaultLock, releaseVaultLock } from '../lib/tabLock'
 import { downloadBytes, downloadFile } from '../lib/settings'
 import {
+  attachmentTooLargeMessage,
   MAX_ATTACHMENT_BYTES,
   type ItemDraft,
   type VaultFile,
@@ -407,7 +408,10 @@ interface VaultContextValue extends ProviderState {
   emptyTrash: () => Promise<number>
   getItemVersions: (itemId: string) => Promise<ItemVersion[]>
   restoreItemVersion: (itemId: string, versionId: string) => Promise<VaultItem>
-  addAttachment: (item: VaultItem, file: File) => Promise<VaultItem>
+  addAttachment: (
+    item: VaultItem,
+    input: { name: string; mime: string; bytes: Uint8Array },
+  ) => Promise<VaultItem>
   removeAttachment: (item: VaultItem, attachmentId: string) => Promise<VaultItem>
   downloadAttachment: (item: VaultItem, attachmentId: string) => Promise<void>
   /** Lit une pièce jointe en mémoire pour l’aperçu, sans écriture disque. */
@@ -3060,15 +3064,21 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const addAttachment = useCallback(
-    (item: VaultItem, attachment: File) =>
+    (
+      item: VaultItem,
+      input: { name: string; mime: string; bytes: Uint8Array },
+    ) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
-        if (attachment.size > MAX_ATTACHMENT_BYTES) {
-          throw new VaultValidationError('La pièce jointe dépasse la limite de 5 Mo')
+        // Garde avant tout chiffrement (le hook a déjà refusé sur File.size,
+        // avant lecture) : les octets viennent d’une lecture en morceaux
+        // faite par l’interface, jamais d’un arrayBuffer() d’un bloc ici.
+        if (input.bytes.length > MAX_ATTACHMENT_BYTES) {
+          throw new VaultValidationError(attachmentTooLargeMessage())
         }
 
-        const bytes = new Uint8Array(await attachment.arrayBuffer())
+        const bytes = input.bytes
         try {
           const epoch = epochRef.current
           const result = await addAttachmentToFile(
@@ -3076,8 +3086,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             current.session,
             item,
             {
-              name: attachment.name,
-              mime: attachment.type,
+              name: input.name,
+              mime: input.mime,
               bytes,
             },
           )

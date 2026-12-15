@@ -559,7 +559,7 @@ describe('pièces jointes', () => {
     expect(afterDelete.attachments).toHaveLength(0)
   })
 
-  it('refuse un fichier trop volumineux', async () => {
+  it('refuse un fichier trop volumineux, avec la limite construite depuis la constante', async () => {
     const opened = await freshVault()
     const { file, item } = await addLogin(opened)
     await expect(
@@ -568,8 +568,52 @@ describe('pièces jointes', () => {
         mime: 'application/octet-stream',
         bytes: new Uint8Array(MAX_ATTACHMENT_BYTES + 1),
       }),
-    ).rejects.toBeInstanceOf(VaultValidationError)
+    ).rejects.toThrow('La pièce jointe dépasse la limite de 25 Mo')
   })
+
+  it('accepte et relit intégralement une pièce de plus de 5 Mo', async () => {
+    const opened = await freshVault()
+    const { file, item } = await addLogin(opened)
+    const contenu = new Uint8Array(6 * 1024 * 1024)
+    for (let index = 0; index < contenu.length; index += 4096) {
+      contenu[index] = index % 251
+    }
+    contenu[contenu.length - 1] = 99
+    try {
+      const added = await addAttachment(file, opened.session, item, {
+        name: 'scan.bin',
+        mime: 'application/octet-stream',
+        bytes: contenu,
+      })
+      expect(added.item.attachments).toHaveLength(1)
+      expect(added.item.attachments[0].size).toBe(contenu.length)
+      const relu = await openAttachment(
+        added.file,
+        opened.session,
+        added.item,
+        added.item.attachments[0].id,
+      )
+      expect(relu.bytes).toHaveLength(contenu.length)
+      expect(relu.bytes).toEqual(contenu)
+      // Réouverture complète du fichier sérialisé : la pièce survit au cycle.
+      const signed = await signVaultFile(added.file, opened.session, added.file)
+      const serialized = parseVaultFileText(serializeVault(signed))
+      const reopened = await unlockVaultFile(serialized, PASSWORD)
+      const meta = reopened.items[0].attachments[0]
+      const reluApresReouverture = await openAttachment(
+        reopened.file,
+        reopened.session,
+        reopened.items[0],
+        meta.id,
+      )
+      expect(reluApresReouverture.bytes).toEqual(contenu)
+      reopened.session.lock()
+    } finally {
+      opened.session.lock()
+    }
+    // Cycle complet (scellage, signature, sérialisation, réouverture)
+    // d’une pièce de 6 Mio : sous couverture, dépasse le délai par défaut.
+  }, 120_000)
 
   it('limite le nombre de pièces jointes par élément', async () => {
     const opened = await freshVault()

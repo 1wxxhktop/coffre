@@ -9,6 +9,7 @@ import {
 import { useI18n } from '../state/I18nProvider'
 import { attachmentPreviewKind } from '../lib/attachments'
 import type { AttachmentMeta } from '../lib/types'
+import type { AttachmentProgress } from './useItemAttachments'
 
 import { formatBytes } from '../lib/formatBytes'
 interface AttachmentsSectionProps {
@@ -23,6 +24,9 @@ interface AttachmentsSectionProps {
   onPreview?: (attachment: AttachmentMeta) => Promise<void>
   onDownload: (attachmentId: string) => Promise<void>
   onDelete: (attachment: AttachmentMeta) => void
+  /** Lecture en cours d’un ajout (C06) : progression et annulation. */
+  progress?: AttachmentProgress | null
+  onCancelUpload?: () => void
 }
 
 export function AttachmentsSection({
@@ -37,6 +41,8 @@ export function AttachmentsSection({
   onPreview,
   onDownload,
   onDelete,
+  progress,
+  onCancelUpload,
 }: AttachmentsSectionProps) {
   const { tt } = useI18n()
   const canPreview = (attachment: AttachmentMeta) =>
@@ -86,6 +92,51 @@ export function AttachmentsSection({
       </div>
 
       {hint && <p className="field__hint">{hint}</p>}
+
+      {progress && (
+        <div className="attachment-progress">
+          <span className="attachment-progress__label">
+            {tt('Ajout de')} « {progress.name} » — {formatBytes(progress.loaded)} /{' '}
+            {formatBytes(progress.total)} (
+            {progress.total > 0
+              ? Math.round((progress.loaded / progress.total) * 100)
+              : 0}{' '}
+            %)
+          </span>
+          <div
+            className="attachment-progress__track"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={
+              progress.total > 0
+                ? Math.round((progress.loaded / progress.total) * 100)
+                : 0
+            }
+            aria-label={`${tt('Ajout de')} ${progress.name}`}
+          >
+            <div
+              className="attachment-progress__fill"
+              style={{
+                width: `${
+                  progress.total > 0
+                    ? Math.round((progress.loaded / progress.total) * 100)
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+          {onCancelUpload && (
+            <button
+              type="button"
+              className="button button--ghost button--sm"
+              onClick={onCancelUpload}
+            >
+              {tt('Annuler l’ajout')}
+            </button>
+          )}
+        </div>
+      )}
 
       {attachments.length > 0 ? (
         <ul className="attachment-list">
