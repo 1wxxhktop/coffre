@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Menu contextuel de la liste (A10) : clic droit sur un élément de la liste
+  (touche Menu ou Maj+F10 au clavier sur la ligne focalisée) propose
+  « Copier le mot de passe » quand l’élément porte un mot de passe et
+  « Copier le code 2FA » quand un secret TOTP valide est présent. État des
+  lieux au départ : la liste n’avait aucun menu contextuel (clic droit =
+  menu natif ; l’alias e-mail n’existe que dans la fiche). Les deux copies
+  passent par le même circuit que la fiche et les raccourcis clavier :
+  presse-papiers sensible avec effacement selon le réglage (et au
+  verrouillage), toast, marquage d’usage ; aucun secret n’est affiché dans
+  le menu ni journalisé, et le code TOTP copié est le code courant, calculé
+  par la bibliothèque existante. En lecture seule, la copie reste autorisée
+  comme les raccourcis existants ; coffre verrouillé, la liste n’est pas
+  montée. Échap referme le menu et rend le focus à la ligne, flèches et
+  Home/End y naviguent. Format .coffre inchangé.
+
 - Limites de pièces jointes relevées et ajout en streaming (C06) :
   25 Mo par fichier (au lieu de 5), 50 Mo par élément (au lieu de 25) et
   64 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par

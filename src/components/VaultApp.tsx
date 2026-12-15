@@ -637,6 +637,47 @@ export function VaultApp() {
     setUsage(recordItemUsage(itemId))
   }, [])
 
+  // A10 : copie depuis la ligne (menu contextuel) — même circuit que les
+  // raccourcis i/p/t de l'effet ci-dessous : copySensitive (effacement
+  // selon le réglage, verrouillage compris), toast, marquage d'usage.
+  // La lecture seule n'y change rien, comme pour les raccourcis existants
+  // (seule la création y est refusée) ; le coffre verrouillé ne monte pas
+  // la liste, donc aucun menu n'y est disponible.
+  const copyItemValue = useCallback(
+    async (item: VaultItem, value: string, label: string) => {
+      if (!value) return
+      const success = await copySensitive(
+        value,
+        settings.clipboardClearSeconds,
+        () => toast(tt('Presse-papiers effacé'), 'info'),
+      )
+      if (!success) {
+        toast(tt('Impossible de copier'), 'error')
+        return
+      }
+      markUsed(item.id)
+      const suffix =
+        settings.clipboardClearSeconds > 0
+          ? ` · effacement dans ${settings.clipboardClearSeconds} s`
+          : ''
+      toast(`${label} copié${suffix}`, 'success')
+    },
+    [markUsed, settings.clipboardClearSeconds, toast, tt],
+  )
+
+  const copyItemTotpCode = useCallback(
+    async (item: VaultItem) => {
+      if (!('totp' in item) || !item.totp.trim()) return
+      try {
+        const code = await generateTotp(parseTotpUri(item.totp))
+        await copyItemValue(item, code, 'Code TOTP')
+      } catch {
+        // Clé 2FA illisible : aucun effet de bord (comme le raccourci t).
+      }
+    },
+    [copyItemValue],
+  )
+
   // U23 : une copie depuis la mini-fenêtre enregistre l’usage côté pont de
   // la fenêtre principale ; l’état local des récents suit sans rechargement.
   useEffect(() => {
@@ -769,40 +810,12 @@ export function VaultApp() {
             if (!item || item.type !== 'login') return
             event.preventDefault()
 
-            const copyShortcutValue = async (value: string, label: string) => {
-              if (!value) return
-              const success = await copySensitive(
-                value,
-                settings.clipboardClearSeconds,
-                () => toast(tt('Presse-papiers effacé'), 'info'),
-              )
-              if (!success) {
-                toast(tt('Impossible de copier'), 'error')
-                return
-              }
-              markUsed(item.id)
-              const suffix =
-                settings.clipboardClearSeconds > 0
-                  ? ` · effacement dans ${settings.clipboardClearSeconds} s`
-                  : ''
-              toast(`${label} copié${suffix}`, 'success')
-            }
-
             if (key === 'i') {
-              void copyShortcutValue(item.username, 'Identifiant')
+              void copyItemValue(item, item.username, 'Identifiant')
             } else if (key === 'p') {
-              void copyShortcutValue(item.password, 'Mot de passe')
+              void copyItemValue(item, item.password, 'Mot de passe')
             } else if (key === 't') {
-              if (item.totp.trim()) {
-                void (async () => {
-                  try {
-                    const code = await generateTotp(parseTotpUri(item.totp))
-                    await copyShortcutValue(code, 'Code TOTP')
-                  } catch {
-                    // Clé 2FA illisible : aucun effet de bord.
-                  }
-                })()
-              }
+              void copyItemTotpCode(item)
             } else {
               const url = item.urls.map((entry) => safeExternalUrl(entry)).find(Boolean)
               if (url) void openExternal(url)
@@ -834,10 +847,8 @@ export function VaultApp() {
     items,
     selectedId,
     selectionMode,
-    settings.clipboardClearSeconds,
-    markUsed,
-    toast,
-    tt,
+    copyItemValue,
+    copyItemTotpCode,
   ])
 
   const activeVault = vaults.find((vault) => vault.id === activeVaultFilter)
@@ -1896,6 +1907,14 @@ export function VaultApp() {
         setSelectionMode(true)
         toggleSelected(item.id)
       }}
+      onCopyPassword={() =>
+        void copyItemValue(
+          item,
+          'password' in item ? (item.password ?? '') : '',
+          'Mot de passe',
+        )
+      }
+      onCopyTotpCode={() => void copyItemTotpCode(item)}
     />
   )
 
