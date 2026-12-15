@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { decodeCbor, type CborValue } from './cbor'
 import { sha256 } from './crypto'
 import {
@@ -12,6 +12,23 @@ import {
   type CreatedPasskey,
 } from './passkeys'
 import { emptyDraft, type PasskeyItem } from './types'
+import { isPublicSuffixListLoaded } from './publicSuffix'
+
+// Échec de chargement simulé (audit P22) : drapeau basculé par le test
+// « échec du chargement », délégation réelle sinon.
+const pslFailure = vi.hoisted(() => ({ enabled: false }))
+vi.mock('./publicSuffixList', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./publicSuffixList')>()
+  return {
+    ...original,
+    ensurePublicSuffixListLoaded: async () => {
+      if (pslFailure.enabled) {
+        throw new original.PublicSuffixListUnavailableError()
+      }
+      return original.ensurePublicSuffixListLoaded()
+    },
+  }
+})
 
 function base64(value: string): Uint8Array {
   const binary = atob(value)
@@ -77,21 +94,73 @@ async function verifyAssertion(created: CreatedPasskey, assertion: {
 }
 
 describe('RP ID WebAuthn', () => {
-  it('accepte le domaine exact et ses sous-domaines', () => {
-    expect(isValidRpId('example.com', 'https://example.com')).toBe(true)
-    expect(isValidRpId('example.com', 'https://login.example.com')).toBe(true)
-    expect(isValidRpId('localhost', 'http://localhost:1420')).toBe(true)
+  it('avant chargement, une validation en attente se résout avec la liste complète et rejette test.sch.uk', async () => {
+    // Fenêtre fail-open corrigée (audit P22) : la validation part alors que
+    // le chunk complet n'est pas encore arrivé — elle l'attend au lieu de
+    // décider sur le repli réduit (qui accepte test.sch.uk et k12.ca.us).
+    const pending = isValidRpId('test.sch.uk', 'https://foo.test.sch.uk')
+    expect(isPublicSuffixListLoaded()).toBe(false)
+    await expect(pending).resolves.toBe(false)
+    expect(isPublicSuffixListLoaded()).toBe(true)
+    await expect(
+      isValidRpId('k12.ca.us', 'https://x.k12.ca.us'),
+    ).resolves.toBe(false)
+    await expect(
+      isValidRpId('x.k12.ca.us', 'https://x.k12.ca.us'),
+    ).resolves.toBe(true)
   })
 
-  it('refuse les suffixes publics, les IP et les autres domaines', () => {
-    expect(isValidRpId('com', 'https://example.com')).toBe(false)
-    expect(isValidRpId('github.io', 'https://user.github.io')).toBe(false)
-    expect(isValidRpId('127.0.0.1', 'http://127.0.0.1:1420')).toBe(false)
-    expect(isValidRpId('evil.com', 'https://example.com')).toBe(false)
-    expect(isValidRpId('ample.com', 'https://example.com')).toBe(false)
-    expect(() => isValidRpId('example.com', 'http://example.com')).toThrow(
-      PasskeyError,
-    )
+  it('accepte le domaine exact et ses sous-domaines', async () => {
+    await expect(
+      isValidRpId('example.com', 'https://example.com'),
+    ).resolves.toBe(true)
+    await expect(
+      isValidRpId('example.com', 'https://login.example.com'),
+    ).resolves.toBe(true)
+    await expect(
+      isValidRpId('localhost', 'http://localhost:1420'),
+    ).resolves.toBe(true)
+  })
+
+  it('refuse les suffixes publics, les IP et les autres domaines', async () => {
+    await expect(isValidRpId('com', 'https://example.com')).resolves.toBe(false)
+    await expect(
+      isValidRpId('github.io', 'https://user.github.io'),
+    ).resolves.toBe(false)
+    await expect(
+      isValidRpId('127.0.0.1', 'http://127.0.0.1:1420'),
+    ).resolves.toBe(false)
+    await expect(
+      isValidRpId('evil.com', 'https://example.com'),
+    ).resolves.toBe(false)
+    await expect(
+      isValidRpId('ample.com', 'https://example.com'),
+    ).resolves.toBe(false)
+    await expect(
+      isValidRpId('example.com', 'http://example.com'),
+    ).rejects.toThrow(PasskeyError)
+  })
+
+  it('échec du chargement du chunk = refus fermé nommé, jamais le repli', async () => {
+    pslFailure.enabled = true
+    try {
+      await expect(
+        isValidRpId('example.com', 'https://example.com'),
+      ).rejects.toThrow(PasskeyError)
+      await expect(
+        isValidRpId('example.com', 'https://example.com'),
+      ).rejects.toThrow(/indisponible/)
+      await expect(
+        createPasskey({
+          rpId: 'example.com',
+          origin: 'https://example.com',
+          challenge: 'Y2hhbGxlbmdlLTE',
+          userName: 'ada@example.com',
+        }),
+      ).rejects.toThrow(PasskeyError)
+    } finally {
+      pslFailure.enabled = false
+    }
   })
 })
 

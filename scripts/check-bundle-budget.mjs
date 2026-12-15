@@ -59,6 +59,15 @@
  * du principal (106 377 o mesurés après correctif) reste sous le seuil
  * inchangé de 104 Kio (106 496 o) et les totaux premier écran sont inchangés.
  *
+ * Correctif d’audit P22 du 15 décembre 2026 (processus O11) : la
+ * validation RP-ID attend désormais le chargement de la liste complète
+ * (passkeys.ts importe la garde du chargeur paresseux) et les textes de
+ * refus nommé entrent dans le principal : mesures locales 1 123 568 o
+ * bruts / 324 656 o gzip au total premier écran. Seuils relevés au plus
+ * juste : totalBrut 1097 → 1098 Kio (1 124 352 o), totalGzip 317 → 318 Kio
+ * (325 632 o). Les seuils du plus gros JS sont inchangés et vérifiés
+ * (384 900 o bruts / 108 038 o gzip).
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -78,8 +87,8 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1097,
-  totalGzip: 317,
+  totalBrut: 1098,
+  totalGzip: 318,
   principalBrut: 376,
   principalGzip: 106,
 }

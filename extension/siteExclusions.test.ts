@@ -16,6 +16,7 @@ describe('siteKey — PSL partagée (P22)', () => {
     ['www.city.kawasaki.jp', 'city.kawasaki.jp'],
     ['x.k12.ca.us', 'x.k12.ca.us'],
     ['foo.github.io', 'foo.github.io'],
+    ['foo.s3.amazonaws.com', 'foo.s3.amazonaws.com'],
     ['github.io', 'github.io'],
     ['http://localhost:8080', 'localhost'],
   ])('%s → %s', (value, expected) => {
@@ -26,5 +27,12 @@ describe('siteKey — PSL partagée (P22)', () => {
     expect(isSiteExcluded(['b.test.sch.uk'], 'a.b.test.sch.uk')).toBe(true)
     expect(isSiteExcluded(['example.com'], 'login.example.com')).toBe(true)
     expect(isSiteExcluded(['example.com'], 'example.org')).toBe(false)
+  })
+
+  it('clé d’exclusion complète après chargement : foo.s3.amazonaws.com n’est pas élargi (P22 audit)', async () => {
+    await loadPublicSuffixList()
+    expect(siteKey('foo.s3.amazonaws.com')).toBe('foo.s3.amazonaws.com')
+    expect(isSiteExcluded(['foo.s3.amazonaws.com'], 'www.foo.s3.amazonaws.com')).toBe(true)
+    expect(isSiteExcluded(['foo.s3.amazonaws.com'], 'other.s3.amazonaws.com')).toBe(false)
   })
 })

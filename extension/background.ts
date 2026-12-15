@@ -47,7 +47,10 @@ import {
   generatePassword,
 } from '../src/lib/password'
 import { isValidRpId } from '../src/lib/passkeys'
-import { loadPublicSuffixList } from '../src/lib/publicSuffixList'
+import {
+  ensurePublicSuffixListLoaded,
+  loadPublicSuffixList,
+} from '../src/lib/publicSuffixList'
 import { badgeText } from './badge'
 import { chooseChangePasswordTarget } from './changePassword'
 import {
@@ -97,8 +100,13 @@ import {
 const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome
 
 // P22 : le service worker charge le chunk de la Public Suffix List complète
-// dès son démarrage (repli réduit synchrone en attendant). Le content
-// script, lui, reste sur le repli : fichier IIFE unique de Manifest V3.
+// dès son démarrage (contexte ESM, chunk dynamique permis) — comme le
+// popup et la page d'options. Les validations RP-ID et la normalisation
+// des clés d'exclusion persistées attendent ce chargement via
+// ensurePublicSuffixListLoaded et échouent fermées en cas d'échec. Le
+// content script, lui, reste en permanence sur le repli réduit (fichier
+// IIFE unique de Manifest V3) pour ses décisions locales, revérifiées ici
+// avec la liste complète avant toute libération de secret.
 void loadPublicSuffixList()
 
 const DEFAULT_APP_URL = 'http://localhost:1420'
@@ -2665,9 +2673,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object'
 }
 
-function validPasskeyRpId(rpId: string, origin: string): boolean {
+async function validPasskeyRpId(
+  rpId: string,
+  origin: string,
+): Promise<boolean> {
   try {
-    return isValidRpId(rpId, origin)
+    return await isValidRpId(rpId, origin)
   } catch {
     return false
   }
@@ -2905,7 +2916,7 @@ async function passkeyRequest(
   }
 
   const origin = requestOrigin(sender)
-  if (!origin || !validPasskeyRpId(rpId, origin)) {
+  if (!origin || !(await validPasskeyRpId(rpId, origin))) {
     return { error: 'invalid-rp' }
   }
 
@@ -3827,6 +3838,14 @@ async function handle(
           frameId: 0,
         })
         if ('error' in consumed) return { error: consumed.error }
+      }
+      // P22 (audit) : la clé d'exclusion persistée est normalisée avec la
+      // liste complète chargée — attente de la promesse du chargeur ;
+      // échec de chargement = refus nommé, jamais la normalisation au repli.
+      try {
+        await ensurePublicSuffixListLoaded()
+      } catch {
+        return { error: 'public-suffix-list-unavailable' }
       }
       const host = siteKey(menuContext?.host ?? message.host ?? '')
       const kind = message.kind === 'save' ? 'save' : 'fill'

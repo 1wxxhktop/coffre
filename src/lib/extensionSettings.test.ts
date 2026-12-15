@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_APP_URL,
   DEFAULT_SETTINGS,
@@ -9,6 +9,7 @@ import {
   usesNativeBridge,
   type LocalStorageArea,
 } from '../../extension/settings'
+import { loadPublicSuffixList } from './publicSuffixList'
 
 class FakeStorage implements LocalStorageArea {
   readonly values: Record<string, unknown> = {}
@@ -102,5 +103,29 @@ describe('réglages de l’extension', () => {
     expect(usesNativeBridge('auto')).toBe(true)
     expect(usesNativeBridge('desktop')).toBe(true)
     expect(usesNativeBridge('web')).toBe(false)
+  })
+})
+
+describe('exclusions persistées — liste complète exigée (P22 audit)', () => {
+  it('stocke la clé complète foo.s3.amazonaws.com après chargement de la PSL', async () => {
+    await loadPublicSuffixList()
+    const storage = new FakeStorage()
+    await saveSettings({ neverFillSites: ['foo.s3.amazonaws.com'] }, storage)
+    expect(storage.values.neverFillSites).toEqual(['foo.s3.amazonaws.com'])
+  })
+
+  it('refuse nommément de normaliser une exclusion sans la liste complète chargée (rien n’est écrit)', async () => {
+    vi.resetModules()
+    const freshSettings = await import('../../extension/settings')
+    const freshSuffix = await import('./publicSuffix')
+    expect(freshSuffix.isPublicSuffixListLoaded()).toBe(false)
+    const storage = new FakeStorage()
+    await expect(
+      freshSettings.saveSettings(
+        { neverSaveSites: ['foo.s3.amazonaws.com'] },
+        storage,
+      ),
+    ).rejects.toThrow(/non chargée/)
+    expect(storage.values).toEqual({})
   })
 })

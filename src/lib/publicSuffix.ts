@@ -8,12 +8,18 @@
  * scripts/update-public-suffix-list.mjs depuis la liste officielle
  * (MPL-2.0, voir NOTICE), sections ICANN et PRIVATE comprises. Il est
  * chargé paresseusement dans un chunk séparé par le module chargeur
- * publicSuffixList.ts (appelé par l'application et le service worker de
- * l'extension, pas par le content script IIFE de Manifest V3 qui reste
- * sur le repli) pour ne pas peser sur le premier écran : tant qu'il n'est
- * pas chargé — ou si son chargement échoue — les fonctions synchrones
- * utilisent le repli réduit de public-suffixes.json (57 suffixes normaux,
- * union des listes réduites historiques). coffre-core (Rust) lit le même
+ * publicSuffixList.ts (appelé par l'application, le service worker de
+ * l'extension, le popup et la page d'options — contextes où un chunk
+ * dynamique est permis — pas par le content script IIFE de Manifest V3
+ * qui reste en permanence sur le repli) pour ne pas peser sur le premier
+ * écran : tant qu'il n'est pas chargé — ou si son chargement échoue — les
+ * fonctions synchrones (correspondances d'affichage) utilisent le repli
+ * réduit de public-suffixes.json (57 suffixes normaux, union des listes
+ * réduites historiques). Les décisions de sécurité — validation RP-ID des
+ * passkeys et normalisation d'une clé d'exclusion persistée — ne passent
+ * jamais par ce repli : elles attendent la liste complète via
+ * publicSuffixList.ts et échouent fermées si son chargement échoue.
+ * coffre-core (Rust) lit le même
  * fichier généré et applique le même algorithme ; les vecteurs communs vivent dans
  * test-vectors/public-suffix.json.
  */
@@ -74,14 +80,29 @@ function buildRuleSets(rules: Iterable<string>): RuleSets {
  */
 export const PUBLIC_SUFFIXES: ReadonlySet<string> = new Set(fallbackSuffixes)
 
+/**
+ * Refus nommé quand la liste complète n'a pas pu être chargée : les
+ * décisions de sécurité qui exigent la liste complète (RP-ID, clés
+ * d'exclusion persistées) échouent avec cette erreur, jamais sur le repli.
+ */
+export class PublicSuffixListUnavailableError extends Error {
+  constructor(
+    message = 'Liste complète des suffixes publics indisponible',
+  ) {
+    super(message)
+    this.name = 'PublicSuffixListUnavailableError'
+  }
+}
+
 let activeRules: RuleSets = buildRuleSets(fallbackSuffixes)
 let listLoaded = false
 
 /**
  * Installe le jeu de règles complet (appelé par le chargeur paresseux
- * publicSuffixList.ts). Les appelants synchrones existants
- * (extensionProtocol, passkeys, domains) gardent leur signature et
- * basculent sur le jeu complet dès qu'il est installé.
+ * publicSuffixList.ts). Les appelants synchrones d'affichage basculent
+ * sur le jeu complet dès qu'il est installé ; les décisions de sécurité
+ * (passkeys, exclusions persistées) attendent explicitement son
+ * installation via ensurePublicSuffixListLoaded().
  */
 export function setPublicSuffixRules(rules: Iterable<string>): void {
   activeRules = buildRuleSets(rules)

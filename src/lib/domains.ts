@@ -4,7 +4,9 @@
  *
  * La correspondance des suffixes publics vit dans publicSuffix.ts : liste
  * officielle complète embarquée et datée (Public Suffix List), avec repli
- * synchrone réduit tant que son chunk paresseux n'est pas chargé. Ce module
+ * synchrone réduit tant que son chunk paresseux n'est pas chargé
+ * (correspondances synchrones d'affichage uniquement ; les décisions RP-ID
+ * attendent la liste complète, voir passkeys.ts). Ce module
  * conserve sa sémantique historique par-dessus cet algorithme :
  * normalizeHostname retire www. et registrableDomain renvoie toujours une
  * chaîne (l'hôte normalisé quand il n'existe pas de domaine enregistrable,

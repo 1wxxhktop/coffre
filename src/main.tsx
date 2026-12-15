@@ -80,7 +80,9 @@ async function start(): Promise<void> {
 
 // P22 : le chunk de la Public Suffix List complète démarre dès l'entrée,
 // sans bloquer le premier rendu — publicSuffix.ts sert le repli réduit
-// tant qu'il n'est pas arrivé.
+// tant qu'il n'est pas arrivé, pour les correspondances d'affichage
+// uniquement : les validations RP-ID attendent ce chunk et échouent
+// fermées si son chargement échoue.
 void loadPublicSuffixList()
 
 void start()
