@@ -93,7 +93,7 @@ export async function createPasskeyInVault(
   access: PasskeyVaultAccess,
   input: PasskeyCreateInput & { excludeCredentials?: string[] },
 ): Promise<PasskeyCreateResult> {
-  if (!isValidRpId(input.rpId, input.origin)) {
+  if (!(await isValidRpId(input.rpId, input.origin))) {
     throw new PasskeyError('RP ID non autorisé pour cette origine')
   }
   const rpId = input.rpId.trim().toLowerCase()
@@ -130,7 +130,7 @@ export async function getPasskeyAssertion(
   items: VaultItem[],
   input: PasskeyGetInput & { allowCredentials?: string[] },
 ): Promise<PasskeyGetResult | null> {
-  if (!isValidRpId(input.rpId, input.origin)) {
+  if (!(await isValidRpId(input.rpId, input.origin))) {
     throw new PasskeyError('RP ID non autorisé pour cette origine')
   }
   const item = findPasskey(items, input.rpId, input.allowCredentials)

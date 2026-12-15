@@ -7,6 +7,10 @@
  */
 
 import { normalizeExclusions } from './siteExclusions'
+import {
+  PublicSuffixListUnavailableError,
+  isPublicSuffixListLoaded,
+} from '../src/lib/publicSuffix'
 
 export type AppMode = 'auto' | 'desktop' | 'web'
 export type ActivationMode = 'site' | 'all'
@@ -157,6 +161,22 @@ export async function saveSettings(
   patch: Partial<ExtensionSettings>,
   storage: LocalStorageArea = localArea(),
 ): Promise<void> {
+  // P22 (audit) : une clé d'exclusion persistée ne se normalise jamais au
+  // repli réduit. Les appelants des contextes ESM (service worker, popup,
+  // options) attendent la promesse de chargement de la liste complète
+  // (ensurePublicSuffixListLoaded) avant d'appeler ; sans liste chargée,
+  // refus nommé plutôt qu'une clé élargie stockée (foo.s3.amazonaws.com
+  // deviendrait amazonaws.com et surbloquerait ensuite). Le content script
+  // n'appelle que loadSettings : il ne persiste jamais d'exclusion.
+  if (
+    (patch.neverFillSites !== undefined ||
+      patch.neverSaveSites !== undefined) &&
+    !isPublicSuffixListLoaded()
+  ) {
+    throw new PublicSuffixListUnavailableError(
+      'Liste complète des suffixes publics non chargée : normalisation des exclusions refusée',
+    )
+  }
   const values: Record<string, unknown> = {}
   if (patch.appUrl !== undefined) {
     const appUrl = normalizeAppUrl(patch.appUrl)

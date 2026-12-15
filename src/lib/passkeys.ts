@@ -9,6 +9,10 @@
 import { sha256 } from './crypto'
 import { encodeCbor, type CborValue } from './cbor'
 import { isIpAddress, isPublicSuffix } from './publicSuffix'
+import {
+  PublicSuffixListUnavailableError,
+  ensurePublicSuffixListLoaded,
+} from './publicSuffixList'
 import type { PasskeyItem } from './types'
 
 export class PasskeyError extends Error {
@@ -153,13 +157,33 @@ function secureOrigin(origin: string): URL {
  * Vérifie que `rpId` est le domaine de l’origine ou un parent enregistrable.
  * Refuse les suffixes publics (`com`, `github.io`), les IP et les domaines
  * d’une seule étiquette hors `localhost`.
+ *
+ * Décision de sécurité : elle attend le chargement de la Public Suffix
+ * List complète (garde ensurePublicSuffixListLoaded) et échoue fermée —
+ * PasskeyError nommé — si le chunk ne charge pas, jamais sur le repli
+ * réduit synchrones (avant chargement, `test.sch.uk` ou `k12.ca.us` sont
+ * des suffixes publics que le repli de 57 règles ne connaît pas). Asynchrone
+ * en conséquence ; tous les appelants sont déjà en flux asynchrone.
  */
-export function isValidRpId(rpId: string, origin: string): boolean {
+export async function isValidRpId(
+  rpId: string,
+  origin: string,
+): Promise<boolean> {
   const value = rpId.trim().toLowerCase()
   if (!value || value.length > 253 || value.includes('/')) return false
   if (isIpAddress(value)) return false
-  if (isPublicSuffix(value)) return false
   if (value !== 'localhost' && !value.includes('.')) return false
+  try {
+    await ensurePublicSuffixListLoaded()
+  } catch (error) {
+    if (error instanceof PublicSuffixListUnavailableError) {
+      throw new PasskeyError(
+        'Liste complète des suffixes publics indisponible : RP ID refusé',
+      )
+    }
+    throw error
+  }
+  if (isPublicSuffix(value)) return false
 
   const url = secureOrigin(origin)
   const host = url.hostname.toLowerCase()
@@ -222,7 +246,7 @@ function cosePublicKey(publicKey: Uint8Array): Uint8Array {
 export async function createPasskey(
   input: PasskeyCreateInput,
 ): Promise<CreatedPasskey> {
-  if (!isValidRpId(input.rpId, input.origin)) {
+  if (!(await isValidRpId(input.rpId, input.origin))) {
     throw new PasskeyError('RP ID non autorisé pour cette origine')
   }
   const rpId = input.rpId.trim().toLowerCase()
@@ -348,7 +372,7 @@ export async function signPasskey(
   input: PasskeyGetInput,
 ): Promise<PasskeyAssertion> {
   if (item.type !== 'passkey') throw new PasskeyError('Élément passkey attendu')
-  if (!isValidRpId(input.rpId, input.origin)) {
+  if (!(await isValidRpId(input.rpId, input.origin))) {
     throw new PasskeyError('RP ID non autorisé pour cette origine')
   }
   if (item.rpId.toLowerCase() !== input.rpId.toLowerCase()) {

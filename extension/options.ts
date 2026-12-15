@@ -8,6 +8,10 @@ import {
   type AppMode,
 } from './settings'
 import {
+  ensurePublicSuffixListLoaded,
+  loadPublicSuffixList,
+} from '../src/lib/publicSuffixList'
+import {
   loadTheme,
   saveTheme,
   type ThemePreference,
@@ -17,6 +21,13 @@ const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? ch
 
 localizeDocument()
 mountLogos()
+
+// P22 (audit) : la page d'options est une page d'extension — un chunk
+// dynamique y est permis, contrairement au content script IIFE. La liste
+// complète se charge ici aussi ; le retrait d'une exclusion attend sa
+// promesse avant l'envoi au service worker (qui revérifie et refuse
+// nommément en cas d'échec de chargement).
+void loadPublicSuffixList()
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id)
@@ -199,6 +210,12 @@ function renderExclusionList(
     remove.textContent = t('options_exclusionsRemove')
     remove.addEventListener('click', () => {
       void (async () => {
+        try {
+          await ensurePublicSuffixListLoaded()
+        } catch {
+          setStatus(fillStatus, t('error_generic'), 'error')
+          return
+        }
         const response = (await api.runtime.sendMessage({
           type: 'SET_SITE_EXCLUSION',
           host,

@@ -693,9 +693,19 @@ n’est ni réutilisé ni invalidé.
   permission n’est ajoutée par l’accueil ou la page d’options.
 - **Exclusions par site** : deux listes locales, `neverFillSites` et
   `neverSaveSites`, contiennent uniquement des domaines normalisés. Le domaine
-  retenu est le domaine enregistrable usuel (`login.example.com` →
-  `example.com`) à partir d’une liste bornée de suffixes multi-étiquettes ;
-  la liste publique complète n’est pas embarquée. Une exclusion « remplissage »
+  retenu est le domaine enregistrable de la Public Suffix List complète
+  embarquée et datée (`login.example.com` → `example.com`, règles normales,
+  jokers et exceptions comprises). Dans l'application, le service worker et
+  les pages d'extension (popup, options — contextes où un chunk dynamique
+  est permis), la normalisation qui produit une clé persistée attend le
+  chargement de la liste complète et refuse nommément si ce chargement
+  échoue, jamais le repli réduit (par exemple `foo.s3.amazonaws.com` est
+  stocké tel quel, pas élargi à `amazonaws.com`). Seul le content script
+  (fichier IIFE unique de Manifest V3) reste en permanence sur le repli
+  réduit synchrone de 57 règles pour ses décisions locales ; le service
+  worker revérifie chaque demande avec la liste complète (contrôles
+  `fillAllowedForHost`/`saveAllowedForHost`, revalidation avant remplissage
+  ou enregistrement) avant de libérer un secret. Une exclusion « remplissage »
   bloque le menu, les raccourcis, la génération et les messages de remplissage
   dans le content script et dans le service worker ; une exclusion
   « enregistrement » bloque la création et la conservation des propositions
@@ -712,10 +722,13 @@ n’est ni réutilisé ni invalidé.
   transmet au content script les options publiques (challenge, `rpId`, `user`,
   descripteurs), qui les relaie au service worker. Le service worker déduit
   l’origine de `sender.url`, jamais d’un champ fourni par la page, et vérifie
-  que le `rpId` est l’hôte ou un parent enregistrable. L’application répète ce
-  contrôle avec `isValidRpId` (origine HTTPS ou `localhost`, refus des IP, des
-  domaines à une étiquette et des suffixes publics courants) avant toute
-  opération.
+  que le `rpId` est l’hôte ou un parent enregistrable. Le service worker
+  comme l’application répètent ce contrôle avec `isValidRpId`, asynchrone :
+  la validation attend le chargement de la liste complète et refuse — refus
+  nommé (`PasskeyError`), jamais sur le repli réduit — si le chunk ne charge
+  pas (origine HTTPS ou `localhost`, refus des IP, des domaines à une
+  étiquette et des suffixes publics de la liste complète) avant toute
+  création ou signature.
 - Une **fenêtre de confirmation d’origine extension** affiche le domaine, le
   compte et le type d’opération ; aucune création ou signature n’a lieu avant un
   clic. Le refus, la fermeture de la fenêtre ou un délai de deux minutes rend la
@@ -802,9 +815,20 @@ n’est ni réutilisé ni invalidé.
 - Le manifeste fournit `background.scripts` pour Firefox et
   `background.service_worker` pour Chromium ; les appels passent par l’API
   `browser` (promesses) sur Firefox et `chrome` sur Chromium.
-- Limites passkeys : la liste de suffixes publics est embarquée et doit être
-  mise à jour à chaque release ; elle ne remplace pas la Public Suffix List
-  complète. L’import/export FIDO CXF n’est pas encore disponible, et
+- Limites passkeys : la Public Suffix List complète officielle est embarquée
+  et datée (instantané du 13 décembre 2026, régénéré par
+  `scripts/update-public-suffix-list.mjs`, licence MPL-2.0 dans `NOTICE`) et
+  doit être régénérée à chaque release. Dans l'application, le service worker
+  de l'extension, le popup et la page d'options, elle arrive dans un chunk
+  paresseux chargé au démarrage. Les validations RP-ID — décisions de
+  sécurité — attendent ce chargement et échouent fermées (refus nommé) si le
+  chunk ne charge pas ; elles ne retombent jamais sur le repli réduit. Le
+  repli réduit synchrone de 57 suffixes normaux ne sert qu'aux
+  correspondances d'affichage tant que le chunk n'est pas arrivé. Le content
+  script, compilé en fichier IIFE unique imposé par Manifest V3, reste en
+  permanence sur ce repli pour ses décisions locales ; le service worker,
+  l'application et Rust revérifient chaque opération avec la liste complète
+  avant de libérer un secret. L’import/export FIDO CXF n’est pas encore disponible, et
   l’interception n’est pas revendiquée comme un authentificateur matériel.
 - Badge et méthode A18 (tranche 1) : les résumés de connexion peuvent porter
   deux champs optionnels non secrets, calculés côté application en lecture
@@ -925,7 +949,11 @@ Interface et journal :
 - le bandeau ne s’affiche pas pour un remplissage normal dont l’hôte
   correspond déjà à l’élément ; les signaux IP, HTTP et port restent vérifiés.
 
-Limites : la liste de suffixes publics est réduite (voir 2.10), la table de
+Limites : la liste de suffixes publics est complète dans l'application après
+chargement du chunk ; les correspondances d'affichage synchrones peuvent
+utiliser le repli réduit de 57 règles tant qu'il n'est pas arrivé, jamais les
+validations RP-ID ni les clés d'exclusion persistées, qui attendent la liste
+complète (voir 2.10). La table de
 confusables est volontairement partielle, une faute de frappe peut passer si
 elle affecte plusieurs caractères ou un domaine très court, et l’utilisateur
 peut toujours forcer l’action après l’avertissement. La protection complète le
@@ -1509,7 +1537,9 @@ reste sur l’implémentation TypeScript.
 - fusion L3 pure et déterministe : horloges, empreintes de ciphertexts,
   tombstones, unions de versions/pièces jointes et conflits signalés ;
 - correspondance de domaines partagée : `coffre-core` lit la même liste
-  `src/lib/public-suffixes.json` que TypeScript. La règle vérifie le schéma,
+  `src/lib/public-suffix-list.json` que TypeScript (PSL complète datée,
+  algorithme identique : normales, jokers, exceptions ; vecteurs communs
+  `test-vectors/public-suffix.json`). La règle vérifie le schéma,
   les ports explicites, les suffixes publics, les IP, `localhost`, les hôtes
   d’une étiquette et la relation parent/sous-domaine. Les vecteurs
   `test-vectors/domain-matching.json` (plus de 40 cas, dont IDN, ports, IP,
@@ -1542,7 +1572,10 @@ reste sur l’implémentation TypeScript.
   hors du dépôt ;
 - limites : un identifiant d’app sans domaine associé ne correspond à aucun
   élément tant qu’un champ dédié n’existe pas ; la liste de suffixes publics
-  embarquée est volontairement partielle ; les buffers JSON déchiffrés vivent
+  embarquée est la liste complète datée partagée avec TypeScript — si son JSON
+  est illisible, `coffre-core` retombe sur le même jeu réduit commité
+  (`public-suffixes.json`, 57 règles) que le repli TypeScript, jamais sur un
+  jeu vide silencieux ; les buffers JSON déchiffrés vivent
   jusqu’à la fin de l’appel FFI ;
 - aucune dépendance réseau dans ce crate ;
 - vecteurs croisés : les fixtures TypeScript `v1..v4` sont relues par Rust, et

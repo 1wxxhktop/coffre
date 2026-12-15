@@ -26,6 +26,10 @@ import {
   type ActivationMode,
 } from './settings'
 import { isSiteExcluded } from './siteExclusions'
+import {
+  ensurePublicSuffixListLoaded,
+  loadPublicSuffixList,
+} from '../src/lib/publicSuffixList'
 import { readSelfUpdateState } from './selfUpdate'
 import { loadTheme, nextTheme, saveTheme, type ThemePreference } from './theme'
 
@@ -33,6 +37,13 @@ const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? ch
 
 localizeDocument()
 mountLogos()
+
+// P22 (audit) : le popup est une page d'extension — un chunk dynamique y
+// est permis, contrairement au content script IIFE. La liste complète se
+// charge ici aussi ; la bascule d'exclusion attend sa promesse avant
+// l'envoi au service worker (qui revérifie et refuse nommément en cas
+// d'échec de chargement).
+void loadPublicSuffixList()
 
 // Une version plus récente attend sur le disque mais le rechargement
 // automatique n’a pas suffi : l’extension vient d’un autre dossier.
@@ -425,6 +436,7 @@ async function updateExclusion(
   const host = currentTab?.url ? hostFromUrl(currentTab.url) : ''
   if (!host) return
   try {
+    await ensurePublicSuffixListLoaded()
     const response = await send<{ ok?: boolean; error?: string }>({
       type: 'SET_SITE_EXCLUSION',
       host,

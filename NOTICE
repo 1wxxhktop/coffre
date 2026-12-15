@@ -293,5 +293,30 @@ Attribution à conserver :
 
 Les icônes du dépôt Passkeys Directory ne sont pas incluses dans ce fichier.
 
+================================================================================
+12. PUBLIC SUFFIX LIST
+================================================================================
+
+Fichier : src/lib/public-suffix-list.json
+Source  : https://publicsuffix.org/list/public_suffix_list.dat
+Version : 2026-12-13_18-26-49_UTC
+Commit  : 52389f110536e0a394bb64e93ed532183506f2da
+Instantané téléchargé le 15 décembre 2026 ; date de génération dans
+l'en-tête du fichier (generatedAt).
+Licence : Mozilla Public License 2.0 (MPL-2.0)
+          https://mozilla.org/MPL/2.0/
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Le fichier généré contient les règles des sections ICANN et PRIVATE de la
+liste officielle (10 600 règles au 15 décembre 2026 : normales, jokers et
+exceptions), triées et dédupliquées par scripts/update-public-suffix-list.mjs.
+Le script est lancé explicitement par un mainteneur (téléchargement de la
+source officielle ci-dessus, ou --source avec un fichier local) ; aucun
+téléchargement n'a lieu à l'exécution. Le jeu réduit de repli synchrone
+(src/lib/public-suffixes.json) est une sélection originale de Coffre.
+
 Pour toute question relative à ces attributions, ouvrir une issue dans le
 dépôt du projet.

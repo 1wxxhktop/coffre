@@ -246,7 +246,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | P10 | Anti-hameçonnage v2 | P1 | 0.19 | M | À faire | Première version livrée ; signaux supplémentaires |
 | P14 | Fuzzing des parseurs | P1 | 0.19.0 | M | Livré | #223 ; non publié. Corpus seedé de fichiers valides mutés (KDBX, CXF, .1pux, XML), erreurs typées seules, bornes mesurées ; pas de fuzzing longue durée |
 | P18 | Revue d’attaque interne avant l’audit | P1 | 0.19.0 | M | Livré | #222 ; non publié. Rapport docs/AUDIT-P18-2026-12-13.md ; aucun constat grave ; expiration du partage hors ligne non authentifiée signalée (format v2) |
-| P22 | Liste complète des suffixes publics | P1 | 0.19 | S | À faire | Liste embarquée réduite aujourd’hui |
+| P22 | Liste complète des suffixes publics | P1 | 0.19.0 | S | Livré | #250 ; non publié. PSL complète datée embarquée (10 600 règles, générée le 2026-12-15, MPL-2.0 NOTICE §12) + algorithme normal/joker/exception identique TS/Rust et extension ESM, vecteurs communs ; chunk paresseux chargé dans l'app, le service worker, le popup et les options, repli réduit synchrone (57 règles) réservé à l'affichage avant chargement et au content script IIFE (revérifié par le service worker) ; validations RP-ID et clés d'exclusion persistées dépendantes de la liste complète (refus nommé si le chargement échoue). Reste : régénérer le jeu à chaque release (scripts/update-public-suffix-list.mjs) ; recette mainteneur extension réelle non vérifiée ici (headless uniquement) |
 | P06 | Santé des passkeys | P2 | 0.19 | S | À faire | « Passkey disponible » livré ; reste la liste des passkeys |
 | P13 | Journal d’audit à chaîne de hachage | P2 | 0.20 | M | À faire | — |
 | P17 | Prudence quand le navigateur est piloté | P2 | 0.20 | M | À faire | — |
@@ -985,6 +985,51 @@ Notes reprises de l’ancienne feuille de route. Elles servent à écrire une fi
 10. **Bug bounty** : périmètre, récompenses, divulgation.
 
 **Acceptation :** audit sans finding critique/haut, migration PQ testée, fuzzing en CI.
+
+#### P22 — Liste complète des suffixes publics (Public Suffix List)
+
+**Pourquoi.** Trois listes réduites coexistent sans joker ni exception PSL :
+src/lib/public-suffixes.json (39 règles, lue par publicSuffix.ts et par
+coffre-core en Rust), le jeu codé en dur dans src/lib/domains.ts (39
+règles, anti-hameçonnage et titres) et MULTI_LABEL_SUFFIXES dans
+extension/siteExclusions.ts (41 règles à deux étiquettes). Aucune ne connaît
+*.sch.uk, *.ck, !www.ck, k12.ca.us ni la plupart des suffixes du secteur privé :
+un domaine enregistrable peut donc être tronqué, et un suffixe public méconnu
+peut passer pour un domaine enregistrable (RP ID passkey, exclusions).
+
+**À faire**
+- Jeu officiel embarqué et daté : télécharger une seule fois la Public Suffix
+  List officielle pendant le développement, la ranger en donnée générée sous
+  src/lib/ avec date de génération en en-tête, régénérable par un script
+  commité sous scripts/ (téléchargement explicite ou fichier local, jamais
+  à l'exécution), source, version et licence (MPL-2.0) citées dans NOTICE.
+- Algorithme PSL complet dans src/lib/publicSuffix.ts, même API publique
+  (isPublicSuffix, registrableDomain inchangés pour les appelants) :
+  règles normales, jokers (*.sch.uk) et exceptions (!www.ck) selon la
+  spécification officielle, équivalence Unicode/punycode. domains.ts délègue
+  à ce module en gardant sa sémantique propre (chaîne non nulle, www retiré).
+- Pendant Rust aligné : coffre-core/src/domain.rs lit le même fichier
+  généré et applique le même algorithme ; extension/siteExclusions.ts
+  délègue aussi ; une seule règle de correspondance dans les contextes qui chargent la liste complète (application, service worker, popup, options), le content script IIFE restant sur le repli réduit avec revérification par le service worker.
+- Poids du premier écran mesuré avant/après (bun run build + bun run budget) :
+  le jeu complet part dans un chunk paresseux (import(), précédent
+  siteSecurity/i18n), le repli synchrone reste le jeu réduit actuel tant
+  qu'il n'est pas chargé. Relevé de seuils éventuel au plus juste, daté et
+  justifié dans le script budget (processus O11).
+- Vecteurs communs test-vectors/public-suffix.json (cas officiels : normal,
+  joker, exception, TLD inconnu, casse, point final, Unicode/punycode) relus
+  par les tests TypeScript et Rust.
+
+**Fichiers** : scripts/ (générateur), src/lib/publicSuffix.ts et données
+générées sous src/lib/, src/lib/domains.ts, extension/siteExclusions.ts,
+src-tauri/crates/coffre-core/src/domain.rs, NOTICE, docs/SECURITY.md,
+CHANGELOG.md.
+
+**Terminé quand** la liste complète datée et l'algorithme sont livrés, les
+vecteurs passent en TS et en Rust, le budget du premier écran est mesuré et
+respecté (ou relevé au plus juste avec justification datée), et SECURITY.md
+ne dit plus que la liste est réduite. Aucun changement de format .coffre,
+aucun appel réseau à l'exécution.
 
 ### Développeurs (X01 à X14)
 

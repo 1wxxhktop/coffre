@@ -52,6 +52,17 @@
  * au plus juste au-dessus : totalBrut 1096 -> 1097 Kio (1 123 328 o),
  * principalBrut 376 -> 377 Kio (386 048 o) ; gzip inchangés.
 
+ * Correctif P22 du 15 décembre 2026 (processus O11) : la Public Suffix
+ * List complète (10 600 règles) part dans un chunk paresseux séparé
+ * (225 148 o, hors premier écran mesuré ici) ; seul l'algorithme PSL et le
+ * repli réduit élargi restent dans le principal, dont le brut baisse
+ * (384 678 o mesurés contre 384 901 o avant P22, le jeu codé en dur de
+ * domains.ts ayant disparu). Le total premier écran brut passe malgré
+ * tout à 1 123 197 o (mesure locale avant P22 : 1 121 931 o), au-dessus
+ * du seuil S10 de 1 122 304 o : totalBrut relevé de 1096 à 1097 Kio
+ * (1 123 328 o), au plus juste au-dessus de la mesure. Les trois autres
+ * seuils sont inchangés et vérifiés (gzip total 324 433 o / 324 608 o).
+ *
  * Correctif du 15 décembre 2026 (P21, processus O11) : l’alerte mot de passe
  * + code 2FA et le déplacement du code (PR #242) portent le plus gros JS brut
  * mesuré à 379 656 o en build local, identique au run CI 49469378945
@@ -59,6 +70,18 @@
  * 370 à 371 Kio (379 904 o), au plus juste au-dessus de la mesure ; le gzip
  * du principal (106 377 o mesurés après correctif) reste sous le seuil
  * inchangé de 104 Kio (106 496 o) et les totaux premier écran sont inchangés.
+ *
+ * Correctif d’audit P22 du 15 décembre 2026 (processus O11) : la
+ * validation RP-ID attend désormais le chargement de la liste complète
+ * (passkeys.ts importe la garde du chargeur paresseux) et les textes de
+ * refus nommé entrent dans le principal : mesures locales 1 123 568 o
+ * bruts / 324 656 o gzip au total premier écran. Seuils relevés au plus
+ * juste : totalBrut 1097 → 1098 Kio (1 124 352 o), totalGzip 317 → 318 Kio
+ * (325 632 o). Les seuils du plus gros JS sont inchangés et vérifiés
+ * (384 900 o bruts / 108 038 o gzip).
+ * Après fusion de C09 (#248) et C11 (#249), mesure cumulée du 15
+ * décembre 2026 : total premier écran brut 1 124 752 o — totalBrut
+ * relevé à 1099 Kio (1 125 376 o) au plus juste au-dessus.
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -79,8 +102,8 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1097,
-  totalGzip: 317,
+  totalBrut: 1099,
+  totalGzip: 318,
   principalBrut: 377,
   principalGzip: 106,
 }

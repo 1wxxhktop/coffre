@@ -2,6 +2,24 @@
 
 ## Non publié
 
+- Liste complète des suffixes publics (P22, Public Suffix List) : le jeu
+  officiel complet (10 600 règles, sections ICANN et PRIVATE, instantané du
+  13 décembre 2026 téléchargé une seule fois pendant le développement,
+  MPL-2.0 citée dans NOTICE) est embarqué et daté dans
+  src/lib/public-suffix-list.json, régénérable par
+  scripts/update-public-suffix-list.mjs — jamais téléchargé à l'exécution.
+  L'algorithme PSL complet (règles normales, jokers *.sch.uk, exceptions
+  !www.ck, équivalence Unicode/punycode) remplace les trois listes réduites
+  de l'application, de l'extension et de Rust, qui relisent les mêmes
+  vecteurs (test-vectors/public-suffix.json). Le jeu complet part dans un
+  chunk paresseux séparé (225 148 o, hors premier écran) chargé par l'app
+  et le service worker ; tant qu'il n'est pas arrivé, un repli synchrone de
+  57 suffixes sert les mêmes fonctions (le content script IIFE reste sur
+  ce repli, les contrôles autoritatifs revérifient). Budget O11 mesuré
+  avant/après : chunk principal en baisse, total brut relevé au plus juste
+  (1096 → 1097 Kio, justification datée dans le script budget). Format
+  .coffre inchangé.
+
 - Corbeille filtrable par coffre (C09) : dans la vue Corbeille, un
   sélecteur natif « Coffre de la corbeille » (accessible au clavier,
   jamais persisté dans le coffre) borne la liste au coffre choisi —
@@ -16,7 +34,6 @@
   il n’existe ni champ ni vue d’archivage aujourd’hui, et en créer un
   exigerait un changement de format .coffre (décision C13, voir la
   fiche C09). Format .coffre inchangé.
-
 
 - Menu contextuel de la liste (A10) : clic droit sur un élément de la liste
 
