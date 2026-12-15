@@ -366,7 +366,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
-| O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
+| O06 | Politique de sécurité publique | P1 | 0.19 | S | Livré | #251 ; page `docs/POLITIQUE-SECURITE.md` publiée dans le dépôt, entrée au manifeste du site (O01, catégorie Sécurité) ; la publication GitHub Pages reste l’accord séparé O01 déjà noté |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | Livré | #228, #229, #233, #236 ; tranches 1 lecture, 2 édition, 3 écriture des pièces jointes et 4 historique (refactors mécaniques sans changement visible) ; reste : aucun, ItemDialog réduit à l’orchestration des quatre blocs extraits (les autres dialogues inline subsistent) |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |

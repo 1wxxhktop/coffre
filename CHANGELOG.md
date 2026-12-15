@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Politique de sécurité publique (O06) : nouvelle page
+  `docs/POLITIQUE-SECURITE.md` qui reprend, sans engagement nouveau, le canal
+  déjà publié (avis de sécurité privés GitHub), les langues et l’expiration de
+  `public/.well-known/security.txt` (9 novembre 2027), l’absence de prime
+  financière à ce jour et les échanges privés jusqu’à la publication d’un
+  correctif ; portée et versions selon `docs/VERSIONING.md`. Renvois croisés
+  depuis `docs/SECURITY.md` (§ 2.28) et « Sécurité en bref » du `README.md`,
+  entrée au manifeste du site dans la catégorie Sécurité existante
+  (`security.txt` inchangé). Aucun changement de format.
+
 - Liste complète des suffixes publics (P22, Public Suffix List) : le jeu
   officiel complet (10 600 règles, sections ICANN et PRIVATE, instantané du
   13 décembre 2026 téléchargé une seule fois pendant le développement,
