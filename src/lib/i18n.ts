@@ -305,6 +305,7 @@ const fr = {
   'security.title': 'Sécurité du coffre',
   'security.description':
     'Analyse locale des connexions actives. Aucun mot de passe ne quitte l’appareil.',
+  'security.analyzing': 'Analyse de sécurité en cours…',
   'security.score.excellent': 'Excellent',
   'security.score.good': 'Bon',
   'security.score.fair': 'À améliorer',

@@ -329,7 +329,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
 | U12 | Thèmes/densité/typo | P2 | 0.19 | S | À faire | — |
 | U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S | Livré | #237 ; non publié. Reste : recette mainteneur de recopie sur un autre appareil (§7) |
-| U28 | Analyse de sécurité hors de l’interface | P2 | 0.20 | M | À faire | — |
+| U28 | Analyse de sécurité hors de l’interface | P2 | 0.20 | M | Livré | #241 ; non publié. Mesure 10 000 éléments : 610 ms à froid en synchrone (médiane de 15, Apple M4, bun) → analyse découpée en tranches ≈ 8 ms dans l’interface, identité des résultats prouvée par test. Reste : recette mainteneur sur un gros coffre réel |
 | U06 | Tests lecteur d’écran | P1 | — | M | Bloqué | Essai humain nécessaire |
 | U09 | Portugais | P3 | — | M | Plus tard | — |
 | U13 | Mode RTL | P3 | — | M | Plus tard | — |

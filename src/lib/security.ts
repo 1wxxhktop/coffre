@@ -513,7 +513,7 @@ export async function analyzeSecurityAsync(
   const core = analyzeSecurityCore(items, now, breachedIds, lookup)
   for (;;) {
     if (signal?.aborted) {
-      core.return(undefined)
+      core.return(undefined as unknown as SecurityReport)
       throw analysisAborted(signal)
     }
     const step = core.next()

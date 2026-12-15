@@ -55,7 +55,6 @@ import {
   defaultExpiryDate,
 } from '../lib/expiry'
 import {
-  analyzeSecurity,
   itemSecurityFacts,
   itemSecurityIssue,
   type SecurityReport,
@@ -439,13 +438,13 @@ export function ItemDialog({
     [vaults, draft.vaultId],
   )
 
-  const report = useMemo(
-    () => securityReport ?? analyzeSecurity(items),
-    [securityReport, items],
-  )
-  const issue = current ? itemSecurityIssue(current, report) : null
+  // Rapport fourni par la vue principale ; absent pendant l’analyse (U28),
+  // aucun fait ni bandeau n’est alors affiché.
+  const report = securityReport ?? null
+  const issue =
+    current && report ? itemSecurityIssue(current, report) : null
   const facts = useMemo(
-    () => (current ? itemSecurityFacts(current, report) : null),
+    () => (current && report ? itemSecurityFacts(current, report) : null),
     [current, report],
   )
   // A18 : association en lecture seule (R1 lien, R2 même compte et domaine,
