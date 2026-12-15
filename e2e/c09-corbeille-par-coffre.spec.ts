@@ -71,16 +71,16 @@ test('C09 : corbeille filtrable par coffre, compteurs et restauration filtrée',
   ])
 
   // Navigation clavier : le sélecteur natif est dans l’ordre de
-  // tabulation (Tab en sort, Maj+Tab y revient) — le menu déroulant
-  // natif ouvert au clavier n’est pas pilotable en headless, son
-  // comportement reste celui du navigateur.
+  // tabulation (Tab en sort, Maj+Tab y revient), et la frappe « p »
+  // (recherche dans la liste du select fermé, comportement natif)
+  // choisit « Personnel » au clavier, sans la souris.
   await vaultSelect.focus()
   await expect(vaultSelect).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(vaultSelect).not.toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(vaultSelect).toBeFocused()
-  await vaultSelect.selectOption({ label: 'Personnel (1)' })
+  await page.keyboard.press('p')
   await expect(vaultSelect.locator('option:checked')).toHaveText('Personnel (1)')
   await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
   await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toHaveCount(0)
