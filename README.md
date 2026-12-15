@@ -1318,8 +1318,12 @@ recevoir de mot de passe ni exposer de contenu clair.
 ### CLI locale `coffre-cli`
 
 Le crate `src-tauri/crates/coffre-cli` fournit un binaire de lecture pour les
-scripts et le terminal. Il ouvre le même format v1 à v4 via `coffre-core`, ne
-modifie jamais le fichier et n’ouvre aucune connexion réseau.
+scripts et le terminal. Il ouvre le même format v1 à v4 via `coffre-core` en
+lecture seule par défaut — il ne modifie jamais le fichier, sauf
+`coffre scan --import` qui, après confirmation explicite, écrit dans le
+coffre visé et remplace les secrets par des références dans les fichiers
+sources (copies « .bak-coffre-scan » à côté des originaux) — et n’ouvre
+aucune connexion réseau.
 
 ```bash
 cargo build --manifest-path src-tauri/Cargo.toml -p coffre-cli --release
