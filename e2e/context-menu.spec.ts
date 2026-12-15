@@ -145,10 +145,21 @@ test('menu contextuel : copier le mot de passe puis le code 2FA courant', async 
   await expect(copyTotp).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(copyPassword).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(copyTotp).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(copyPassword).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(rowAlpha).toBeFocused()
   expect(await copied(page)).toBe(copiedCode)
+
+  // Touche Menu dédiée du clavier : même ouverture, Échap rend le focus.
+  await page.keyboard.press('ContextMenu')
+  await expect(copyPassword).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(rowAlpha).toBeFocused()
 })
 
 test('élément sans mot de passe ni TOTP : aucun menu contextuel', async ({ page }) => {
