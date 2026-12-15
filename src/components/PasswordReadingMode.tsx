@@ -8,10 +8,9 @@ import { cx } from '../lib/cx'
  *
  * Constat : la révélation existante (œil de la fiche, dans ItemDialog)
  * n’a aucun timer de masquage — le secret reste affiché jusqu’à fermeture.
- * Le seul délai comparable déjà réglé est l’effacement du presse-papiers,
- * dont la valeur par défaut est 30 s (DEFAULT_SETTINGS dans
- * src/lib/types.ts). Le mode lecture reprend donc ce délai par défaut,
- * sans nouveau réglage.
+ * Le délai est fourni par le parent depuis le réglage d’effacement du
+ * presse-papiers quand il est différent de 0 ; à défaut, ce délai par
+ * défaut de 30 s s’applique, sans nouveau réglage.
  */
 export const READING_MODE_AUTO_HIDE_MS = 30_000
 
@@ -19,9 +18,31 @@ export type ReadingCharKind = 'letter' | 'digit' | 'symbol'
 
 /** Classe un caractère du mot de passe pour l’affichage en lecture. */
 export function classifyReadingChar(char: string): ReadingCharKind {
-  if (/^\p{L}$/u.test(char)) return 'letter'
-  if (/^\p{Nd}$/u.test(char)) return 'digit'
+  const first = [...char][0] ?? ''
+  if (/^\p{L}$/u.test(first)) return 'letter'
+  if (/^\p{Nd}$/u.test(first)) return 'digit'
   return 'symbol'
+}
+
+/**
+ * Découpe la valeur en lecture : une tuile par grapheme (lettre combinée,
+ * emoji composé…), jamais par point de code isolé ; repli sur l’itération
+ * par points de code si Intl.Segmenter est indisponible.
+ */
+export function splitReadingChars(value: string): string[] {
+  type SegmenterCtor = new (
+    locale?: string,
+    options?: { granularity: string },
+  ) => { segment: (input: string) => Iterable<{ segment: string }> }
+  const Segmenter = (
+    Intl as unknown as { Segmenter?: SegmenterCtor }
+  ).Segmenter
+  if (typeof Segmenter === 'function') {
+    return [
+      ...new Segmenter(undefined, { granularity: 'grapheme' }).segment(value),
+    ].map((part) => part.segment)
+  }
+  return [...value]
 }
 
 /**
@@ -47,7 +68,7 @@ interface PasswordReadingModeProps {
 
 /**
  * Mode lecture d’un mot de passe, pour recopier sans erreur sur un autre
- * appareil : chaque caractère est affiché une fois, en grand et numéroté.
+ * appareil : chaque caractère (grapheme) est affiché une fois, en grand et numéroté.
  *
  * Accessibilité : les tuiles sont en aria-hidden — un lecteur d’écran qui
  * épellerait caractère par caractère serait pénible et risquerait de
@@ -128,7 +149,7 @@ export function PasswordReadingMode({
 
   if (!value) return null
 
-  const chars = [...value]
+  const chars = splitReadingChars(value)
   const counts: Record<ReadingCharKind, number> = {
     letter: 0,
     digit: 0,

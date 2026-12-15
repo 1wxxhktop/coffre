@@ -1468,6 +1468,7 @@ export function ItemDialog({
                 copied={copied}
                 facts={facts}
                 breachCheck={settings.breachCheck}
+                readingAutoHideMs={settings.clipboardClearSeconds > 0 ? settings.clipboardClearSeconds * 1000 : undefined}
                 onToggleFavorite={() => void toggleFavorite()}
                 readOnly={trashed || vault?.role === 'read'}
                 vaultReadOnly={vault?.role === 'read'}

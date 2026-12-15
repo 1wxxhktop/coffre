@@ -85,6 +85,13 @@ test.describe('U25 — lire un mot de passe sans erreur', () => {
     await openReading.click()
     await expect(panel.locator('.pw-reading__tile').first()).toBeVisible()
     await expect(panel.locator('.pw-reading__tile')).toHaveCount(6)
+    const readingBox = await panel
+      .locator('.pw-reading')
+      .evaluate((element) => ({
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }))
+    expect(readingBox.scrollWidth).toBeLessThanOrEqual(readingBox.clientWidth + 1)
     await page.setViewportSize({ width: 1280, height: 720 })
     await expect(panel.locator('.pw-reading__tile')).toHaveCount(6)
 

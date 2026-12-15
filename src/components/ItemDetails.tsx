@@ -170,6 +170,8 @@ interface ItemDetailsProps {
   onUsed?: () => void
   /** U25 : coffre verrouillé — le mode lecture se ferme immédiatement. */
   vaultLocked?: boolean
+  /** U25 : délai de masquage du mode lecture fourni par le parent (réglage presse-papiers) ; absent = défaut du composant. */
+  readingAutoHideMs?: number
 }
 
 export function ItemDetails({
@@ -204,6 +206,7 @@ export function ItemDetails({
   onPreviewAttachment,
   onUsed,
   vaultLocked = false,
+  readingAutoHideMs,
 }: ItemDetailsProps) {
   const { tt, intl } = useI18n()
   const [showWifiQr, setShowWifiQr] = useState(false)
@@ -378,6 +381,7 @@ export function ItemDetails({
             <PasswordReadingMode
               value={item.password}
               locked={vaultLocked}
+              autoHideMs={readingAutoHideMs}
               onClose={() => setReadingKey(null)}
             />
           )}
@@ -634,6 +638,7 @@ export function ItemDetails({
                         <PasswordReadingMode
                           value={item.password}
                           locked={vaultLocked}
+                          autoHideMs={readingAutoHideMs}
                           onClose={() => setReadingKey(null)}
                         />
                       )}

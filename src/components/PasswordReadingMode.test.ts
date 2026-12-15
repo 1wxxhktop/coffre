@@ -17,6 +17,7 @@ import {
   READING_MODE_AUTO_HIDE_MS,
   classifyReadingChar,
   readingCharSign,
+  splitReadingChars,
 } from './PasswordReadingMode'
 
 describe('U25 — classification des caractères du mode lecture', () => {
@@ -29,6 +30,9 @@ describe('U25 — classification des caractères du mode lecture', () => {
     expect(classifyReadingChar('!')).toBe('symbol')
     expect(classifyReadingChar('-')).toBe('symbol')
     expect(classifyReadingChar(' ')).toBe('symbol')
+    // Un grapheme combiné se classe par sa base.
+    expect(classifyReadingChar('e\u0301')).toBe('letter')
+    expect(classifyReadingChar('1\u0302')).toBe('digit')
   })
 
   it('donne à chaque classe un signe distinct, jamais la couleur seule', () => {
@@ -42,6 +46,12 @@ describe('U25 — classification des caractères du mode lecture', () => {
     expect(readingCharSign('letter')).toBe('')
     expect(readingCharSign('digit')).toBe('•')
     expect(readingCharSign('symbol')).toBe('▢')
+  })
+
+  it('découpe en graphèmes, pas en points de code isolés', () => {
+    expect(splitReadingChars('éx1!')).toHaveLength(4)
+    expect(splitReadingChars('👨‍👩‍👧a')).toEqual(['👨‍👩‍👧', 'a'])
+    expect(splitReadingChars('')).toEqual([])
   })
 })
 
@@ -106,6 +116,13 @@ describe('U25 — PasswordReadingMode', () => {
     expect(tiles[2].querySelector('.pw-reading__sign')?.textContent).toBe('•')
     expect(tiles[3].querySelector('.pw-reading__sign')?.textContent).toBe('▢')
     expect(tiles[0].querySelector('.pw-reading__sign')?.textContent).toBe('')
+  })
+
+  it('affiche un grapheme combiné en une seule tuile numérotée', () => {
+    render('e\u03011!', () => {})
+    const tiles = [...container.querySelectorAll('.pw-reading__tile')]
+    expect(tiles.map((tile) => tile.getAttribute('data-char'))).toEqual(['e\u0301', '1', '!'])
+    expect(tiles.map((tile) => tile.getAttribute('data-char-kind'))).toEqual(['letter', 'digit', 'symbol'])
   })
 
   it('ne met pas le mot de passe dans le libellé accessible et masque les tuiles aux lecteurs d’écran', () => {
