@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Clock, History, LoaderCircle, RotateCcw } from 'lucide-react'
 import { Modal } from './Modal'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -8,6 +8,7 @@ import { useToast } from '../state/ToastProvider'
 import { formatDateTime } from '../lib/settings'
 import { itemTypeLabel, type VaultItem } from '../lib/types'
 import type { ItemVersion } from '../lib/vault'
+import { diffItemVersions, type HistoryDiffEntry } from '../lib/historyDiff'
 
 interface HistoryDialogProps {
   item: VaultItem
@@ -27,6 +28,7 @@ export function HistoryDialog({ item, onClose, onRestored }: HistoryDialogProps)
   const [versions, setVersions] = useState<ItemVersion[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<ItemVersion | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -46,6 +48,36 @@ export function HistoryDialog({ item, onClose, onRestored }: HistoryDialogProps)
       cancelled = true
     }
   }, [getItemVersions, item.id])
+
+
+  const selectedVersion = useMemo(
+    () => versions?.find((version) => version.id === selectedId) ?? null,
+    [versions, selectedId],
+  )
+  const diff = useMemo(
+    () =>
+      selectedVersion ? diffItemVersions(selectedVersion.content, item) : [],
+    [selectedVersion, item],
+  )
+
+  const displayValue = (entry: HistoryDiffEntry, value: string | undefined) => {
+    if (value === undefined) return ''
+    return entry.boolean ? tt(value) : value
+  }
+
+  const secretValue = (entry: HistoryDiffEntry) => {
+    const mask = '••••••••'
+    if (entry.kind === 'added') return mask
+    if (entry.kind === 'removed') return mask
+    return `${mask} → ${mask}`
+  }
+
+
+  const diffGroups: Array<{ kind: HistoryDiffEntry['kind']; title: string }> = [
+    { kind: 'modified', title: 'Modifiés' },
+    { kind: 'added', title: 'Ajoutés' },
+    { kind: 'removed', title: 'Retirés' },
+  ]
 
   const restore = async () => {
     if (!pending) return
@@ -90,35 +122,108 @@ export function HistoryDialog({ item, onClose, onRestored }: HistoryDialogProps)
             </p>
           </div>
         ) : (
+          <>
           <ul className="history-list">
-            {versions.map((version) => (
-              <li className="history-item" key={version.id}>
-                <span className="history-item__icon">
-                  <Clock size={16} />
-                </span>
-                <span className="history-item__body">
-                  <span className="history-item__title">{version.content.title}</span>
-                  <span className="history-item__meta">
-                    {itemTypeLabel(version.content.type)} · remplacée le{' '}
-                    {formatDateTime(version.createdAt)}
-                  </span>
-                  {version.content.notes.trim() && (
-                    <span className="history-item__preview">
-                      {version.content.notes.replace(/\s+/g, ' ').trim().slice(0, 120)}
-                    </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="button button--secondary button--sm"
-                  onClick={() => setPending(version)}
+            {versions.map((version) => {
+              const selected = version.id === selectedId
+              return (
+                <li
+                  className={`history-item${selected ? ' is-selected' : ''}`}
+                  key={version.id}
                 >
-                  <RotateCcw size={14} />
-                  Restaurer
-                </button>
-              </li>
-            ))}
+                  <span className="history-item__icon">
+                    <Clock size={16} />
+                  </span>
+                  <button
+                    type="button"
+                    className="history-item__select"
+                    aria-expanded={selected}
+                    aria-label={`${tt('Différences avec l’élément actuel')} — ${version.content.title}, ${formatDateTime(version.createdAt)}`}
+                    onClick={() => setSelectedId(selected ? null : version.id)}
+                  >
+                    <span className="history-item__body">
+                      <span className="history-item__title">{version.content.title}</span>
+                      <span className="history-item__meta">
+                        {itemTypeLabel(version.content.type)} · remplacée le{' '}
+                        {formatDateTime(version.createdAt)}
+                      </span>
+                      {version.content.notes.trim() && (
+                        <span className="history-item__preview">
+                          {version.content.notes.replace(/\s+/g, ' ').trim().slice(0, 120)}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--secondary button--sm"
+                    onClick={() => setPending(version)}
+                  >
+                    <RotateCcw size={14} />
+                    Restaurer
+                  </button>
+                </li>
+              )
+            })}
           </ul>
+          {selectedVersion && (
+            <section
+              className="history-diff"
+              aria-label={tt('Différences avec l’élément actuel')}
+            >
+              <h3 className="history-diff__title">
+                {tt('Différences avec l’élément actuel')}
+                <span className="history-diff__date">
+                  {tt('version du')} {formatDateTime(selectedVersion.createdAt)}
+                </span>
+              </h3>
+              {diff.length === 0 ? (
+                <p className="history-diff__empty">
+                  {tt('Aucune différence avec l’élément actuel.')}
+                </p>
+              ) : (
+                diffGroups.map((group) => {
+                  const entries = diff.filter((entry) => entry.kind === group.kind)
+                  if (entries.length === 0) return null
+                  return (
+                    <div className="history-diff__group" key={group.kind}>
+                      <h4 className="history-diff__group-title">{tt(group.title)}</h4>
+                      <ul className="history-diff__list">
+                        {entries.map((entry) => (
+                          <li className="history-diff__entry" key={entry.key}>
+                            <span className="history-diff__label">{tt(entry.label)}</span>
+                            {entry.secret ? (
+                              <span className="history-diff__value history-diff__value--secret">
+                                {secretValue(entry)}{' '}
+                                <span className="history-diff__masked">
+                                  ({tt('valeur masquée')})
+                                </span>
+                              </span>
+                            ) : entry.kind === 'modified' ? (
+                              <span className="history-diff__value">
+                                <del>{displayValue(entry, entry.before)}</del>{' '}
+                                <span aria-hidden="true">→</span>{' '}
+                                <ins>{displayValue(entry, entry.after)}</ins>
+                              </span>
+                            ) : entry.kind === 'added' ? (
+                              <span className="history-diff__value">
+                                <ins>{displayValue(entry, entry.after)}</ins>
+                              </span>
+                            ) : (
+                              <span className="history-diff__value">
+                                <del>{displayValue(entry, entry.before)}</del>
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                })
+              )}
+            </section>
+          )}
+          </>
         )}
       </Modal>
 
