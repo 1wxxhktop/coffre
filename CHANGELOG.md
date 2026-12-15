@@ -2,6 +2,24 @@
 
 ## Non publié
 
+- Découpage de « ItemDialog.tsx », bloc historique des versions (O12, quatrième
+  tranche ; refactor mécanique, aucun changement visible) : l’état d’ouverture
+  de l’historique et le branchement du dialogue passent dans
+  « src/components/useItemHistory.ts » et
+  « src/components/ItemHistoryDialog.tsx ». La liste des versions, la
+  restauration via le VaultProvider et sa confirmation restent dans
+  « src/components/HistoryDialog.tsx », inchangé (diff vide contre
+  origin/main) : getItemVersions et restoreItemVersion gardent les
+  mêmes paramètres et le même ordre. ItemDialog reste l’orchestrateur : le
+  déclencheur « Historique » du menu « Plus d’actions » est inchangé (même
+  DOM, même classe, même libellé), le dialogue reste rendu hors du panneau
+  du menu (qui se ferme au clic extérieur), et l’application de la version
+  restaurée au brouillon est inchangée. « ItemDialog.tsx » reste à 1634 lignes :
+  les lignes déplacées y sont remplacées une pour une par les imports,
+  l’appel du hook et celui du composant — seul l’endroit du code change. Avec
+  la lecture (#228), l’édition (#229) et les pièces jointes (#233), les quatre
+  blocs nommés par la fiche O12 sont extraits. Aucun format modifié.
+
 - Site de documentation (O01) : les documents du dépôt (`README.md`,
   `CHANGELOG.md` et `docs/`) sont maintenant assemblés en un site HTML
   statique (`bun run docs:build`, voir `site/README.md`), sans JavaScript,

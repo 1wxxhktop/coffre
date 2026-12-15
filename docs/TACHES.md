@@ -367,7 +367,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
-| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | À faire | #228, #229, #233 ; tranches 1 lecture, 2 édition et 3 écriture des pièces jointes livrées en PR (refactors mécaniques sans changement visible), reste historique (tranche suivante) |
+| O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | Livré | #228, #229, #233, #236 ; tranches 1 lecture, 2 édition, 3 écriture des pièces jointes et 4 historique (refactors mécaniques sans changement visible) ; reste : aucun, ItemDialog réduit à l’orchestration des quatre blocs extraits (les autres dialogues inline subsistent) |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |
@@ -515,13 +515,6 @@ testées, et que le lecteur ne pèse rien au démarrage.
 **À faire** : chiffres et symboles distincts des lettres, par la couleur **et**
 un autre signe ; affichage en grand, caractères numérotés, pour recopier sur un
 autre appareil. Masquage automatique et au verrouillage.
-
-#### O12 — Découper `ItemDialog.tsx`
-
-**Pourquoi.** 4 669 lignes : chaque tâche de la fiche y entre en conflit.
-
-**À faire** : une PR par bloc (lecture, édition, pièces jointes, historique),
-**sans changement visible**. Les tests visuels ne doivent pas bouger.
 
 ### Piste V — Vitesse de l’application
 
