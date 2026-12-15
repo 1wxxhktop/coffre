@@ -1,10 +1,22 @@
 # S16 — Note de conception : le partage familial
 
 **Statut : note de conception uniquement (phase S16). Aucun code applicatif,
-aucun changement de format ou de protocole dans cette PR.** Elle attend la
-validation du mainteneur (§ 5, questions Q1 à Q10) avant toute implémentation.
-Les tâches S06 à S10 restent bloquées tant que ces réponses ne sont pas données
-(fiche § 5 de `docs/TACHES.md:604-610`, lignes § 4 `docs/TACHES.md:225-229`).
+aucun changement de format ou de protocole dans cette PR d’origine.** Elle
+attendait la validation du mainteneur (§ 5, questions Q1 à Q10) avant toute
+implémentation.
+
+**Mise à jour du 15 décembre 2026.** Les arbitrages Q1–Q10 ont été validés
+tels que recommandés : administrateur unique épinglé qui tranche les
+désaccords, catégorie déclarative manuelle sans date de naissance ni
+transitions automatiques, enfant en lecture stricte par défaut, adolescent
+en `write` pouvant partager ponctuellement (`read` ne le peut pas, tranche
+S07), rotation de clé systématique dans le guidage « appareil perdu »
+(tranche S09), contact d’urgence de l’enfant en Shamir 2/3 si deux parents
+sinon parent unique (tranche S10), granularité coffre entier + partage
+ponctuel, option A sans format v5, deux coffres par enfant (personnel +
+familial), lecture familiale sur toutes les surfaces dès la v1. La tranche 1
+(S06, § 4) est implémentée dans la PR #235 ; les tranches S07 à S10 restent
+des fiches distinctes, hors de cette PR.
 
 Ancrage : relevés du 14 décembre 2026 sur `origin/main` au commit `22eb0bd`
 (merge de la PR #231). Les références sont des `fichier:ligne` vérifiés par
@@ -549,6 +561,16 @@ Chaque tranche = une PR testable, dans sa piste, sans toucher aux autres.
   champ inconnu préservé ; lien créé seulement par l’administrateur
   épinglé) ; parcours e2e headless (deux fichiers, création du lien, badge
   visible) ; `bun run lint` vert ; format toujours v4 (test de version).
+- Réalité du code (tranche 1, PR #235) : la préservation des champs inconnus
+  a dû couvrir aussi le renommage de coffre, qui reconstruisait les
+  métadonnées au seul nom, et l’import d’un bundle complet, qui reconstruit
+  les métadonnées locales. Ce dernier reprend les liens déclarés par
+  l’expéditeur quand le parent est l’administrateur du paquet et l’enfant un
+  membre du paquet (premier import et adoption d’un paquet plus récent) —
+  toujours déclaratif, jamais une source de permission. Un import par le
+  seul paquet de clé (v1 inchangé) ne porte pas de lien : le membre importé
+  ne voit alors le badge qu’après un import complet. Aucune autre partie du
+  découpage n’est amendée ; S07–S10 restent nommées ci-dessous.
 
 ### S07 — Rôles, promotion et rétrogradation
 
@@ -669,4 +691,5 @@ d’administrateurs, ni l’existence d’un âge stocké, ni le sort du format 
 ce sont les décisions Q1, Q2 et Q8. Tant qu’elles ne sont pas données,
 S06–S10 restent bloquées et **aucune implémentation ne commence** — c’est
 l’objet de la fiche S16 (« S06 à S10 ne commencent qu’après cette décision »,
-`docs/TACHES.md:604-610`).
+`docs/TACHES.md:604-610`). (Décisions données le 15 décembre 2026 : voir la
+mise à jour en tête de note ; la tranche 1 est la PR #235.)

@@ -2033,6 +2033,21 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   au contact d’urgence ;
 - les rôles `read`/`write` sont signés par Ed25519 sur une chaîne canonique
   incluant le coffre, le membre, le rôle, la date et l’émetteur ;
+- les liens familiaux (S06, tranche 1) sont une convention déclarative dans
+  les mêmes métadonnées chiffrées du coffre (`familyLinks` : empreinte du
+  parent administrateur épinglé, empreinte de l’enfant, catégorie manuelle
+  enfant/adolescent/adulte, date de déclaration), créés par le seul
+  administrateur épinglé. Ni date de naissance, ni transition automatique,
+  ni droit supplémentaire : seul le rôle `read`/`write` signé du paquet
+  compte (un enfant est déclaré en `read`). Le client actuel préserve les
+  champs inconnus des métadonnées à chaque réécriture (renommage, liste des
+  membres, rotation) et réduit les liens aux membres actuels ; un ancien
+  client peut encore perdre ces liens en réécrivant les métadonnées, sans
+  autre effet que la perte de badges déclaratifs. Un bundle complet peut
+  porter les liens déclarés par l’expéditeur (parent égal à l’administrateur
+  du paquet, enfant membre du paquet) dans les métadonnées déjà chiffrées
+  qu’il contient : format du fichier toujours v4, paquet et bundle toujours
+  v1, aucun nouvel appel réseau ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le

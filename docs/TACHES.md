@@ -222,7 +222,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
 | S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | À faire | PR #232 (brouillon) ; note de conception, en attente des réponses Q1–Q10 du mainteneur |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M | À faire | — |
-| S06 | Coffres partagés famille | P1 | — | L | Bloqué | Attend S16 |
+| S06 | Coffres partagés famille | P1 | — | L | À faire | Tranche 1 (socle déclaratif, option A) : PR #235 (brouillon) ; reste : S07 rôles et promotion signée, S08 invitations QR/fichier, S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
 | S07 | Rôles et permissions | P1 | — | L | Bloqué | Attend S16 |
 | S08 | Invitations par fichier/QR/lien | P1 | — | M | Bloqué | Attend S16 |
 | S09 | Révocation et rotation de clé | P1 | — | L | Bloqué | Attend S16 |

@@ -2,6 +2,20 @@
 
 ## Non publié
 
+- Socle familial déclaratif (S06, tranche 1 ; option A de
+  `docs/S16-PARTAGE-FAMILIAL.md`) : l’administrateur épinglé d’un coffre
+  partagé peut déclarer un lien familial vers un membre (catégorie manuelle
+  enfant / adolescent / adulte, sans date de naissance ni transition
+  automatique), visible en badge « Famille · … » dans Réglages → Sécurité.
+  Le lien vit dans les métadonnées chiffrées existantes du coffre
+  (`familyLinks`), préservées à chaque réécriture ; il ne donne aucun
+  droit — seul le rôle signé du paquet compte, et un enfant reste en lecture
+  seule. Un bundle complet peut porter ces liens chez le membre qui
+  l’importe. Format `.coffre` toujours v4, paquet et bundle toujours v1.
+  Reste, hors de cette tranche : rôles et promotion signée (S07),
+  invitations QR/fichier (S08), guidage de révocation et d’appareil perdu
+  (S09), contact d’urgence familial (S10).
+
 - Site de documentation (O01) : les documents du dépôt (`README.md`,
   `CHANGELOG.md` et `docs/`) sont maintenant assemblés en un site HTML
   statique (`bun run docs:build`, voir `site/README.md`), sans JavaScript,
