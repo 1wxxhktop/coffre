@@ -3,6 +3,10 @@ import { X } from 'lucide-react'
 import { useI18n } from '../state/I18nProvider'
 import { cx } from '../lib/cx'
 
+import { splitReadingChars } from '../lib/readingChars'
+
+export { splitReadingChars }
+
 /**
  * U25 : délai de masquage automatique du mode lecture.
  *
@@ -22,27 +26,6 @@ export function classifyReadingChar(char: string): ReadingCharKind {
   if (/^\p{L}$/u.test(first)) return 'letter'
   if (/^\p{Nd}$/u.test(first)) return 'digit'
   return 'symbol'
-}
-
-/**
- * Découpe la valeur en lecture : une tuile par grapheme (lettre combinée,
- * emoji composé…), jamais par point de code isolé ; repli sur l’itération
- * par points de code si Intl.Segmenter est indisponible.
- */
-export function splitReadingChars(value: string): string[] {
-  type SegmenterCtor = new (
-    locale?: string,
-    options?: { granularity: string },
-  ) => { segment: (input: string) => Iterable<{ segment: string }> }
-  const Segmenter = (
-    Intl as unknown as { Segmenter?: SegmenterCtor }
-  ).Segmenter
-  if (typeof Segmenter === 'function') {
-    return [
-      ...new Segmenter(undefined, { granularity: 'grapheme' }).segment(value),
-    ].map((part) => part.segment)
-  }
-  return [...value]
 }
 
 /**
