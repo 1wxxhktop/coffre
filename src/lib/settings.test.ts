@@ -182,3 +182,20 @@ describe('préférences de mise à jour', () => {
     expect(settings.updateLastCheckAt).toBeNull()
   })
 })
+
+describe('alerte mot de passe + 2FA au même endroit (P21)', () => {
+  it('est désactivée par défaut (ancien réglage absent)', () => {
+    stubSettings({})
+    expect(loadSettings().passwordTotpColocationAlert).toBe(false)
+  })
+
+  it('reprend une activation explicite', () => {
+    stubSettings({ passwordTotpColocationAlert: true })
+    expect(loadSettings().passwordTotpColocationAlert).toBe(true)
+  })
+
+  it('retombe sur désactivé pour une valeur non booléenne', () => {
+    stubSettings({ passwordTotpColocationAlert: 'oui' })
+    expect(loadSettings().passwordTotpColocationAlert).toBe(false)
+  })
+})
