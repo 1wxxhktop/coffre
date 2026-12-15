@@ -40,6 +40,17 @@
  * (mesures locales 384 901 o bruts / 108 031 o gzip sur le principal,
  * totaux 1 121 931 o / 324 031 o) — seuils relevés à 1096/317/376/106 Kio.
 
+ * Correctif P22 du 15 décembre 2026 (processus O11) : la Public Suffix
+ * List complète (10 600 règles) part dans un chunk paresseux séparé
+ * (225 148 o, hors premier écran mesuré ici) ; seul l'algorithme PSL et le
+ * repli réduit élargi restent dans le principal, dont le brut baisse
+ * (384 678 o mesurés contre 384 901 o avant P22, le jeu codé en dur de
+ * domains.ts ayant disparu). Le total premier écran brut passe malgré
+ * tout à 1 123 197 o (mesure locale avant P22 : 1 121 931 o), au-dessus
+ * du seuil S10 de 1 122 304 o : totalBrut relevé de 1096 à 1097 Kio
+ * (1 123 328 o), au plus juste au-dessus de la mesure. Les trois autres
+ * seuils sont inchangés et vérifiés (gzip total 324 433 o / 324 608 o).
+ *
  * Correctif du 15 décembre 2026 (P21, processus O11) : l’alerte mot de passe
  * + code 2FA et le déplacement du code (PR #242) portent le plus gros JS brut
  * mesuré à 379 656 o en build local, identique au run CI 49469378945
@@ -67,7 +78,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1096,
+  totalBrut: 1097,
   totalGzip: 317,
   principalBrut: 376,
   principalGzip: 106,
