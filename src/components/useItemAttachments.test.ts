@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AttachmentMeta, VaultItem } from '../lib/types'
-import { useItemAttachments } from './useItemAttachments'
+import { readFileInChunks, useItemAttachments } from './useItemAttachments'
 
 /**
  * O12, tranche 3 — le hook des pièces jointes extrait d’ItemDialog garde
@@ -69,14 +69,22 @@ function makeDeps(overrides: Partial<Deps> = {}): Deps {
     setCurrent: vi.fn(),
     setDraft: vi.fn(),
     addAttachment: vi.fn(
-      async (item: VaultItem, file: File): Promise<VaultItem> => ({
+      async (
+        item: VaultItem,
+        input: { name: string; mime: string; bytes: Uint8Array },
+      ): Promise<VaultItem> => ({
         ...item,
         attachments: [
           ...item.attachments,
-          attachment({ id: file.name, name: file.name, size: file.size }),
+          attachment({
+            id: input.name,
+            name: input.name,
+            mime: input.mime,
+            size: input.bytes.length,
+          }),
         ],
       }),
-    ),
+    ) as unknown as Deps['addAttachment'],
     removeAttachment: vi.fn(
       async (item: VaultItem, attachmentId: string): Promise<VaultItem> => ({
         ...item,
@@ -99,6 +107,30 @@ function makeDeps(overrides: Partial<Deps> = {}): Deps {
 
 function fileList(...files: File[]): FileList {
   return files as unknown as FileList
+}
+
+/** Fichier factice dont le flux est piloté par le test, morceau par morceau. */
+function streamedFile(name: string, total: number) {
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null
+  const flux = new ReadableStream<Uint8Array>({
+    start(scontroller) {
+      controller = scontroller
+    },
+  })
+  const file = new File([], name, { type: 'application/octet-stream' })
+  Object.defineProperty(file, 'size', { value: total })
+  Object.assign(file, { stream: () => flux })
+  return {
+    file,
+    push: (chunk: Uint8Array) => controller!.enqueue(chunk),
+    close: () => controller!.close(),
+  }
+}
+
+async function flush() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
 }
 
 beforeEach(() => {
@@ -155,15 +187,18 @@ describe('useItemAttachments — ajout et bornes', () => {
     expect(api!.attachmentBusy).toBe(false)
   })
 
-  it('refuse au-delà de 5 Mo, au-delà de 10 pièces et au-delà de 25 Mo au total', async () => {
+  it('refuse au-delà de 25 Mo par fichier, au-delà de 10 pièces et au-delà de 100 Mo au total, sans lire le fichier refusé', async () => {
     const tooBig = makeDeps()
     const hookBig = await mount(tooBig)
+    const gros = new File([new Uint8Array(25 * 1024 * 1024 + 1)], 'gros.bin')
+    const lire = vi.spyOn(gros, 'arrayBuffer')
     await act(async () => {
-      await hookBig.uploadAttachments(
-        fileList(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'gros.bin')),
-      )
+      await hookBig.uploadAttachments(fileList(gros))
     })
-    expect(api!.attachmentError).toBe('« gros.bin » dépasse la limite de 5 Mo.')
+    expect(api!.attachmentError).toBe('« gros.bin » dépasse la limite de 25 Mo.')
+    // Refus sur File.size (métadonnée) : aucune lecture du contenu.
+    expect(lire).not.toHaveBeenCalled()
+    expect(tooBig.addAttachment).not.toHaveBeenCalled()
     await act(async () => root!.unmount())
     root = null
 
@@ -182,16 +217,38 @@ describe('useItemAttachments — ajout et bornes', () => {
     root = null
 
     const total = makeDeps({
-      current: itemWith([attachment({ size: 25 * 1024 * 1024 })]),
+      current: itemWith([attachment({ size: 100 * 1024 * 1024 })]),
     })
     const hookTotal = await mount(total)
     await act(async () => {
       await hookTotal.uploadAttachments(fileList(new File(['x'], 'x.txt')))
     })
     expect(api!.attachmentError).toBe(
-      'Les pièces jointes de cet élément dépasseraient 25 Mo.',
+      'Les pièces jointes de cet élément dépasseraient 100 Mo.',
     )
     expect(total.addAttachment).not.toHaveBeenCalled()
+  })
+
+  it('accepte un fichier de plus de 5 Mo, sous la nouvelle limite', async () => {
+    const deps = makeDeps()
+    const hook = await mount(deps)
+    const contenu = new Uint8Array(6 * 1024 * 1024)
+    contenu[0] = 7
+    contenu[contenu.length - 1] = 9
+    await act(async () => {
+      await hook.uploadAttachments(
+        fileList(new File([contenu], 'scan.bin', { type: 'application/octet-stream' })),
+      )
+    })
+    expect(api!.attachmentError).toBeNull()
+    const add = deps.addAttachment as ReturnType<typeof vi.fn>
+    expect(add).toHaveBeenCalledTimes(1)
+    const input = add.mock.calls[0][1] as { name: string; bytes: Uint8Array }
+    expect(input.name).toBe('scan.bin')
+    expect(input.bytes).toHaveLength(contenu.length)
+    expect(input.bytes[0]).toBe(7)
+    expect(input.bytes[input.bytes.length - 1]).toBe(9)
+    expect(api!.attachmentProgress).toBeNull()
   })
 
   it('ne fait rien sans élément courant ni fichier', async () => {
@@ -203,6 +260,118 @@ describe('useItemAttachments — ajout et bornes', () => {
     })
     expect(deps.addAttachment).not.toHaveBeenCalled()
     expect(api!.attachmentBusy).toBe(false)
+  })
+})
+
+describe('useItemAttachments — lecture en morceaux, progression et annulation', () => {
+  it('affiche la progression pendant la lecture en flux et ajoute la pièce entière', async () => {
+    const deps = makeDeps()
+    const hook = await mount(deps)
+    const first = new Uint8Array(4)
+    first.fill(1)
+    const second = new Uint8Array(4)
+    second.fill(2)
+    const { file, push, close } = streamedFile('morceaux.bin', 8)
+
+    let upload: Promise<void> | undefined
+    await act(async () => {
+      upload = hook.uploadAttachments(fileList(file))
+    })
+    push(first)
+    await flush()
+    expect(api!.attachmentProgress).toEqual({
+      name: 'morceaux.bin',
+      loaded: 4,
+      total: 8,
+    })
+    push(second)
+    close()
+    await act(async () => {
+      await upload
+    })
+    expect(api!.attachmentError).toBeNull()
+    expect(api!.attachmentProgress).toBeNull()
+    const add = deps.addAttachment as ReturnType<typeof vi.fn>
+    expect(add).toHaveBeenCalledTimes(1)
+    const input = add.mock.calls[0][1] as { bytes: Uint8Array }
+    expect([...input.bytes]).toEqual([1, 1, 1, 1, 2, 2, 2, 2])
+  })
+
+  it('annule sans créer de pièce partielle ni toucher à l’historique', async () => {
+    const deps = makeDeps()
+    const hook = await mount(deps)
+    const { file, push } = streamedFile('lent.bin', 8)
+
+    let upload: Promise<void> | undefined
+    await act(async () => {
+      upload = hook.uploadAttachments(fileList(file))
+    })
+    push(new Uint8Array(4))
+    await flush()
+    expect(api!.attachmentProgress).toEqual({
+      name: 'lent.bin',
+      loaded: 4,
+      total: 8,
+    })
+    await act(async () => {
+      api!.cancelAttachmentUpload()
+    })
+    await act(async () => {
+      await upload
+    })
+    expect(deps.addAttachment).not.toHaveBeenCalled()
+    expect(deps.setCurrent).not.toHaveBeenCalled()
+    expect(deps.setDraft).not.toHaveBeenCalled()
+    expect(api!.attachmentProgress).toBeNull()
+    expect(api!.attachmentBusy).toBe(false)
+    expect(api!.attachmentError).toBeNull()
+  })
+})
+
+describe('readFileInChunks', () => {
+  it('assemble les morceaux du flux sans lecture d’un bloc', async () => {
+    const { file, push, close } = streamedFile('assemble.bin', 6)
+    const progresses: Array<[number, number]> = []
+    const lecture = readFileInChunks(file, {
+      onProgress: (loaded, total) => progresses.push([loaded, total]),
+    })
+    push(new Uint8Array([1, 2]))
+    push(new Uint8Array([3, 4, 5]))
+    push(new Uint8Array([6]))
+    close()
+    const bytes = await lecture
+    expect([...bytes]).toEqual([1, 2, 3, 4, 5, 6])
+    expect(progresses).toEqual([
+      [2, 6],
+      [5, 6],
+      [6, 6],
+    ])
+  })
+
+  it('repli par tranches bornées quand stream() est indisponible', async () => {
+    const contenu = new Uint8Array(2_500_000)
+    contenu[contenu.length - 1] = 42
+    const file = new File([contenu], 'tranches.bin')
+    Object.assign(file, { stream: undefined })
+    const progresses: number[] = []
+    const bytes = await readFileInChunks(file, {
+      chunkBytes: 1024 * 1024,
+      onProgress: (loaded) => progresses.push(loaded),
+    })
+    expect(bytes).toHaveLength(contenu.length)
+    expect(bytes[bytes.length - 1]).toBe(42)
+    expect(progresses.length).toBeGreaterThanOrEqual(3)
+    expect(progresses[progresses.length - 1]).toBe(contenu.length)
+  })
+
+  it('rejette en AbortError dès l’annulation, sans renvoyer de tampon partiel', async () => {
+    const { file, push } = streamedFile('annule.bin', 8)
+    const controller = new AbortController()
+    const lecture = readFileInChunks(file, { signal: controller.signal })
+    push(new Uint8Array(4))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    controller.abort()
+    await expect(lecture).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
 

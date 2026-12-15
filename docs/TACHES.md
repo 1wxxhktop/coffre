@@ -622,6 +622,61 @@ portent des secrets : petites PR, tests d’abord.
 Les deux touchent probablement au format. Une note commune d’abord : besoin réel
 face aux étiquettes existantes, migration, anciennes versions, synchronisation.
 
+#### C06 — Limites de pièces jointes augmentées + streaming UI
+
+**État des lieux (vérifié au commit de départ fb7be29).** Les constantes
+existent déjà en un seul endroit (src/lib/types.ts : 5 Mo par fichier,
+10 pièces par élément, 25 Mo par élément, 50 Mo par coffre), mais les
+messages « 5 Mo », « 25 Mo » et « 50 Mo » sont recopiés en dur à chaque
+contrôle (vault.ts, VaultProvider.tsx, useItemAttachments.ts,
+onePassword.ts) et dans docs/SECURITY.md / README.md. La lecture
+d’un fichier ajouté se fait d’un bloc : VaultProvider appelle
+file.arrayBuffer() complet, puis vault.ts scelle les octets
+(sealBytes) et les encode en base64. Le stockage inline est donc
+borné par construction : chaque pièce vit dans le fichier .coffre
+lui-même (EncryptedAttachmentRecord.data, base64, environ 4/3 de la
+taille claire), le fichier entier est relu et réécrit à chaque
+mutation. Le desktop possède en parallèle un chemin blob natif déjà
+en flux, chiffré par Rust hors du fichier (blobStore.ts, bouton
+« Document volumineux ») ; il ne concerne pas l’ajout par sélecteur de
+fichier du web/PWA et n’est pas modifié ici. Aucun format .coffre
+ne change : les anciennes pièces restent relues à l’identique.
+
+**Limites retenues.** 25 Mo par fichier, 10 pièces par élément
+(inchangé), 100 Mo par élément, 100 Mo par coffre (pièces inline).
+Justification : le plafond par fichier et par élément relève l’ordre
+de grandeur demandé (un scan, une photo ou un PDF courant < 25 Mo) ;
+le plafond par coffre est doublé, pas quintuplé, car le fichier
+sérialisé est déjà plafonné à 100 Mo côté synchronisation
+(MAX_SYNC_FILE_BYTES, MAX_WEB_SYNC_BYTES) et 100 Mo de clair
+inline font environ 133 Mo de base64 — un plafond coffre de 250 Mo
+produirait un .coffre insynchronisable et chargé entièrement en
+mémoire. Les constantes restent définies une seule fois dans
+types.ts, avec des messages construits depuis elles (plus aucun
+« 5 Mo / 25 Mo / 50 Mo » en dur dans le code des contrôles).
+
+**Streaming UI.** useItemAttachments lit le fichier par morceaux
+avant tout appel au coffre : File.stream() quand il est disponible,
+repli par tranches (Blob.slice + arrayBuffer borné, 1 Mio) sinon.
+Les morceaux sont copiés dans un tampon unique préalloué à la taille
+annoncée (File.size), jamais concaténés par copies répétées.
+Progression affichée dans la section des pièces jointes, annulation
+possible (AbortController) : en cas d’annulation ou d’échec, aucun
+appel d’ajout n’a eu lieu, aucune métadonnée partielle n’est créée et
+l’historique du coffre est inchangé. Le refus au-dessus des limites
+se fait sur la métadonnée File.size, avant toute lecture. Limite
+honnête : vault.ts continue de recevoir le tableau complet et de
+sceller en une fois (API bytes inchangée, format inchangé), donc le
+pic mémoire reste dominé par le stockage inline et la réécriture du
+fichier entier ; le streaming supprime la lecture d’un bloc et les
+copies répétées côté interface, pas le coût du modèle inline.
+
+**Terminé quand** un fichier de plus de 5 Mo (et sous 25 Mo) s’ajoute
+et se relit intégralement après réouverture, un fichier au-dessus de
+25 Mo est refusé sans lecture, une annulation ne laisse aucune pièce
+partielle, et les suites pièces jointes existantes restent vertes aux
+nouveaux seuils.
+
 ### Reprises des anciens plans et des audits
 
 #### P21 — Code 2FA et mot de passe au même endroit
