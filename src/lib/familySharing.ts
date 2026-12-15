@@ -143,3 +143,69 @@ export function applyFamilyCategoryChange(
       : link,
   )
 }
+
+/**
+ * Retrait familial guidé (S09, docs/S16-PARTAGE-FAMILIAL.md §2.6, §2.8
+ * et §4). Deux intentions distinctes empruntent le même chemin technique
+ * existant (révocation par l’administrateur épinglé + rotation de clé du
+ * coffre familial, §1.4 de la note) : « appareil perdu » (compromis
+ * possible, rotation systématique — arbitrage Q5 validé — puis
+ * ré-invitation de la nouvelle identité par les flux QR/fichier S08) et
+ * « retirer un membre » (même révocation et rotation, sans ré-invitation).
+ * La distinction est l’intention affichée et le pas de ré-invitation ;
+ * aucun nouveau protocole. L’administrateur seul exécute le retrait
+ * (garde du provider), jamais sur lui-même.
+ */
+export type FamilyRemovalKind = 'lost-device' | 'remove-member'
+
+/**
+ * Les cinq limites de ce que le retrait ne peut pas reprendre (note §2.8,
+ * textes repris tels quels, hors formatage Markdown). L’écran de retrait
+ * les affiche avant toute confirmation explicite.
+ */
+export const FAMILY_REVOCATION_LIMITS: readonly string[] = [
+  'Les contenus déjà reçus restent lisibles par l’ancien membre : il a l’ancienne clé du coffre et ses copies des éléments, pièces jointes et versions reçus avant la rotation. La rotation protège les écritures futures seulement (`docs/SECURITY.md:2012-2015`).',
+  'Ce qui a été lu, copié, photographié ou exporté en clair ne revient pas. Aucune révocation ne les efface sur l’appareil de l’ancien membre.',
+  'Les bundles déjà déposés dans le dossier de sync restent importables par les membres restants tant qu’ils y sont ; retirer le fichier du dossier est un geste manuel hors Coffre.',
+  'Les métadonnées de famille (`familyLinks`) déjà lues par l’ancien membre (catégories, empreintes) restent connues de lui.',
+  'L’identité de partage de l’ancien membre n’est pas « désactivée » chez elle : son fichier personnel continue de s’ouvrir ; seule la clé du coffre familial a changé. Si l’on révoque pour compromission, il faut aussi considérer les secrets familiaux déjà lus comme exposés.',
+]
+
+export interface FamilyRemovalGuidance {
+  kind: FamilyRemovalKind
+  title: string
+  intro: string
+  confirmLabel: string
+  /** Les deux guidages tournent la clé du coffre familial (Q5). */
+  rotateKey: boolean
+  /** Seul « appareil perdu » propose la ré-invitation du membre (S08). */
+  reinviteMember: boolean
+}
+
+const FAMILY_REMOVAL_GUIDANCES: Record<FamilyRemovalKind, FamilyRemovalGuidance> = {
+  'lost-device': {
+    kind: 'lost-device',
+    title: 'Appareil perdu',
+    intro:
+      'L’appareil de ce membre est perdu ou volé. Révoquez son ancienne identité et tournez la clé du coffre familial, puis ré-invitez le membre depuis son nouvel appareil.',
+    confirmLabel: 'Révoquer, tourner la clé et préparer la ré-invitation',
+    rotateKey: true,
+    reinviteMember: true,
+  },
+  'remove-member': {
+    kind: 'remove-member',
+    title: 'Retirer un membre',
+    intro:
+      'Ce membre doit quitter le coffre familial. Révoquez son identité et tournez la clé du coffre familial, sans ré-invitation.',
+    confirmLabel: 'Révoquer et tourner la clé',
+    rotateKey: true,
+    reinviteMember: false,
+  },
+}
+
+/** Guidage affiché pour un retrait familial (titres traduits par l’UI). */
+export function familyRemovalGuidance(
+  kind: FamilyRemovalKind,
+): FamilyRemovalGuidance {
+  return FAMILY_REMOVAL_GUIDANCES[kind]
+}

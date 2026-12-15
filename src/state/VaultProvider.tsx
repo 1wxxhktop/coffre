@@ -343,11 +343,17 @@ interface VaultContextValue extends ProviderState {
   syncSharedVault: (vaultId: string) => Promise<SharedSyncReport>
   /** État local de synchronisation d’un coffre partagé. */
   getSharedSyncStatus: (vaultId: string) => SharedSyncConfig | null
-  /** Révoque un membre et renvoie le nouveau paquet pour les restants. */
+  /**
+   * Révoque un membre (administrateur épinglé seul, jamais sur lui-même) :
+   * tourne la clé du coffre familial et renvoie le nouveau paquet ainsi que
+   * le bundle complet signé pour les membres restants (S09, mêmes chemins
+   * que la promotion S07). Le lien familial du membre révoqué est retiré
+   * par le filtrage des métadonnées aux membres restants.
+   */
   revokeSharingMember: (
     vaultId: string,
     memberFingerprint: string,
-  ) => Promise<SharedVaultPackage>
+  ) => Promise<{ package: SharedVaultPackage; bundle: SharedVaultBundle }>
   /** Lit l’enveloppe d’accès d’urgence du fichier. */
   getEmergencyAccess: () => EmergencyAccessRecord | null
   /** Crée ou remplace l’enveloppe d’accès d’urgence. */
@@ -1796,9 +1802,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           identity.fingerprint,
           pkg,
         )
+        const bundle = await signSharedVaultBundle(
+          createSharedVaultBundle(file, vaultId, pkg),
+          identity,
+        )
         const signed = await persist(current.file, file)
         apply((previous) => ({ ...previous, file: signed }))
-        return pkg
+        return { package: pkg, bundle }
       }),
     [apply, enqueue, persist],
   )
