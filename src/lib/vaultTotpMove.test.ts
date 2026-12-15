@@ -102,6 +102,52 @@ describe('P21 — déplacement du seul code 2FA vers un autre coffre', () => {
     ).rejects.toBeInstanceOf(VaultValidationError)
   })
 
+  it('refuse le déplacement depuis un coffre source en lecture seule, sans changer le fichier d’origine', async () => {
+    const { opened, second, created } = await setup()
+    opened.session.setVaultRole(created.item.vaultId, 'read')
+    const before = JSON.stringify(created.file)
+    await expect(
+      moveTotpToVault(
+        created.file,
+        opened.session,
+        created.item as LoginItem,
+        second.vault.id,
+      ),
+    ).rejects.toBeInstanceOf(VaultValidationError)
+    await expect(
+      moveTotpToVault(
+        created.file,
+        opened.session,
+        created.item as LoginItem,
+        second.vault.id,
+      ),
+    ).rejects.toThrow(/lecture seule/)
+    expect(JSON.stringify(created.file)).toBe(before)
+  })
+
+  it('refuse le déplacement vers un coffre cible en lecture seule, sans changer le fichier d’origine', async () => {
+    const { opened, second, created } = await setup()
+    opened.session.setVaultRole(second.vault.id, 'read')
+    const before = JSON.stringify(created.file)
+    await expect(
+      moveTotpToVault(
+        created.file,
+        opened.session,
+        created.item as LoginItem,
+        second.vault.id,
+      ),
+    ).rejects.toBeInstanceOf(VaultValidationError)
+    await expect(
+      moveTotpToVault(
+        created.file,
+        opened.session,
+        created.item as LoginItem,
+        second.vault.id,
+      ),
+    ).rejects.toThrow(/lecture seule/)
+    expect(JSON.stringify(created.file)).toBe(before)
+  })
+
   it('refuse une connexion sans secret TOTP à déplacer', async () => {
     const { opened, second, created } = await setup('')
     await expect(

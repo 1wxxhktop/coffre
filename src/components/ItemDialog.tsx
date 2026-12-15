@@ -1485,7 +1485,10 @@ export function ItemDialog({
                 breachCheck={settings.breachCheck}
                 passwordTotpColocationAlert={settings.passwordTotpColocationAlert}
                 otherVaults={vaults
-                  .filter((candidate) => candidate.id !== current?.vaultId)
+                  .filter(
+                    (candidate) =>
+                      candidate.id !== current?.vaultId && candidate.role !== 'read',
+                  )
                   .map((candidate) => ({ id: candidate.id, name: candidate.name }))}
                 onMoveTotpToVault={moveTotpToVaultForItem}
                 readingAutoHideMs={settings.clipboardClearSeconds > 0 ? settings.clipboardClearSeconds * 1000 : undefined}

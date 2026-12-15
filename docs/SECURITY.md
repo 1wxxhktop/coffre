@@ -1403,10 +1403,12 @@ change pas.
   confirmation, les libellés de résultat ni les journaux, et les erreurs
   restent génériques.
 - Après le déplacement, le remplissage du code 2FA de l’extension retrouve
-  l’élément cible par domaine : les résumés transmis au pont incluent toutes
-  les connexions du fichier déverrouillé, sans condition de mot de passe ni
-  de coffre. Le remplissage combiné mot de passe + code depuis deux éléments
-  en une seule action n’existe pas (reste nommé dans le suivi).
+  l’élément cible par domaine : les résumés transmis au pont incluent les
+  connexions du fichier déverrouillé sans filtre mot de passe ni coffre,
+  dans la limite des 50 résultats existants du pont (`searchLogins`,
+  `EXTENSION_MAX_RESULTS`). Le remplissage combiné mot de passe + code
+  depuis deux éléments en une seule action n’existe pas (reste nommé dans
+  le suivi).
 
 ### 2.13 Rappels d’échéance
 
