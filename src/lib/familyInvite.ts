@@ -55,6 +55,29 @@ function fromBase64Url(value: string): string {
   }
 }
 
+/** Décode une clé publique (base64 standard ou base64url) en octets, ou null. */
+function decodePublicKey(value: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) return null
+  const unpadded = value.replace(/=+$/, '')
+  if (unpadded.length % 4 === 1) return null
+  const base64 = unpadded.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+  try {
+    return fromBase64(padded)
+  } catch {
+    return null
+  }
+}
+
+function assertPublicKeyLengths(identity: PublicSharingIdentity): void {
+  const encryption = decodePublicKey(identity.encryptionPublicKey)
+  const signing = decodePublicKey(identity.signingPublicKey)
+  // X25519 : 32 octets bruts ; Ed25519 : 44 octets SPKI (12 d’en-tête + 32 bruts).
+  if (!encryption || encryption.length !== 32 || !signing || signing.length !== 44) {
+    throw new Error('Payload d’invitation invalide : clé publique invalide')
+  }
+}
+
 /**
  * Encode une identité publique en payload QR patient (v1). L’identité est
  * d’abord revérifiée (empreinte recalculée) : un payload incohérent n’est
@@ -64,6 +87,7 @@ export async function createFamilyInvitePayload(
   identity: PublicSharingIdentity,
 ): Promise<string> {
   const valid = await parsePublicSharingIdentity(identity)
+  assertPublicKeyLengths(valid)
   const json = JSON.stringify({
     encryptionPublicKey: valid.encryptionPublicKey,
     signingPublicKey: valid.signingPublicKey,
@@ -75,8 +99,10 @@ export async function createFamilyInvitePayload(
 /**
  * Lit un payload QR d’identité publique. Refuse : préfixe absent, version
  * inconnue, base64 ou JSON invalide, forme non conforme (tout champ hors
- * les trois champs publics — notamment un champ secret — est refusé) et
- * empreinte incohérente avec les clés publiques.
+ * les trois champs publics — notamment un champ secret — est refusé),
+ * empreinte incohérente avec les clés publiques ou clé publique dont la
+ * longueur décodée n’est pas celle attendue (X25519 32 octets, Ed25519
+ * SPKI 44 octets).
  */
 export async function parseFamilyInvitePayload(
   text: string,
@@ -109,8 +135,11 @@ export async function parseFamilyInvitePayload(
       throw new Error('Payload d’invitation invalide')
     }
   }
-  // Recalcule l’empreinte depuis les clés publiques et exige l’égalité.
-  return parsePublicSharingIdentity(record)
+  // Recalcule l’empreinte depuis les clés publiques et exige l’égalité,
+  // puis la longueur décodée de chaque clé publique.
+  const valid = await parsePublicSharingIdentity(record)
+  assertPublicKeyLengths(valid)
+  return valid
 }
 
 /**
@@ -122,6 +151,3 @@ export function familyInviteFilename(vaultId: string): string {
   return `invitation-${safe}.coffre-invite`
 }
 
-export function isFamilyInviteFilename(name: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]*\.coffre-invite$/.test(name)
-}

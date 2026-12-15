@@ -8,7 +8,6 @@ import {
   createFamilyInvitePayload,
   FAMILY_INVITE_PREFIX,
   familyInviteFilename,
-  isFamilyInviteFilename,
   parseFamilyInvitePayload,
 } from './familyInvite'
 import {
@@ -96,6 +95,16 @@ describe('payload d’invitation familial (S08)', () => {
     await expect(parseFamilyInvitePayload(withSecret)).rejects.toThrow()
   })
 
+  it('clés publiques arbitraires refusées malgré une empreinte cohérente', async () => {
+    const fakeFingerprint = await sharingFingerprint('A', 'B')
+    const forged = encodePayload({
+      encryptionPublicKey: 'A',
+      signingPublicKey: 'B',
+      fingerprint: fakeFingerprint,
+    })
+    await expect(parseFamilyInvitePayload(forged)).rejects.toThrow(/clé publique/)
+  })
+
   it('la création refuse une identité publique incohérente', async () => {
     const child = await generateSharingIdentity()
     const pub = publicSharingIdentity(child)
@@ -114,8 +123,5 @@ describe('fichier .coffre-invite (S08)', () => {
     expect(name.endsWith('.coffre-invite')).toBe(true)
     expect(name).not.toContain('/')
     expect(name).not.toContain('\\')
-    expect(isFamilyInviteFilename(name)).toBe(true)
-    expect(isFamilyInviteFilename('paquet.json')).toBe(false)
-    expect(isFamilyInviteFilename('invite.coffre-invite.bak')).toBe(false)
   })
 })

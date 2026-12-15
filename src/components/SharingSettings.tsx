@@ -721,7 +721,11 @@ export function SharingSettings() {
               className="input input--mono"
               rows={3}
               value={inviteText}
-              onChange={(event) => setInviteText(event.target.value)}
+              onChange={(event) => {
+                setInviteText(event.target.value)
+                setInviteVerified(null)
+                setInviteError(null)
+              }}
               placeholder={tt('Collez le payload lu dans le QR code')}
               spellCheck={false}
             />
@@ -763,7 +767,7 @@ export function SharingSettings() {
             <p className="settings-copy" role="status">
               <Fingerprint size={15} /> <span className="mono">{inviteVerified}</span>{' '}
               {tt(
-                'Identité vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.',
+                'Empreinte vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.',
               )}
             </p>
           )}

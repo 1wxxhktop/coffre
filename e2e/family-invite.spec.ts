@@ -57,7 +57,7 @@ test('invitation par QR vérifié puis fichier .coffre-invite importé', async (
     await settings
       .getByRole('button', { name: 'Vérifier et ajouter le membre' })
       .click()
-    await expect(settings.getByText(/Identité vérifiée/)).toBeVisible()
+    await expect(settings.getByText(/Empreinte vérifiée/)).toBeVisible()
     const membersValue = await settings
       .getByLabel('Identités des membres (une par ligne)')
       .inputValue()

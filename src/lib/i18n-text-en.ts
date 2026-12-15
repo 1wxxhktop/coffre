@@ -1768,8 +1768,8 @@ export const EN_TEXT: Record<string, string> = {
   'Scanner avec la caméra': 'Scan with the camera',
   'Arrêter le scan': 'Stop scanning',
   'Vue de la caméra pour scanner le QR code': 'Camera view to scan the QR code',
-  'Identité vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.':
-    'Identity verified: compare this fingerprint out of band with the child before generating the package.',
+  'Empreinte vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.':
+    'Fingerprint verified: compare this fingerprint out of band with the child before generating the package.',
   'Caméra indisponible sur cet appareil : saisissez ou collez le payload.':
     'Camera unavailable on this device: enter or paste the payload.',
   'Payload d’invitation invalide': 'Invalid invitation payload',
