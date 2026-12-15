@@ -12,6 +12,21 @@
   entrée au manifeste du site dans la catégorie Sécurité existante
   (`security.txt` inchangé). Aucun changement de format.
 
+
+- Import direct Dashlane (E07) : l’export JSON déchiffré Dashlane est lu de
+  bout en bout dans le flux Réglages existant (même aperçu, mêmes refus
+  nommés). Les credentials deviennent des connexions (titre, identifiant,
+  mot de passe, URL, note, TOTP quand l’export le porte, identifiant
+  secondaire en champ personnalisé), les notes sécurisées des notes et les
+  cartes de paiement des cartes. Le parseur dédié `src/lib/dashlane.ts` est
+  défensif : les noms de listes varient selon les versions de l’export
+  Dashlane (voir la fiche E07, qui distingue le chemin attesté par le
+  fixture réel du dépôt des alias documentés par les convertisseurs
+  publics) ; les champs inconnus sont nommés sans leurs valeurs, et une
+  entrée malformée est sautée et comptée sans arrêter l’import. Seul le
+  JSON déjà déchiffré hors de Coffre est lu : aucun export chiffré Dashlane
+  n’est déchiffré. Format `.coffre` inchangé.
+
 - Liste complète des suffixes publics (P22, Public Suffix List) : le jeu
   officiel complet (10 600 règles, sections ICANN et PRIVATE, instantané du
   13 décembre 2026 téléchargé une seule fois pendant le développement,
