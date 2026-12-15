@@ -896,6 +896,26 @@ export const EN_TEXT: Record<string, string> = {
   'Surveillance optionnelle en k-anonymat.': 'Optional k-anonymity monitoring.',
   'Vérifier mes mots de passe dans les fuites connues (Have I Been Pwned)':
     'Check my passwords against known breaches (Have I Been Pwned)',
+  'Mot de passe et code 2FA au même endroit':
+    'Password and 2FA code in the same place',
+  'Code 2FA et mot de passe au même endroit':
+    '2FA code and password in the same place',
+  'Signaler les connexions qui portent les deux facteurs dans le même élément.':
+    'Flag logins that carry both factors in the same item.',
+  'M’avertir quand un mot de passe et son code 2FA sont dans le même élément':
+    'Warn me when a password and its 2FA code are in the same item',
+  'Quand cette option est activée, la fiche d’une connexion portant à la fois un mot de passe et un secret TOTP affiche un avertissement explicite et propose de déplacer le seul code 2FA vers un autre coffre du même fichier. Le déplacement est confirmé avant exécution, ne montre jamais le secret, et le retrait reste réversible depuis l’historique de l’élément source. Le calcul du score de sécurité ne change pas.':
+    'When this option is on, the detail view of a login carrying both a password and a TOTP secret shows an explicit warning and offers to move only the 2FA code to another vault in the same file. The move is confirmed before it runs, never shows the secret, and removing it from the source stays reversible from the source item history. The security score calculation does not change.',
+  'Désactivé par défaut. Aucun signalement n’est affiché tant que l’option est éteinte.':
+    'Off by default. Nothing is flagged while the option is off.',
+  'Cette connexion conserve son mot de passe et le secret de son code 2FA dans le même élément : qui obtient ce coffre obtient les deux facteurs.':
+    'This login keeps its password and its 2FA code secret in the same item: whoever gets this vault gets both factors.',
+  'Déplacer le code 2FA vers un autre coffre': 'Move the 2FA code to another vault',
+  'Créez un second coffre pour séparer le mot de passe et le code 2FA.':
+    'Create a second vault to separate the password and the 2FA code.',
+  'Déplacer le code 2FA de « {source} » vers « {cible} » ? Le retrait dans la source reste réversible depuis son historique.':
+    'Move the 2FA code from “{source}” to “{cible}”? Removing it from the source stays reversible from its history.',
+  'Confirmer le déplacement': 'Confirm move',
   'Historique du générateur': 'Generator history',
   'Les 50 derniers mots de passe générés restent chiffrés dans le coffre.':
     'The last 50 generated passwords stay encrypted in the vault.',

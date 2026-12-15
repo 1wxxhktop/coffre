@@ -1378,6 +1378,36 @@ valeur et, le cas échéant, la date à laquelle ils ont été marqués utilisé
   réimportation, les codes reviennent dans une note ou un champ texte, sans le
   suivi « utilisé ». Pour un aller-retour fidèle, utiliser le fichier `.coffre`.
 
+### 2.12.4 Mot de passe et code 2FA au même endroit (P21)
+
+Le réglage local `passwordTotpColocationAlert` est **désactivé par défaut** ;
+un ancien réglage sans cette clé vaut désactivé. Aucune donnée nouvelle n’est
+persistée hors des préférences locales existantes et le format `.coffre` ne
+change pas.
+
+- La détection est locale et pure : elle ne concerne que les connexions
+  portant à la fois un mot de passe et un secret TOTP non vides. Activée,
+  l’option affiche un bandeau dans la fiche de l’élément ; éteinte, rien
+  n’est signalé. Le calcul du score de sécurité et les listes du tableau de
+  bord Sécurité ne changent pas.
+- Le déplacement du seul code 2FA vers un autre coffre **du même fichier**
+  réutilise la création et la mise à jour d’éléments existantes : la cible
+  reçoit une connexion sans mot de passe avec le même identifiant, les mêmes
+  adresses et le secret (chiffrée par la clé de la cible) ; la source
+  conserve son mot de passe et le retrait du secret crée une version
+  d’historique, donc réversible depuis l’historique de la source. Les deux
+  écritures ne produisent qu’un seul fichier en mémoire, persisté une seule
+  fois en cas de succès complet : un échec laisse le fichier inchangé.
+- La confirmation nomme le coffre source et le coffre cible ; le secret
+  TOTP, le mot de passe et les adresses ne sont jamais affichés dans la
+  confirmation, les libellés de résultat ni les journaux, et les erreurs
+  restent génériques.
+- Après le déplacement, le remplissage du code 2FA de l’extension retrouve
+  l’élément cible par domaine : les résumés transmis au pont incluent toutes
+  les connexions du fichier déverrouillé, sans condition de mot de passe ni
+  de coffre. Le remplissage combiné mot de passe + code depuis deux éléments
+  en une seule action n’existe pas (reste nommé dans le suivi).
+
 ### 2.13 Rappels d’échéance
 
 Les dates d’échéance (révision d’un mot de passe, expiration d’une carte ou
