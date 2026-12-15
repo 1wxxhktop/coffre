@@ -154,4 +154,15 @@ describe('partage hors ligne', () => {
     ).rejects.toThrow(OfflineShareError)
   })
 
+  it('refuse un partage ponctuel depuis un coffre en lecture seule (S07)', async () => {
+    await expect(
+      createOfflineShare(login(), undefined, { vaultRole: 'read' }),
+    ).rejects.toThrow(/lecture seule/)
+  })
+
+  it('autorise un partage ponctuel depuis un coffre en écriture (S07)', async () => {
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
+    const opened = await openOfflineShare(share.content, share.keyWords)
+    expect(opened.content.title).toBe('GitHub')
+  })
 })
