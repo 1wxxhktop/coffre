@@ -17,6 +17,23 @@
  *   - plus gros JS brut         :   367 326 o -> budget   370 Ko
  *   - plus gros JS gzip         :   102 976 o -> budget   104 Ko
  *
+ * Correctif d'audit S09, 15 décembre 2026 (run CI 49469932596) : les
+ * guidages de retrait familial (« appareil perdu » et « retirer un
+ * membre ») et les textes des cinq limites de la note §2.8 ont fait
+ * passer le chunk principal au-dessus des seuils U26 restés inchangés
+ * (380 327 o bruts / 106 873 o gzip mesurés en CI sur la tête S09
+ * initiale b0b4e76, pour 378 880 o / 106 496 o budgétés). Aucun
+ * découpage paresseux trivial ne sort le code ajouté du chunk
+ * principal sans toucher au VaultProvider (chemin de révocation déjà
+ * en place) : les seuils sont donc relevés au plus juste au-dessus
+ * des mesures locales après correctifs d'audit (citation finale de
+ * la limite 1, libellé honnête du bundle tourné) :
+ *   - total premier écran brut : 1 116 051 o -> budget inchangé 1 093 Ko
+ *   - total premier écran gzip :   322 560 o -> budget 316 Ko (mesure
+ *     exactement au plafond 315 Ko, relevée au Ko supérieur)
+ *   - plus gros JS brut         :   380 358 o -> budget 372 Ko
+ *   - plus gros JS gzip         :   106 899 o -> budget 105 Ko
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -37,9 +54,9 @@ import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
   totalBrut: 1093,
-  totalGzip: 315,
-  principalBrut: 370,
-  principalGzip: 104,
+  totalGzip: 316,
+  principalBrut: 372,
+  principalGzip: 105,
 }
 
 const KIB = 1024

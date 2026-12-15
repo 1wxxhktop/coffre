@@ -1238,21 +1238,9 @@ export function SharingSettings() {
                   }
                 >
                   <Package size={16} />
-                  {tt('Télécharger le paquet')}
-                </button>
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  onClick={() =>
-                    downloadFile(
-                      revocationResult.bundleText,
-                      familyInviteFilename(shareVaultId),
-                      'application/json',
-                    )
-                  }
-                >
-                  <Package size={16} />
-                  {tt('Télécharger l’invitation (.coffre-invite)')}
+                  {tt(
+                    'Télécharger le bundle pour les membres restants (.coffre-shared.json)',
+                  )}
                 </button>
               </div>
             </div>

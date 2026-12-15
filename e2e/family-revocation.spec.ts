@@ -157,6 +157,18 @@ test('appareil perdu : limites avant confirmation, rotation adoptée par le memb
     })
     await expect(resultRegion).toBeVisible()
     await expect(resultRegion.getByText(/Ré-invitez le membre/)).toBeVisible()
+    // Le bundle tourné est proposé aux membres restants, pas comme
+    // invitation du nouvel appareil : aucun téléchargement .coffre-invite.
+    await expect(
+      resultRegion.getByRole('button', {
+        name: 'Télécharger le bundle pour les membres restants (.coffre-shared.json)',
+      }),
+    ).toBeVisible()
+    await expect(
+      resultRegion.getByRole('button', {
+        name: 'Télécharger l’invitation (.coffre-invite)',
+      }),
+    ).toHaveCount(0)
     const bundle2 = await settings
       .getByLabel('Nouveau paquet après révocation')
       .inputValue()
@@ -184,6 +196,44 @@ test('appareil perdu : limites avant confirmation, rotation adoptée par le memb
     await expect(teenSettings.getByText(childFingerprint)).toHaveCount(0)
     await expect(teenSettings.getByText(/Écriture · Famille · Adolescent/)).toBeVisible()
     await closeDialog(teen)
+
+    // Guidage « retirer un membre » confirmé : seul le bundle tourné
+    // pour les membres restants est proposé, aucune invitation.
+    settings = await openSettings(admin, 'Sécurité')
+    await ensureFamilyLinksOpen(settings)
+    await familyRow(settings, teenFingerprint)
+      .getByRole('button', { name: 'Retirer ce membre' })
+      .click()
+    const removeConfirmRegion = settings.getByRole('region', {
+      name: 'Retirer un membre',
+    })
+    await expect(removeConfirmRegion).toBeVisible()
+    await expect(removeConfirmRegion.getByText(/sans ré-invitation/)).toBeVisible()
+    await removeConfirmRegion.getByRole('checkbox').check()
+    await removeConfirmRegion
+      .getByRole('button', { name: 'Révoquer et tourner la clé' })
+      .click()
+    await expect(
+      admin.getByText('Membre retiré, clé tournée, nouveau paquet généré.'),
+    ).toBeVisible()
+    await ensureFamilyLinksOpen(settings)
+    await expect(settings.getByText('Famille · Adolescent', { exact: true })).toBeHidden()
+    const removeResultRegion = settings.getByRole('region', {
+      name: 'Nouveau paquet pour les membres restants',
+    })
+    await expect(removeResultRegion).toBeVisible()
+    await expect(removeResultRegion.getByText(/Aucune ré-invitation/)).toBeVisible()
+    await expect(
+      removeResultRegion.getByRole('button', {
+        name: 'Télécharger le bundle pour les membres restants (.coffre-shared.json)',
+      }),
+    ).toBeVisible()
+    await expect(
+      removeResultRegion.getByRole('button', {
+        name: 'Télécharger l’invitation (.coffre-invite)',
+      }),
+    ).toHaveCount(0)
+    await closeDialog(admin)
   } finally {
     await adminContext.close()
     await childContext.close()

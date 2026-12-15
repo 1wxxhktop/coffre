@@ -164,7 +164,7 @@ export type FamilyRemovalKind = 'lost-device' | 'remove-member'
  * les affiche avant toute confirmation explicite.
  */
 export const FAMILY_REVOCATION_LIMITS: readonly string[] = [
-  'Les contenus déjà reçus restent lisibles par l’ancien membre : il a l’ancienne clé du coffre et ses copies des éléments, pièces jointes et versions reçus avant la rotation. La rotation protège les écritures futures seulement.',
+  'Les contenus déjà reçus restent lisibles par l’ancien membre : il a l’ancienne clé du coffre et ses copies des éléments, pièces jointes et versions reçus avant la rotation. La rotation protège les écritures futures seulement (`docs/SECURITY.md:2012-2015`).',
   'Ce qui a été lu, copié, photographié ou exporté en clair ne revient pas. Aucune révocation ne les efface sur l’appareil de l’ancien membre.',
   'Les bundles déjà déposés dans le dossier de sync restent importables par les membres restants tant qu’ils y sont ; retirer le fichier du dossier est un geste manuel hors Coffre.',
   'Les métadonnées de famille (`familyLinks`) déjà lues par l’ancien membre (catégories, empreintes) restent connues de lui.',

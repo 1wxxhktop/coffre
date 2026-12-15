@@ -1790,8 +1790,8 @@ export const EN_TEXT: Record<string, string> = {
     'Before confirming, read these five limits: removal cannot take them back.',
   'Je confirme avoir compris ces cinq limites.':
     'I confirm I understand these five limits.',
-  'Les contenus déjà reçus restent lisibles par l’ancien membre : il a l’ancienne clé du coffre et ses copies des éléments, pièces jointes et versions reçus avant la rotation. La rotation protège les écritures futures seulement.':
-    'Content already received remains readable by the former member: they hold the old vault key and their copies of items, attachments and versions received before rotation. Rotation protects future writes only.',
+  'Les contenus déjà reçus restent lisibles par l’ancien membre : il a l’ancienne clé du coffre et ses copies des éléments, pièces jointes et versions reçus avant la rotation. La rotation protège les écritures futures seulement (`docs/SECURITY.md:2012-2015`).':
+    'Content already received remains readable by the former member: they hold the old vault key and their copies of items, attachments and versions received before rotation. Rotation protects future writes only (`docs/SECURITY.md:2012-2015`).',
   'Ce qui a été lu, copié, photographié ou exporté en clair ne revient pas. Aucune révocation ne les efface sur l’appareil de l’ancien membre.':
     'What was read, copied, photographed or exported in plaintext does not come back. No revocation erases it from the former member’s device.',
   'Les bundles déjà déposés dans le dossier de sync restent importables par les membres restants tant qu’ils y sont ; retirer le fichier du dossier est un geste manuel hors Coffre.':
@@ -1811,6 +1811,8 @@ export const EN_TEXT: Record<string, string> = {
     'Re-invite the member from their new device: ask them for the QR code of their new public identity (or enter that identity), compare the fingerprint out of band in “Create a sharing package”, add the new identity, generate the invitation (.coffre-invite) and send it to them.',
   'Aucune ré-invitation : transmettez ce nouveau paquet aux membres restants seulement.':
     'No re-invitation: send this new package to the remaining members only.',
+  'Télécharger le bundle pour les membres restants (.coffre-shared.json)':
+    'Download the bundle for the remaining members (.coffre-shared.json)',
   'Pour un appareil perdu ou un membre à retirer, utilisez les guidages de chaque lien familial : les cinq limites s’affichent avant confirmation.':
     'For a lost device or a member to remove, use the guidance under each family link: the five limits are shown before confirmation.',
 }
