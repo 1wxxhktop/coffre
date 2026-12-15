@@ -1,6 +1,7 @@
 import { useState, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   AlertTriangle,
+  BookOpen,
   CalendarClock,
   Check,
   ChevronRight,
@@ -23,6 +24,7 @@ import { AttachmentsSection } from './ItemAttachmentsSection'
 import { MarkdownNotes } from './MarkdownNotes'
 import { TotpCode } from './TotpCode'
 import { ItemIcon } from './ItemIcon'
+import { PasswordReadingMode } from './PasswordReadingMode'
 import { PasswordStrength } from './PasswordStrength'
 import { useI18n } from '../state/I18nProvider'
 import { formatDateTime } from '../lib/settings'
@@ -166,6 +168,8 @@ interface ItemDetailsProps {
   onPreviewAttachment?: (attachment: AttachmentMeta) => Promise<void>
   /** Appelé après une copie depuis la fiche. */
   onUsed?: () => void
+  /** U25 : coffre verrouillé — le mode lecture se ferme immédiatement. */
+  vaultLocked?: boolean
 }
 
 export function ItemDetails({
@@ -199,9 +203,19 @@ export function ItemDetails({
   onToggleRecoveryCode,
   onPreviewAttachment,
   onUsed,
+  vaultLocked = false,
 }: ItemDetailsProps) {
   const { tt, intl } = useI18n()
   const [showWifiQr, setShowWifiQr] = useState(false)
+  // U25 : mode lecture ouvert (clé de révélation), au plus un à la fois.
+  const [readingKey, setReadingKey] = useState<string | null>(null)
+  const [readingItemId, setReadingItemId] = useState(item.id)
+  if (readingItemId !== item.id) {
+    setReadingItemId(item.id)
+    setReadingKey(null)
+  }
+  const toggleReading = (key: string) =>
+    setReadingKey((previous) => (previous === key ? null : key))
   // Dans la fiche, la copie se confirme dans la ligne, sans notification.
   const copyValue = (value: string, label: string) =>
     copyWithToast(value, label, { quiet: true })
@@ -356,7 +370,17 @@ export function ItemDetails({
             onToggle={() => toggleReveal('password')}
             onCopy={() => void copyValue(item.password, 'Mot de passe')}
             copied={copied === 'Mot de passe'}
+            onReading={() => toggleReading('password')}
+            readingOpen={readingKey === 'password'}
+            readingLabel={tt('Lire le mot de passe en grand')}
           />
+          {readingKey === 'password' && item.password && (
+            <PasswordReadingMode
+              value={item.password}
+              locked={vaultLocked}
+              onClose={() => setReadingKey(null)}
+            />
+          )}
           {(strength || passwordIssue) && (
             <div className="detail-health">
               {/* U17 : la faiblesse est dite une fois, par le bandeau sous le
@@ -594,14 +618,26 @@ export function ItemDetails({
                     copied={copied === 'Identifiant'}
                   />
                   {item.password && (
-                    <SecretRow
-                      label="Mot de passe"
-                      value={item.password}
-                      revealed={revealed.has('bank-password')}
-                      onToggle={() => toggleReveal('bank-password')}
-                      onCopy={() => void copyValue(item.password ?? '', 'Mot de passe')}
-                      copied={copied === 'Mot de passe'}
-                    />
+                    <>
+                      <SecretRow
+                        label="Mot de passe"
+                        value={item.password}
+                        revealed={revealed.has('bank-password')}
+                        onToggle={() => toggleReveal('bank-password')}
+                        onCopy={() => void copyValue(item.password ?? '', 'Mot de passe')}
+                        copied={copied === 'Mot de passe'}
+                        onReading={() => toggleReading('bank-password')}
+                        readingOpen={readingKey === 'bank-password'}
+                        readingLabel={tt('Lire le mot de passe en grand')}
+                      />
+                      {readingKey === 'bank-password' && item.password && (
+                        <PasswordReadingMode
+                          value={item.password}
+                          locked={vaultLocked}
+                          onClose={() => setReadingKey(null)}
+                        />
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -1263,6 +1299,9 @@ function SecretRow({
   copied,
   shortcut,
   mono = false,
+  onReading,
+  readingOpen = false,
+  readingLabel,
 }: {
   label: string
   value: string
@@ -1272,7 +1311,12 @@ function SecretRow({
   copied?: boolean
   shortcut?: string
   mono?: boolean
+  /** U25 : ouvre le mode lecture en grand (mots de passe seulement). */
+  onReading?: () => void
+  readingOpen?: boolean
+  readingLabel?: string
 }) {
+  const { tt } = useI18n()
   return (
     <div
       className={cx('detail-row', value && 'detail-row--copyable', copied && 'is-copied')}
@@ -1294,6 +1338,18 @@ function SecretRow({
             >
               {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
+            {onReading && (
+              <button
+                type="button"
+                className="icon-button icon-button--sm"
+                onClick={onReading}
+                aria-expanded={readingOpen}
+                aria-label={readingLabel ?? tt('Lire en grand')}
+                title={readingLabel ?? tt('Lire en grand')}
+              >
+                <BookOpen size={15} />
+              </button>
+            )}
             <button
               type="button"
               className="icon-button icon-button--sm"

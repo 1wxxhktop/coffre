@@ -328,7 +328,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U07 | Espagnol | P2 | 0.19 | M | À faire | — |
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
 | U12 | Thèmes/densité/typo | P2 | 0.19 | S | À faire | — |
-| U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S | À faire | — |
+| U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S | Livré | #237 ; non publié. Reste : recette mainteneur de recopie sur un autre appareil (§7) |
 | U28 | Analyse de sécurité hors de l’interface | P2 | 0.20 | M | À faire | — |
 | U06 | Tests lecteur d’écran | P1 | — | M | Bloqué | Essai humain nécessaire |
 | U09 | Portugais | P3 | — | M | Plus tard | — |

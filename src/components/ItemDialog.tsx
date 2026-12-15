@@ -287,6 +287,7 @@ export function ItemDialog({
     downloadAttachment,
     readAttachment,
     recordGeneratedPassword,
+    status: vaultStatus,
   } = useVault()
   const { settings } = useSettings()
   const { tt } = useI18n()
@@ -1489,6 +1490,7 @@ export function ItemDialog({
                 onToggleRecoveryCode={toggleRecoveryCode}
                 onPreviewAttachment={previewAttachment}
                 onUsed={onUsed}
+                vaultLocked={vaultStatus !== 'unlocked'}
               />
             </>
           ) : null}

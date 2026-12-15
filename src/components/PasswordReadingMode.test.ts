@@ -152,6 +152,29 @@ describe('U25 — PasswordReadingMode', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('laisse Échap à une modale ouverte par-dessus la lecture', () => {
+    const onClose = vi.fn()
+    act(() => {
+      root.render(
+        createElement(
+          'div',
+          null,
+          createElement(PasswordReadingMode, {
+            value: 'aB3!',
+            onClose,
+            autoHideMs: 5_000,
+            locked: false,
+          }),
+          createElement('div', { role: 'dialog' }),
+        ),
+      )
+    })
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('ne laisse aucun fragment du secret dans le DOM une fois fermé', () => {
     render('aB3!', () => {})
     expect(container.querySelectorAll('.pw-reading__tile')).toHaveLength(4)

@@ -2,6 +2,19 @@
 
 ## Non publié
 
+- Lire un mot de passe sans erreur (U25) : le bouton « Lire le mot de passe
+  en grand » de la fiche (connexions et comptes bancaires) déplie chaque
+  caractère une fois, en grand et numéroté, pour recopier sur un autre
+  appareil. Les lettres restent en clair ; les chiffres sont soulignés
+  avec un point en dessous et les symboles encadrés avec un marqueur —
+  la classe se lit par la couleur et par un signe, jamais par la couleur
+  seule. Fermeture par Échap, bascule ou bouton, masquage automatique
+  après 30 s (délai par défaut d’effacement du presse-papiers, aucun
+  réglage nouveau) et masquage immédiat au verrouillage du coffre. La
+  copie presse-papiers copie toujours la valeur exacte inchangée ; les
+  fragments du secret ne vivent dans le DOM que pendant l’ouverture du
+  mode lecture. Aucun format modifié.
+
 - Socle familial déclaratif (S06, tranche 1 ; option A de
   `docs/S16-PARTAGE-FAMILIAL.md`) : l’administrateur épinglé d’un coffre
   partagé peut déclarer un lien familial vers un membre (catégorie manuelle
