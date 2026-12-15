@@ -12,9 +12,14 @@ vi.mock('../state/I18nProvider', () => ({
   }),
 }))
 
-import { ItemRow, LIST_BADGE_CATEGORIES, listBadgeForIssue } from './ItemRow'
+import {
+  ItemRow,
+  LIST_BADGE_CATEGORIES,
+  itemContextCopyActions,
+  listBadgeForIssue,
+} from './ItemRow'
 import type { ItemSecurityIssue } from '../lib/security'
-import type { LoginItem } from '../lib/types'
+import type { LoginItem, NoteItem } from '../lib/types'
 
 function loginItem(overrides: Partial<LoginItem> = {}): LoginItem {
   return {
@@ -150,5 +155,138 @@ describe('ItemRow — badge de liste (U17, alertes calmes)', () => {
 
   it('ne montre rien sans problème', () => {
     expect(render(null)).toBeNull()
+  })
+})
+
+describe('ItemRow — menu contextuel copier (A10)', () => {
+  const TOTP_VALIDE = 'otpauth://totp/GitHub?secret=JBSWY3DPEHPK3PXP'
+
+  function noteItem(): NoteItem {
+    return {
+      id: 'i_note',
+      vaultId: 'v_1',
+      type: 'note',
+      title: 'Journal',
+      favorite: false,
+      notes: 'texte',
+      tags: [],
+      customFields: [],
+      attachments: [],
+      deletedAt: null,
+      expiresAt: '',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-09T10:00:00.000Z',
+    }
+  }
+
+  it('choix des actions : mot de passe et TOTP seulement quand ils existent', () => {
+    expect(itemContextCopyActions(loginItem({ totp: TOTP_VALIDE }))).toEqual([
+      'password',
+      'totp',
+    ])
+    expect(itemContextCopyActions(loginItem())).toEqual(['password'])
+    expect(itemContextCopyActions(loginItem({ password: '', totp: TOTP_VALIDE }))).toEqual([
+      'totp',
+    ])
+    expect(itemContextCopyActions(loginItem({ password: '', totp: '' }))).toEqual([])
+    expect(
+      itemContextCopyActions(
+        loginItem({ totp: 'otpauth://totp/GitHub?secret=!!!' }),
+      ),
+    ).toEqual(['password'])
+    expect(itemContextCopyActions(noteItem())).toEqual([])
+  })
+
+  describe('rendu du menu', () => {
+    let container: HTMLDivElement
+    let root: Root
+
+    beforeEach(() => {
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+      container = document.createElement('div')
+      document.body.append(container)
+      root = createRoot(container)
+    })
+
+    afterEach(() => {
+      act(() => root.unmount())
+      container.remove()
+      document.body.innerHTML = ''
+    })
+
+    function renderRow(
+      item: LoginItem | NoteItem,
+      handlers: { onCopyPassword?: () => void; onCopyTotpCode?: () => void } = {},
+    ) {
+      act(() => {
+        root.render(
+          createElement(ItemRow, {
+            item,
+            vaultName: 'Coffre',
+            showVault: false,
+            selected: false,
+            onSelect: () => {},
+            ...handlers,
+          }),
+        )
+      })
+      const row = container.querySelector<HTMLElement>('.item-row')
+      act(() => {
+        row?.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX: 12, clientY: 34 }),
+        )
+      })
+      return row
+    }
+
+    function menuLabels(): string[] {
+      return Array.from(
+        document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      ).map((entry) => entry.textContent?.trim() ?? '')
+    }
+
+    it('mot de passe + TOTP : les deux actions, jamais les secrets en clair', () => {
+      renderRow(loginItem({ totp: TOTP_VALIDE }), {
+        onCopyPassword: () => {},
+        onCopyTotpCode: () => {},
+      })
+      expect(menuLabels()).toEqual(['Copier le mot de passe', 'Copier le code 2FA'])
+      const menu = document.querySelector('[role="menu"]')
+      expect(menu?.textContent).not.toContain('secret-actuel')
+      expect(menu?.textContent).not.toContain('JBSWY3DPEHPK3PXP')
+    })
+
+    it('sans TOTP : seule la copie du mot de passe', () => {
+      renderRow(loginItem(), { onCopyPassword: () => {}, onCopyTotpCode: () => {} })
+      expect(menuLabels()).toEqual(['Copier le mot de passe'])
+    })
+
+    it('sans mot de passe : seule la copie du code 2FA', () => {
+      renderRow(loginItem({ password: '', totp: TOTP_VALIDE }), {
+        onCopyPassword: () => {},
+        onCopyTotpCode: () => {},
+      })
+      expect(menuLabels()).toEqual(['Copier le code 2FA'])
+    })
+
+    it('élément sans mot de passe ni TOTP : aucun menu', () => {
+      renderRow(noteItem(), { onCopyPassword: () => {}, onCopyTotpCode: () => {} })
+      expect(document.querySelector('[role="menu"]')).toBeNull()
+    })
+
+    it('valider une action appelle le gestionnaire et referme le menu', () => {
+      const onCopyPassword = vi.fn()
+      const onCopyTotpCode = vi.fn()
+      renderRow(loginItem({ totp: TOTP_VALIDE }), { onCopyPassword, onCopyTotpCode })
+      const passwordItem = document.querySelector<HTMLElement>(
+        '[role="menuitem"]',
+      )
+      act(() => {
+        passwordItem?.click()
+      })
+      expect(onCopyPassword).toHaveBeenCalledTimes(1)
+      expect(onCopyTotpCode).not.toHaveBeenCalled()
+      expect(document.querySelector('[role="menu"]')).toBeNull()
+    })
   })
 })
