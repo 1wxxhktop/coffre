@@ -22,7 +22,7 @@ vi.mock('../hooks/useMediaQuery', () => ({
 import { Sidebar } from './Sidebar'
 import type { ItemFilter } from '../lib/filters'
 import type { SecurityReport } from '../lib/security'
-import type { LoginItem } from '../lib/types'
+import type { LoginItem, VaultItem } from '../lib/types'
 
 function loginItem(overrides: Partial<LoginItem> = {}): LoginItem {
   return {
@@ -334,5 +334,163 @@ describe('Sidebar — badge des conflits de synchronisation', () => {
     expect(extracted).toBeDefined()
     expect(group()?.contains(extracted ?? null)).toBe(false)
     expect(document.activeElement).toBe(extracted)
+  })
+})
+
+describe('Sidebar — section Épinglés (C11)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    localStorage.clear()
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    document.body.innerHTML = ''
+  })
+
+  function pinnedItem(overrides: Partial<LoginItem>): LoginItem {
+    return loginItem(overrides)
+  }
+
+  function renderSidebar(
+    items: LoginItem[],
+    handlers: {
+      onOpenItem?: (itemId: string) => void
+      onReorderPinned?: (itemId: string, direction: -1 | 1) => void
+      canReorderPinnedItem?: (item: VaultItem) => boolean
+    } = {},
+  ) {
+    act(() => {
+      root.render(
+        createElement(Sidebar, {
+          vaults: [],
+          items,
+          usage: {},
+          filter: 'all',
+          vaultFilter: 'all',
+          open: false,
+          collapsed: false,
+          dashboardActive: false,
+          onOpenDashboard: () => undefined,
+          onFilterChange: () => undefined,
+          onVaultChange: () => undefined,
+          onAddVault: () => undefined,
+          onRenameVault: () => undefined,
+          onDeleteVault: () => undefined,
+          onOpenSettings: () => undefined,
+          onOpenSecurity: () => undefined,
+          onOpenGenerator: () => undefined,
+          securityReport: securityReport(),
+          syncPending: false,
+          onLock: () => undefined,
+          onClose: () => undefined,
+          ...handlers,
+        }),
+      )
+    })
+  }
+
+  function pinnedTitles(): string[] {
+    return Array.from(
+      container.querySelectorAll<HTMLElement>('[data-pinned-id]'),
+    ).map((entry) => entry.getAttribute('data-pin-title') ?? '')
+  }
+
+  it('liste les épinglés dans l’ordre, sans la corbeille ni les non-épinglés', () => {
+    renderSidebar(
+      [
+        pinnedItem({ id: 'i_2', title: 'Beta', pinnedAt: '2026-12-10T10:00:00.000Z' }),
+        pinnedItem({ id: 'i_1', title: 'Alpha', pinnedAt: '2026-12-09T10:00:00.000Z' }),
+        pinnedItem({ id: 'i_3', title: 'Corbeille', pinnedAt: '2026-12-08T10:00:00.000Z', deletedAt: '2026-12-11T10:00:00.000Z' }),
+        pinnedItem({ id: 'i_4', title: 'Simple' }),
+      ],
+      { onOpenItem: () => undefined },
+    )
+    expect(pinnedTitles()).toEqual(['Alpha', 'Beta'])
+  })
+
+  it('sans épinglé, aucune section', () => {
+    renderSidebar([pinnedItem({ id: 'i_1', title: 'Alpha' })], {
+      onOpenItem: () => undefined,
+    })
+    expect(container.querySelector('[data-pinned-section]')).toBeNull()
+  })
+
+  it('activer une entrée ouvre l’élément', () => {
+    const onOpenItem = vi.fn<(itemId: string) => void>()
+    renderSidebar(
+      [pinnedItem({ id: 'i_1', title: 'Alpha', pinnedAt: '2026-12-09T10:00:00.000Z' })],
+      { onOpenItem },
+    )
+    const entry = container.querySelector<HTMLElement>('[data-pinned-open="i_1"]')
+    act(() => {
+      entry?.click()
+    })
+    expect(onOpenItem).toHaveBeenCalledWith('i_1')
+  })
+
+  it('monter et descendre appellent le réordonnancement, extrémités désactivées', () => {
+    const onReorderPinned = vi.fn<(itemId: string, direction: -1 | 1) => void>()
+    renderSidebar(
+      [
+        pinnedItem({ id: 'i_1', title: 'Alpha', pinnedAt: '2026-12-09T10:00:00.000Z' }),
+        pinnedItem({ id: 'i_2', title: 'Beta', pinnedAt: '2026-12-10T10:00:00.000Z' }),
+      ],
+      { onOpenItem: () => undefined, onReorderPinned },
+    )
+    const upAlpha = container.querySelector<HTMLButtonElement>('[data-pin-move="up"][data-pin-id="i_1"]')
+    const downAlpha = container.querySelector<HTMLButtonElement>('[data-pin-move="down"][data-pin-id="i_1"]')
+    const downBeta = container.querySelector<HTMLButtonElement>('[data-pin-move="down"][data-pin-id="i_2"]')
+    expect(upAlpha?.disabled).toBe(true)
+    expect(downBeta?.disabled).toBe(true)
+    act(() => {
+      downAlpha?.click()
+    })
+    const upBeta = container.querySelector<HTMLButtonElement>('[data-pin-move="up"][data-pin-id="i_2"]')
+    act(() => {
+      upBeta?.click()
+    })
+    expect(onReorderPinned.mock.calls).toEqual([
+      ['i_1', 1],
+      ['i_2', -1],
+    ])
+  })
+
+  it('boutons absents pour une épingle en lecture seule, présents sinon (C11 correctif)', () => {
+    const onReorderPinned = vi.fn<(itemId: string, direction: -1 | 1) => void>()
+    renderSidebar(
+      [
+        pinnedItem({ id: 'i_1', title: 'Alpha', vaultId: 'v_write', pinnedAt: '2026-12-09T10:00:00.000Z' }),
+        pinnedItem({ id: 'i_2', title: 'Beta', vaultId: 'v_read', pinnedAt: '2026-12-10T10:00:00.000Z' }),
+      ],
+      {
+        onOpenItem: () => undefined,
+        onReorderPinned,
+        canReorderPinnedItem: (item) => item.vaultId === 'v_write',
+      },
+    )
+    // L’épingle en écriture garde ses boutons ; celle du coffre en
+    // lecture seule n’en affiche aucun (ni affichés, ni actifs).
+    expect(container.querySelector('[data-pin-move="up"][data-pin-id="i_1"]')).not.toBeNull()
+    expect(container.querySelector('[data-pin-move="down"][data-pin-id="i_1"]')).not.toBeNull()
+    expect(container.querySelector('[data-pin-move][data-pin-id="i_2"]')).toBeNull()
+    // L’entrée en lecture seule reste visible et ouvrable.
+    expect(pinnedTitles()).toEqual(['Alpha', 'Beta'])
+    expect(container.querySelector('[data-pinned-open="i_2"]')).not.toBeNull()
+  })
+
+  it('sans gestionnaire de réordonnancement, aucun bouton de déplacement', () => {
+    renderSidebar(
+      [pinnedItem({ id: 'i_1', title: 'Alpha', pinnedAt: '2026-12-09T10:00:00.000Z' })],
+      { onOpenItem: () => undefined },
+    )
+    expect(container.querySelector('[data-pin-move]')).toBeNull()
   })
 })
