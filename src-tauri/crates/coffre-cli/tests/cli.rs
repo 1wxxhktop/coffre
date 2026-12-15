@@ -991,3 +991,272 @@ fn scan_import_sans_coffre_est_refuse() {
 
     let _ = std::fs::remove_dir_all(&dossier);
 }
+
+#[cfg(unix)]
+#[test]
+fn scan_import_lien_interne_cible_remplacee_lien_conserve() {
+    let dossier = dossier_temp_scan_import("symlink-interne");
+    let reel = dossier.join("reel.env");
+    let contenu_initial = format!("DB_PASSWORD={SECRET_SCAN_IMPORT}\n");
+    std::fs::write(&reel, &contenu_initial).unwrap();
+    let lien = dossier.join("lien.env");
+    std::os::unix::fs::symlink(&reel, &lien).unwrap();
+    let coffre = copie_coffre_temp("symlink-interne");
+    let sortie = lance_scan_import(&coffre, &dossier, "oui");
+    assert_sans_secret_import(&sortie);
+    assert_eq!(
+        sortie.status.code(),
+        Some(0),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&sortie.stdout),
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let metadonnees = std::fs::symlink_metadata(&lien).unwrap();
+    assert!(
+        metadonnees.file_type().is_symlink(),
+        "le lien a été remplacé par un fichier régulier"
+    );
+    assert_eq!(std::fs::read_link(&lien).unwrap(), reel);
+    let contenu_reel = std::fs::read_to_string(&reel).unwrap();
+    assert!(contenu_reel.contains("coffre://"), "{contenu_reel}");
+    assert!(!contenu_reel.contains(SECRET_SCAN_IMPORT), "{contenu_reel}");
+    assert_eq!(std::fs::read_to_string(&lien).unwrap(), contenu_reel);
+    let copie = dossier.join("reel.env.bak-coffre-scan");
+    assert_eq!(std::fs::read_to_string(&copie).unwrap(), contenu_initial);
+    assert!(!dossier.join("lien.env.bak-coffre-scan").exists());
+    let relance = run_with_password(&[
+        coffre.to_str().unwrap(),
+        "--password-stdin",
+        "run",
+        "--env-file",
+        lien.to_str().unwrap(),
+        "--",
+        "/bin/sh",
+        "-c",
+        "printf %s \"$DB_PASSWORD\"",
+    ]);
+    assert!(
+        relance.status.success(),
+        "{}",
+        String::from_utf8_lossy(&relance.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&relance.stdout), SECRET_SCAN_IMPORT);
+    let _ = std::fs::remove_dir_all(&dossier);
+    let _ = std::fs::remove_file(&coffre);
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_import_preserve_les_permissions_0600() {
+    use std::os::unix::fs::PermissionsExt;
+    let dossier = dossier_temp_scan_import("permissions");
+    let fichier = dossier.join("service.env");
+    let contenu_initial = format!("DB_PASSWORD={SECRET_SCAN_IMPORT}\n");
+    std::fs::write(&fichier, &contenu_initial).unwrap();
+    std::fs::set_permissions(&fichier, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let coffre = copie_coffre_temp("permissions");
+    std::fs::set_permissions(&coffre, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let sortie = lance_scan_import(&coffre, &fichier, "oui");
+    assert_sans_secret_import(&sortie);
+    assert_eq!(sortie.status.code(), Some(0));
+    let mode =
+        |chemin: &std::path::Path| std::fs::metadata(chemin).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&fichier), 0o600, "mode du fichier source modifié");
+    let copie = dossier
+        .read_dir()
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entree| entree.path())
+        .find(|chemin| {
+            chemin
+                .file_name()
+                .and_then(|nom| nom.to_str())
+                .is_some_and(|nom| nom.starts_with("service.env.bak-coffre-scan"))
+        })
+        .expect("copie de l origine");
+    assert_eq!(std::fs::read_to_string(&copie).unwrap(), contenu_initial);
+    assert_eq!(mode(&copie), 0o600, "mode de la copie .bak");
+    assert_eq!(mode(&coffre), 0o600, "mode du coffre réécrit");
+    let _ = std::fs::remove_dir_all(&dossier);
+    let _ = std::fs::remove_file(&coffre);
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_import_titres_uniques_entre_executions_puis_run() {
+    let dossier = dossier_temp_scan_import("titres-uniques");
+    let fichier = dossier.join("service.env");
+    let coffre = copie_coffre_temp("titres-uniques");
+    let extraire_reference = |contenu: &str| -> String {
+        contenu
+            .lines()
+            .next()
+            .unwrap()
+            .strip_prefix("DB_PASSWORD=")
+            .unwrap()
+            .trim()
+            .to_string()
+    };
+    std::fs::write(&fichier, format!("DB_PASSWORD={SECRET_SCAN_IMPORT}\n")).unwrap();
+    let premiere = lance_scan_import(&coffre, &fichier, "oui");
+    assert_sans_secret_import(&premiere);
+    assert_eq!(premiere.status.code(), Some(0));
+    let reference_1 = extraire_reference(&std::fs::read_to_string(&fichier).unwrap());
+    let secret_2 = "AutreMotDePasse99Z!";
+    std::fs::write(&fichier, format!("DB_PASSWORD={secret_2}\n")).unwrap();
+    let deuxieme = lance_scan_import(&coffre, &fichier, "oui");
+    assert_eq!(deuxieme.status.code(), Some(0));
+    assert!(
+        !String::from_utf8_lossy(&deuxieme.stdout).contains(secret_2)
+            && !String::from_utf8_lossy(&deuxieme.stderr).contains(secret_2),
+        "second secret complet dans la sortie"
+    );
+    let reference_2 = extraire_reference(&std::fs::read_to_string(&fichier).unwrap());
+    assert_ne!(
+        reference_1, reference_2,
+        "titres identiques entre exécutions : {reference_1}"
+    );
+    let relance = run_with_password(&[
+        coffre.to_str().unwrap(),
+        "--password-stdin",
+        "run",
+        "--env-file",
+        fichier.to_str().unwrap(),
+        "--",
+        "/bin/sh",
+        "-c",
+        "printf %s \"$DB_PASSWORD\"",
+    ]);
+    assert!(
+        relance.status.success(),
+        "{}",
+        String::from_utf8_lossy(&relance.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&relance.stdout), secret_2);
+    let _ = std::fs::remove_dir_all(&dossier);
+    let _ = std::fs::remove_file(&coffre);
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_import_ligne_multi_kinds_propositions_exactes() {
+    const AWS: &str = "AKIAZ9Y8X7W6V5U4T3S2";
+    let dossier = dossier_temp_scan_import("multi-kinds");
+    let fichier = dossier.join("config.txt");
+    std::fs::write(
+        &fichier,
+        format!("DB_PASSWORD={SECRET_SCAN_IMPORT} aws={AWS}\n"),
+    )
+    .unwrap();
+    let coffre = copie_coffre_temp("multi-kinds");
+    let sortie = lance_scan_import(&coffre, &fichier, "oui");
+    assert_sans_secret_import(&sortie);
+    assert!(
+        !String::from_utf8_lossy(&sortie.stdout).contains(AWS)
+            && !String::from_utf8_lossy(&sortie.stderr).contains(AWS),
+        "secret AWS complet dans la sortie"
+    );
+    assert_eq!(
+        sortie.status.code(),
+        Some(0),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&sortie.stdout),
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let contenu = std::fs::read_to_string(&fichier).unwrap();
+    let references: Vec<String> = contenu
+        .split_whitespace()
+        .filter_map(|mot| mot.split_once('=').map(|(_, valeur)| valeur.to_string()))
+        .collect();
+    assert_eq!(references.len(), 2, "{contenu}");
+    assert!(
+        references[0].contains("secret-en-dur"),
+        "première référence (mot de passe) : {}",
+        references[0]
+    );
+    assert!(
+        references[1].contains("cle-aws"),
+        "seconde référence (AWS) : {}",
+        references[1]
+    );
+    for (reference, attendu) in [
+        (references[0].as_str(), SECRET_SCAN_IMPORT),
+        (references[1].as_str(), AWS),
+    ] {
+        let titre = reference
+            .strip_prefix("coffre://*/")
+            .unwrap()
+            .strip_suffix("/password")
+            .unwrap()
+            .to_string();
+        let lecture = run_with_password(&[
+            coffre.to_str().unwrap(),
+            "--password-stdin",
+            "get",
+            &titre,
+            "--field",
+            "password",
+        ]);
+        assert!(
+            lecture.status.success(),
+            "get {titre} : {}",
+            String::from_utf8_lossy(&lecture.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&lecture.stdout).trim(),
+            attendu,
+            "valeur de l élément {titre}"
+        );
+        let relance = run_with_password(&[
+            coffre.to_str().unwrap(),
+            "--password-stdin",
+            "run",
+            "--env",
+            &format!("VALEUR={titre}"),
+            "--",
+            "/bin/sh",
+            "-c",
+            "printf %s \"$VALEUR\"",
+        ]);
+        assert!(
+            relance.status.success(),
+            "run {titre} : {}",
+            String::from_utf8_lossy(&relance.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&relance.stdout),
+            attendu,
+            "run de l élément {titre}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dossier);
+    let _ = std::fs::remove_file(&coffre);
+}
+
+#[test]
+fn scan_import_pem_refuse_sans_rien_creer() {
+    let dossier = dossier_temp_scan_import("pem");
+    let fichier = dossier.join("cle.pem");
+    let contenu_initial = "-----BEGIN OPENSSH PRIVATE KEY-----\ncontenu-factice-sans-secret\n";
+    std::fs::write(&fichier, contenu_initial).unwrap();
+    let coffre = copie_coffre_temp("pem");
+    let coffre_avant = std::fs::read(&coffre).unwrap();
+    let sortie = lance_scan_import(&coffre, &fichier, "oui");
+    assert_eq!(
+        sortie.status.code(),
+        Some(2),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&sortie.stdout),
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&sortie.stderr).to_string();
+    assert!(stderr.contains("cle-privee-pem"), "{stderr}");
+    assert!(stderr.contains("PEM"), "{stderr}");
+    assert!(stderr.to_lowercase().contains("exclue"), "{stderr}");
+    assert_eq!(std::fs::read_to_string(&fichier).unwrap(), contenu_initial);
+    assert_eq!(std::fs::read(&coffre).unwrap(), coffre_avant);
+    let entrees: Vec<_> = dossier.read_dir().unwrap().filter_map(Result::ok).collect();
+    assert_eq!(entrees.len(), 1);
+    let _ = std::fs::remove_dir_all(&dossier);
+    let _ = std::fs::remove_file(&coffre);
+}
