@@ -2150,6 +2150,23 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   (2/3 par défaut) ; chaque part est enveloppée pour un contact distinct. Il
   faut au moins `k` identités de contact pour reconstituer la clé. Les parts
   sont ré-générées lors d’un changement de mot de passe ou d’une récupération ;
+- les préréglages familiaux guidés (S10) réutilisent ces modes existants
+  pour le coffre **personnel** de l’enfant, configurés sur son appareil
+  dans Réglages → Accès d’urgence : « Un parent » enveloppe immédiatement
+  la clé maîtresse pour l’identité publique d’un parent ; « Deux parents »
+  partage la clé en Shamir avec un seuil de 2 sur exactement deux
+  identités parentales distinctes — les deux parents sont requis, un
+  parent seul ne peut pas ouvrir l’accès. Les identités acceptées sont
+  l’identité publique JSON existante ou le payload QR S08
+  (`coffre-invite-id:v1:…`, relu par le même parseur : empreinte
+  recalculée depuis les deux clés publiques, champ secret et version
+  inconnue refusés, confrontation hors bande rappelée dans l’interface) ;
+  elles sont converties en JSON puis enveloppées par les fonctions
+  existantes inchangées, sans nouveau mode d’enveloppe. Le coffre familial
+  lui-même n’a pas d’enveloppe d’urgence propre en v1 : l’administrateur
+  épinglé en est le recours, et la perte de son identité se traite par
+  recréation de l’identité puis ré-émission des paquets ; aucun délai
+  n’est promis, comme pour tout accès immédiat sans serveur ;
 - les enveloppes utilisent HPKE base mode avec X25519, HKDF-SHA-256 et
   AES-256-GCM ; l’information `info` lie le chiffré au coffre et au membre, ou
   au contact d’urgence ;

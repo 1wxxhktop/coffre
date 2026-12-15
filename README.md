@@ -312,7 +312,10 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   commun permet la synchronisation des bundles signés (toutes les 60 secondes
   ou à la demande) ; l’échange manuel `.coffre-shared.json` reste disponible.
   L’accès d’urgence enveloppe la clé maîtresse pour un contact ou la partage en
-  Shamir 2/3 ; sans serveur, aucun délai imposé n’est possible.
+  Shamir 2/3 — pour le coffre personnel d’un enfant, les préréglages
+  familiaux guidés « Un parent » (immédiat) et « Deux parents » (Shamir,
+  seuil de 2 sur deux parents distincts) réutilisent ces enveloppes
+  existantes, identité du parent en JSON ou en QR ; sans serveur, aucun délai imposé n’est possible.
 - **Règles de mot de passe par site** : le générateur applique les contraintes
   de longueur, classes et symboles du dataset Apple « Password Manager
   Resources », embarqué localement et sans requête réseau.

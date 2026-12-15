@@ -4,6 +4,11 @@ import { formatDateTime } from '../lib/settings'
 import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
 import { useVault } from '../state/VaultProvider'
+import {
+  familyEmergencyPresetSpec,
+  parseFamilyEmergencyContacts,
+  type FamilyEmergencyPreset,
+} from '../lib/emergencyVault'
 
 export function EmergencyAccessSettings() {
   const {
@@ -19,15 +24,38 @@ export function EmergencyAccessSettings() {
   const [contactText, setContactText] = useState('')
   const [shamirText, setShamirText] = useState('')
   const [threshold, setThreshold] = useState(2)
+  const [preset, setPreset] = useState<'free' | FamilyEmergencyPreset>('free')
+  const [parentTexts, setParentTexts] = useState<[string, string]>(['', ''])
   const [busy, setBusy] = useState(false)
+  const presetSpec = preset === 'free' ? null : familyEmergencyPresetSpec(preset)
 
   const create = async () => {
     if (busy) return
-    if (mode === 'immediate' && !contactText.trim()) return
-    if (mode === 'shamir' && !shamirText.trim()) return
+    if (preset === 'free') {
+      if (mode === 'immediate' && !contactText.trim()) return
+      if (mode === 'shamir' && !shamirText.trim()) return
+    } else if (
+      parentTexts.slice(0, presetSpec?.contacts).some((text) => !text.trim())
+    ) {
+      return
+    }
     setBusy(true)
     try {
-      if (mode === 'immediate') {
+      if (presetSpec) {
+        // Préréglage familial : validation stricte (nombre, identité JSON ou
+        // payload QR S08, parents distincts), puis enveloppe existante via le
+        // provider — aucun nouveau mode d’enveloppe.
+        const contacts = await parseFamilyEmergencyContacts(
+          preset as FamilyEmergencyPreset,
+          parentTexts.slice(0, presetSpec.contacts),
+        )
+        const jsons = contacts.map((contact) => JSON.stringify(contact))
+        if (preset === 'one-parent') {
+          await createEmergencyAccess(jsons[0])
+        } else {
+          await createShamirEmergencyAccess(jsons, presetSpec.threshold)
+        }
+      } else if (mode === 'immediate') {
         await createEmergencyAccess(contactText)
       } else {
         await createShamirEmergencyAccess(shamirText.split('\n'), threshold)
@@ -35,6 +63,7 @@ export function EmergencyAccessSettings() {
       setRecord(getEmergencyAccess())
       setContactText('')
       setShamirText('')
+      setParentTexts(['', ''])
       toast(tt('Accès d’urgence configuré'), 'success')
     } catch (caught) {
       toast(
@@ -118,55 +147,130 @@ export function EmergencyAccessSettings() {
       ) : (
         <>
           <label className="field field--full">
-            <span className="field__label">{tt('Mode d’accès d’urgence')}</span>
+            <span className="field__label">{tt('Configuration d’accès d’urgence')}</span>
             <select
               className="input"
-              value={mode}
+              value={preset}
               onChange={(event) =>
-                setMode(event.target.value === 'shamir' ? 'shamir' : 'immediate')
+                setPreset(event.target.value as 'free' | FamilyEmergencyPreset)
               }
             >
-              <option value="immediate">{tt('Contact unique (immédiat)')}</option>
-              <option value="shamir">{tt('Shamir 2/3')}</option>
+              <option value="free">{tt('Configuration libre')}</option>
+              <option value="one-parent">{tt('Famille : un parent')}</option>
+              <option value="two-parents">{tt('Famille : deux parents')}</option>
             </select>
           </label>
-          {mode === 'immediate' ? (
-            <label className="field field--full">
-              <span className="field__label">{tt('Identité du contact')}</span>
-              <textarea
-                className="input input--mono"
-                rows={4}
-                value={contactText}
-                onChange={(event) => setContactText(event.target.value)}
-                placeholder={tt('Collez l’identité publique JSON du contact')}
-                spellCheck={false}
-              />
-            </label>
-          ) : (
+          {preset === 'free' ? (
             <>
+            <label className="field field--full">
+              <span className="field__label">{tt('Mode d’accès d’urgence')}</span>
+              <select
+                className="input"
+                value={mode}
+                onChange={(event) =>
+                  setMode(event.target.value === 'shamir' ? 'shamir' : 'immediate')
+                }
+              >
+                <option value="immediate">{tt('Contact unique (immédiat)')}</option>
+                <option value="shamir">{tt('Shamir 2/3')}</option>
+              </select>
+            </label>
+            {mode === 'immediate' ? (
+              <label className="field field--full">
+                <span className="field__label">{tt('Identité du contact')}</span>
+                <textarea
+                  className="input input--mono"
+                  rows={4}
+                  value={contactText}
+                  onChange={(event) => setContactText(event.target.value)}
+                  placeholder={tt('Collez l’identité publique JSON du contact')}
+                  spellCheck={false}
+                />
+              </label>
+            ) : (
+              <>
+                <label className="field field--full">
+                  <span className="field__label">
+                    {tt('Identités des contacts (une par ligne)')}
+                  </span>
+                  <textarea
+                    className="input input--mono"
+                    rows={4}
+                    value={shamirText}
+                    onChange={(event) => setShamirText(event.target.value)}
+                    placeholder={tt('Collez une identité publique JSON par ligne')}
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{tt('Contacts requis')}</span>
+                  <select
+                    className="input"
+                    value={threshold}
+                    onChange={(event) => setThreshold(Number(event.target.value))}
+                  >
+                    <option value={2}>2</option>
+                    <option value={3}>3</option>
+                  </select>
+                </label>
+              </>
+            )}
+            </>
+          ) : preset === 'one-parent' ? (
+            <>
+              <p className="settings-copy">
+                {tt('Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est enveloppée immédiatement pour ce parent. Le parent doit posséder le fichier de l’enfant et sa clé privée pour l’ouvrir — sans serveur, aucun délai ne peut lui être imposé.')}
+              </p>
+              <p className="settings-copy">
+                {tt('Vérifiez l’empreinte du parent hors bande avant de configurer : l’identité du QR code ou du texte collé doit être celle du parent.')}
+              </p>
               <label className="field field--full">
                 <span className="field__label">
-                  {tt('Identités des contacts (une par ligne)')}
+                  {tt('Identité publique du parent (QR S08 ou JSON)')}
                 </span>
                 <textarea
                   className="input input--mono"
                   rows={4}
-                  value={shamirText}
-                  onChange={(event) => setShamirText(event.target.value)}
-                  placeholder={tt('Collez une identité publique JSON par ligne')}
+                  value={parentTexts[0]}
+                  onChange={(event) => setParentTexts((prev) => [event.target.value, prev[1]])}
+                  placeholder={tt('Collez le payload QR de l’identité publique ou l’identité publique JSON')}
                   spellCheck={false}
                 />
               </label>
-              <label className="field">
-                <span className="field__label">{tt('Contacts requis')}</span>
-                <select
-                  className="input"
-                  value={threshold}
-                  onChange={(event) => setThreshold(Number(event.target.value))}
-                >
-                  <option value={2}>2</option>
-                  <option value={3}>3</option>
-                </select>
+            </>
+          ) : (
+            <>
+              <p className="settings-copy">
+                {tt('Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est partagée en Shamir entre les deux parents (seuil de 2). Les deux parents sont requis : un parent seul ne peut pas ouvrir l’accès.')}
+              </p>
+              <p className="settings-copy">
+                {tt('Vérifiez l’empreinte du parent hors bande avant de configurer : l’identité du QR code ou du texte collé doit être celle du parent.')}
+              </p>
+              <label className="field field--full">
+                <span className="field__label">
+                  {tt('Identité publique du premier parent (QR S08 ou JSON)')}
+                </span>
+                <textarea
+                  className="input input--mono"
+                  rows={4}
+                  value={parentTexts[0]}
+                  onChange={(event) => setParentTexts((prev) => [event.target.value, prev[1]])}
+                  placeholder={tt('Collez le payload QR de l’identité publique ou l’identité publique JSON')}
+                  spellCheck={false}
+                />
+              </label>
+              <label className="field field--full">
+                <span className="field__label">
+                  {tt('Identité publique du deuxième parent (QR S08 ou JSON)')}
+                </span>
+                <textarea
+                  className="input input--mono"
+                  rows={4}
+                  value={parentTexts[1]}
+                  onChange={(event) => setParentTexts((prev) => [prev[0], event.target.value])}
+                  placeholder={tt('Collez le payload QR de l’identité publique ou l’identité publique JSON')}
+                  spellCheck={false}
+                />
               </label>
             </>
           )}
@@ -177,7 +281,11 @@ export function EmergencyAccessSettings() {
               onClick={() => void create()}
               disabled={
                 busy ||
-                (mode === 'immediate' ? !contactText.trim() : !shamirText.trim())
+                (presetSpec
+                  ? parentTexts.slice(0, presetSpec.contacts).some((text) => !text.trim())
+                  : mode === 'immediate'
+                    ? !contactText.trim()
+                    : !shamirText.trim())
               }
             >
               {busy ? (

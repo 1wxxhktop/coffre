@@ -16,6 +16,7 @@ import {
   type SharingIdentity,
 } from './sharing'
 import { combineShares, splitSecret } from './shamir'
+import { parseFamilyInvitePayload } from './familyInvite'
 import { wipe } from './crypto'
 import type {
   EmergencyAccessRecord,
@@ -151,3 +152,83 @@ export async function resealEmergencyRecord(
   )
   return { ...next, createdAt: record.createdAt }
 }
+
+/**
+ * Préréglages familiaux guidés (S10) pour le coffre personnel de l’enfant.
+ * Ils réutilisent strictement les modes d’enveloppe existants : « Un parent »
+ * est l’enveloppe immédiate vers un contact, « Deux parents » est Shamir
+ * avec un seuil de 2 sur exactement deux contacts. Aucun nouveau mode.
+ */
+export type FamilyEmergencyPreset = 'one-parent' | 'two-parents'
+
+export interface FamilyEmergencyPresetSpec {
+  mode: 'immediate' | 'shamir'
+  contacts: number
+  threshold: number
+}
+
+export function familyEmergencyPresetSpec(
+  preset: FamilyEmergencyPreset,
+): FamilyEmergencyPresetSpec {
+  return preset === 'one-parent'
+    ? { mode: 'immediate', contacts: 1, threshold: 1 }
+    : { mode: 'shamir', contacts: 2, threshold: 2 }
+}
+
+/**
+ * Lit l’identité publique d’un contact d’urgence depuis un texte existant :
+ * identité publique JSON collée, ou payload QR de l’identité publique S08
+ * (`coffre-invite-id:v1:…`, empreinte recalculée et champ secret refusé par
+ * `parseFamilyInvitePayload`). Aucun autre format n’est accepté.
+ */
+export async function parseEmergencyContactIdentity(
+  text: string,
+): Promise<PublicSharingIdentity> {
+  const trimmed = text.trim()
+  if (trimmed.startsWith('coffre-invite-id:')) {
+    return parseFamilyInvitePayload(trimmed)
+  }
+  return parsePublicSharingIdentity(trimmed)
+}
+
+/**
+ * Valide les textes d’un préréglage familial : exactement le nombre de
+ * parents attendu, des identités valides et distinctes (le même parent
+ * deux fois ne doit pas ouvrir un accès Shamir à lui seul).
+ */
+export async function parseFamilyEmergencyContacts(
+  preset: FamilyEmergencyPreset,
+  texts: readonly string[],
+): Promise<PublicSharingIdentity[]> {
+  const spec = familyEmergencyPresetSpec(preset)
+  const cleaned = texts.map((text) => text.trim()).filter(Boolean)
+  if (cleaned.length !== spec.contacts) {
+    throw new Error(
+      preset === 'one-parent'
+        ? 'Le préréglage familial « Un parent » exige exactement une identité de parent'
+        : 'Le préréglage familial « Deux parents » exige exactement deux identités de parents',
+    )
+  }
+  const contacts: PublicSharingIdentity[] = []
+  for (const text of cleaned) {
+    contacts.push(await parseEmergencyContactIdentity(text))
+  }
+  if (new Set(contacts.map((contact) => contact.fingerprint)).size !== contacts.length) {
+    throw new Error('Les parents du préréglage familial doivent être des contacts distincts')
+  }
+  return contacts
+}
+
+/** Crée l’enveloppe d’un préréglage familial via les fonctions existantes. */
+export async function createFamilyEmergencyRecord(
+  masterKey: Uint8Array,
+  preset: FamilyEmergencyPreset,
+  texts: readonly string[],
+): Promise<EmergencyAccessRecord> {
+  const contacts = await parseFamilyEmergencyContacts(preset, texts)
+  if (preset === 'one-parent') {
+    return createEmergencyRecord(masterKey, contacts[0])
+  }
+  return createShamirEmergencyRecord(masterKey, contacts, 2)
+}
+

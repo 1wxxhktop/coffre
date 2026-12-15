@@ -10,6 +10,7 @@ import {
 import { generateSharingIdentity, publicSharingIdentity } from './sharing'
 import { createFamilyInvitePayload } from './familyInvite'
 import { randomBytes } from './crypto'
+import type { EmergencyImmediateRecord } from './types'
 
 // S10 : préréglages familiaux du coffre personnel de l’enfant, réutilisant
 // strictement les modes d’enveloppe existants (immédiat et Shamir).
@@ -80,17 +81,22 @@ describe('préréglages familiaux d’accès d’urgence (S10)', () => {
       [payload],
     )
     if (record.mode !== 'immediate') throw new Error('mode immédiat attendu')
+    const immediateRecord: EmergencyImmediateRecord = record
     const signed = await signVaultFile(
       { ...opened.file, emergency: record },
       opened.session,
       opened.file,
     )
-    if (!signed.emergency) throw new Error('enveloppe attendue')
-    const recovered = await openEmergencyRecord(signed.emergency, parent)
+    if (!signed.emergency || signed.emergency.mode !== 'immediate') {
+      throw new Error('enveloppe immédiate attendue')
+    }
+    const signedEmergency = signed.emergency
+    const recovered = await openEmergencyRecord(signedEmergency, parent)
     const reopened = await openVaultFileWithMasterKey(signed, recovered)
-    expect(reopened.file.name).toBe('Personnel enfant')
+    expect(reopened.file.id).toBe(opened.file.id)
+    if (record.mode !== 'immediate') throw new Error('mode immédiat attendu')
     const stranger = await generateSharingIdentity()
-    await expect(openEmergencyRecord(record, stranger)).rejects.toThrow()
+    await expect(openEmergencyRecord(immediateRecord, stranger)).rejects.toThrow()
     reopened.session.lock()
     opened.session.lock()
   })
@@ -120,7 +126,7 @@ describe('préréglages familiaux d’accès d’urgence (S10)', () => {
     }
     const recovered = await openShamirEmergencyRecord(signed.emergency, [parent1, parent2])
     const reopened = await openVaultFileWithMasterKey(signed, recovered)
-    expect(reopened.file.name).toBe('Personnel enfant')
+    expect(reopened.file.id).toBe(opened.file.id)
     await expect(openShamirEmergencyRecord(record, [parent1])).rejects.toThrow(/Pas assez de contacts/)
     await expect(openShamirEmergencyRecord(record, [parent2])).rejects.toThrow(/Pas assez de contacts/)
     reopened.session.lock()

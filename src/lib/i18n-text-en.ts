@@ -1841,4 +1841,28 @@ export const EN_TEXT: Record<string, string> = {
     'Download the bundle for the remaining members (.coffre-shared.json)',
   'Pour un appareil perdu ou un membre à retirer, utilisez les guidages de chaque lien familial : les cinq limites s’affichent avant confirmation.':
     'For a lost device or a member to remove, use the guidance under each family link: the five limits are shown before confirmation.',
+  "Configuration d’accès d’urgence":
+    "Emergency access configuration",
+  "Configuration libre":
+    "Free configuration",
+  "Famille : un parent":
+    "Family: one parent",
+  "Famille : deux parents":
+    "Family: two parents",
+  "Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est enveloppée immédiatement pour ce parent. Le parent doit posséder le fichier de l’enfant et sa clé privée pour l’ouvrir — sans serveur, aucun délai ne peut lui être imposé.":
+    "Family preset for the child’s personal vault: the master key is immediately wrapped for this parent. The parent must have the child’s file and their private key to open it — without a server, no delay can be imposed on them.",
+  "Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est partagée en Shamir entre les deux parents (seuil de 2). Les deux parents sont requis : un parent seul ne peut pas ouvrir l’accès.":
+    "Family preset for the child’s personal vault: the master key is split with Shamir between the two parents (threshold of 2). Both parents are required: a single parent cannot open the access.",
+  "Vérifiez l’empreinte du parent hors bande avant de configurer : l’identité du QR code ou du texte collé doit être celle du parent.":
+    "Check the parent’s fingerprint out of band before configuring: the identity from the QR code or pasted text must be the parent’s.",
+  "Identité publique du parent (QR S08 ou JSON)":
+    "Parent’s public identity (S08 QR code or JSON)",
+  "Identité publique du premier parent (QR S08 ou JSON)":
+    "First parent’s public identity (S08 QR code or JSON)",
+  "Identité publique du deuxième parent (QR S08 ou JSON)":
+    "Second parent’s public identity (S08 QR code or JSON)",
+  "Collez le payload QR de l’identité publique ou l’identité publique JSON":
+    "Paste the public identity QR payload or the public identity JSON",
+  "Contact d’urgence familial : cette configuration se fait sur l’appareil de l’enfant, dans « Accès d’urgence » de son coffre personnel — pas sur le coffre familial. Le coffre familial n’a pas d’enveloppe d’urgence propre en v1 : l’administrateur épinglé en est le recours, et la perte de son identité se traite par recréation de l’identité puis ré-émission des paquets. Sur l’appareil de l’enfant, choisissez « Famille : un parent » ou « Famille : deux parents » avec l’identité publique du parent (QR code ou saisie).":
+    "Family emergency contact: this configuration is done on the child’s device, in “Emergency access” of their personal vault — not on the family vault. The family vault itself has no emergency envelope of its own in v1: the pinned administrator is its fallback, and losing that identity is handled by recreating it and reissuing the packages. On the child’s device, choose “Family: one parent” or “Family: two parents” with the parent’s public identity (QR code or entry).",
 }
