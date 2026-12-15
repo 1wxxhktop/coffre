@@ -181,7 +181,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M | À faire | Accord sur le format d’abord |
 | C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M | À faire | — |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
-| C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | — |
+| C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | À faire | — |
 | C11 | Épinglage et accès rapide personnalisable | P2 | 0.19 | S | À faire | — |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |

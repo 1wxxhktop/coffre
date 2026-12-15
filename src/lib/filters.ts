@@ -1,5 +1,5 @@
 import type { MessageKey } from './i18n'
-import type { ItemType } from './types'
+import type { ItemType, VaultItem } from './types'
 
 export type ItemFilter =
   | 'all'
@@ -75,6 +75,43 @@ export type ItemSort =
   | 'updated'
   | 'created'
   | 'type'
+
+/**
+ * Éléments en corbeille, éventuellement bornés à un coffre.
+ * `'all'` garde toute la corbeille ; tout autre identifiant ne garde
+ * que les éléments de ce coffre (C09). Les éléments actifs
+ * (`deletedAt === null`) ne sont jamais retenus.
+ */
+export function trashedInVault(
+  items: readonly VaultItem[],
+  vaultId: 'all' | string,
+): VaultItem[] {
+  return items.filter(
+    (item) =>
+      Boolean(item.deletedAt) &&
+      (vaultId === 'all' || item.vaultId === vaultId),
+  )
+}
+
+/**
+ * Compteurs de corbeille par coffre pour le sélecteur de la vue
+ * Corbeille (C09) : total tous coffres confondus, et un compteur par
+ * coffre donné, initialisé à zéro même sans élément en corbeille.
+ */
+export function countTrashedByVault(
+  items: readonly VaultItem[],
+  vaultIds: readonly string[],
+): { total: number; byVault: Record<string, number> } {
+  const byVault: Record<string, number> = {}
+  for (const vaultId of vaultIds) byVault[vaultId] = 0
+  let total = 0
+  for (const item of items) {
+    if (!item.deletedAt) continue
+    total += 1
+    if (Object.hasOwn(byVault, item.vaultId)) byVault[item.vaultId] += 1
+  }
+  return { total, byVault }
+}
 
 /** Options de tri proposées au-dessus de la liste. */
 export const SORT_LABELS: Record<ItemSort, string> = {

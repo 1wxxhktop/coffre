@@ -70,18 +70,23 @@ test('C09 : corbeille filtrable par coffre, compteurs et restauration filtrée',
     'Travail (1)',
   ])
 
-  // Navigation clavier : le sélecteur natif prend le focus et change
-  // de valeur au clavier (flèche bas puis Entrée : Personnel).
+  // Navigation clavier : le sélecteur natif est dans l’ordre de
+  // tabulation (Tab en sort, Maj+Tab y revient) — le menu déroulant
+  // natif ouvert au clavier n’est pas pilotable en headless, son
+  // comportement reste celui du navigateur.
   await vaultSelect.focus()
   await expect(vaultSelect).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(vaultSelect).not.toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(vaultSelect).toBeFocused()
+  await vaultSelect.selectOption({ label: 'Personnel (1)' })
   await expect(vaultSelect.locator('option:checked')).toHaveText('Personnel (1)')
   await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
   await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toHaveCount(0)
 
   // Filtre explicite : Travail ne montre que son élément en corbeille.
-  await vaultSelect.selectOption({ label: 'Travail' })
+  await vaultSelect.selectOption({ label: 'Travail (1)' })
   await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toBeVisible()
   await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toHaveCount(0)
 
@@ -103,7 +108,7 @@ test('C09 : corbeille filtrable par coffre, compteurs et restauration filtrée',
   await expect(page.getByRole('heading', { name: 'Corbeille vide pour ce coffre' })).toBeVisible()
   await expect(vaultSelect).toBeVisible()
 
-  await vaultSelect.selectOption({ label: 'Tous les coffres' })
+  await vaultSelect.selectOption({ label: 'Tous les coffres (1)' })
   await expect(page.locator('.item-row').filter({ hasText: 'GitHub' })).toBeVisible()
   await expect(page.locator('.item-row').filter({ hasText: 'Voyage' })).toHaveCount(0)
 })

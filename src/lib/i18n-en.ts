@@ -435,6 +435,11 @@ export const en: Record<MessageKey, string> = {
   'vault.removeFavorite': 'Remove from favorites',
   'vault.trash': 'Trash',
   'vault.trashNotice': 'Trash items remain encrypted and can be restored.',
+  'vault.trashVaultFilter': 'Trash vault',
+  'vault.trashEmptyForVault.title': 'Trash is empty for this vault',
+  'vault.trashEmptyForVault.copy':
+    'No item from this vault is in the trash. Choose another vault to see items deleted elsewhere.',
+  'vault.trashShowAllVaults': 'Show all vaults',
   'vault.emptyTrash': 'Empty trash',
   'vault.emptyTrash.title': 'Trash is empty',
   'vault.emptyTrash.copy':

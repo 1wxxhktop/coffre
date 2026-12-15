@@ -469,6 +469,11 @@ const fr = {
   'vault.trash': 'Corbeille',
   'vault.trashNotice':
     'Les éléments de la corbeille restent chiffrés et peuvent être restaurés.',
+  'vault.trashVaultFilter': 'Coffre de la corbeille',
+  'vault.trashEmptyForVault.title': 'Corbeille vide pour ce coffre',
+  'vault.trashEmptyForVault.copy':
+    'Aucun élément de ce coffre n’est dans la corbeille. Choisissez un autre coffre pour voir les éléments supprimés ailleurs.',
+  'vault.trashShowAllVaults': 'Voir tous les coffres',
   'vault.emptyTrash': 'Vider la corbeille',
   'vault.emptyTrash.title': 'La corbeille est vide',
   'vault.emptyTrash.copy':
