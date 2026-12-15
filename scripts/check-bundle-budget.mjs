@@ -36,6 +36,9 @@
  * Après fusion de #242 (P21), mesure cumulée du 15 décembre 2026 :
  * plus gros JS brut 381 415 o — principalBrut relevé à 373 Kio
  * (381 952 o) au plus juste au-dessus de la mesure cumulée.
+ * Correctif S10 du 15 décembre 2026 : préréglages familiaux d’urgence
+ * (mesures locales 384 901 o bruts / 108 031 o gzip sur le principal,
+ * totaux 1 121 931 o / 324 031 o) — seuils relevés à 1096/317/376/106 Kio.
 
  * Correctif du 15 décembre 2026 (P21, processus O11) : l’alerte mot de passe
  * + code 2FA et le déplacement du code (PR #242) portent le plus gros JS brut
@@ -64,10 +67,10 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1093,
-  totalGzip: 316,
-  principalBrut: 373,
-  principalGzip: 105,
+  totalBrut: 1096,
+  totalGzip: 317,
+  principalBrut: 376,
+  principalGzip: 106,
 }
 
 const KIB = 1024

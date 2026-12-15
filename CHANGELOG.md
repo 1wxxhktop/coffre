@@ -7,6 +7,25 @@
   Android (APK) »). L’appel est désormais exclu sur cette cible ; le
   comportement desktop est inchangé. Aucun changement de format.
 
+- Contact d’urgence familial (S10) : dans Réglages → Accès d’urgence, deux
+  préréglages guidés pour le coffre personnel de l’enfant — « Famille : un
+  parent » (enveloppe immédiate existante vers le parent contact) et
+  « Famille : deux parents » (Shamir seuil 2 sur exactement deux identités
+  parentales distinctes requises). Correctifs d’audit : préréglages refusés
+  quand le fichier ouvert ne contient aucun coffre personnel, empreintes
+  Shamir dupliquées refusées avant enveloppement, identité JSON limitée aux
+  trois champs publics exacts, et voie par payload collé ou saisi depuis
+  l’appareil du parent (aucune caméra dans ce parcours d’urgence). Les identités du parent
+  acceptent le JSON existant ou le payload QR S08, après confrontation de
+  l’empreinte hors bande rappelée dans l’interface ; aucun nouveau mode
+  d’enveloppe, textes honnêtes inchangés (accès immédiat dès que le contact
+  possède le fichier et sa clé privée, aucun délai sans serveur). La
+  section « Liens familiaux » rappelle que la configuration se fait sur
+  l’appareil de l’enfant pour son coffre personnel et que le coffre
+  familial n’a pas d’enveloppe propre en v1 (recours : l’administrateur
+  épinglé). Format `.coffre` et paquet inchangés.
+
+
 - Limites de pièces jointes relevées et ajout en streaming (C06) :
   25 Mo par fichier (au lieu de 5), 50 Mo par élément (au lieu de 25) et
   64 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par
