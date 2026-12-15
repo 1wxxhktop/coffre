@@ -156,4 +156,117 @@ describe('import Dashlane JSON (E07)', () => {
     )
     expect(() => parseDashlaneExport('garbage', VAULT_ID)).toThrow(/JSON/)
   })
+
+  it('ne détourne pas un JSON quelconque à clé générique unique', () => {
+    expect(isDashlaneExport({ cards: [{ title: 'X' }] })).toBe(false)
+    expect(isDashlaneExport({ credentials: 'notarray' })).toBe(false)
+    expect(isDashlaneExport({ logins: [{ title: 'X' }] })).toBe(false)
+    expect(() => parseDashlaneExport({ cards: [{ title: 'X' }] }, VAULT_ID)).toThrow(/Dashlane/)
+    expect(detectImportFormat(JSON.stringify({ cards: [{ title: 'X' }] }))).not.toBe('dashlane-json')
+    expect(detectImportFormat(JSON.stringify({ credentials: 'notarray' }))).not.toBe('dashlane-json')
+    expect(detectImportFormat(JSON.stringify({ logins: [{ title: 'X' }] }))).not.toBe('dashlane-json')
+  })
+
+  it('détecte le marqueur AUTHENTIFIANT, deux listes ou une liste caractéristique', () => {
+    expect(isDashlaneExport({ AUTHENTIFIANT: [{ title: 'X' }] })).toBe(true)
+    expect(isDashlaneExport({ cards: [{ title: 'X' }], logins: [{ title: 'Y' }] })).toBe(true)
+    expect(isDashlaneExport({ logins: [{ title: 'X', login: 'ada', password: 'pw', domain: 'example.com' }] })).toBe(true)
+    expect(isDashlaneExport({ cards: [{ title: 'C', cardNumber: '4111' }] })).toBe(true)
+  })
+
+  it('nomme les listes racine inconnues et les champs inconnus objet/tableau, sans valeurs', () => {
+    const parsed = parseDashlaneExport(
+      {
+        AUTHENTIFIANT: [
+          { title: 'Valide', login: 'ada', password: 'pw', domain: '', note: '', nested: { hidden: SECRET }, tags: [SECRET] },
+        ],
+        items: [{ whatever: SECRET }],
+        folders: [{ title: SECRET }],
+      },
+      VAULT_ID,
+    )
+    const warnings = parsed.warnings.join(' ')
+    expect(warnings).toContain('items')
+    expect(warnings).toContain('folders')
+    expect(warnings).toContain('nested')
+    expect(warnings).toContain('tags')
+    expect(warnings).not.toContain(SECRET)
+  })
+
+  it('borne le scan des entrées examinées toutes listes confondues', () => {
+    const empties = Array.from({ length: 6000 }, () => ({}))
+    const parsed = parseDashlaneExport(
+      { AUTHENTIFIANT: [...empties, { title: 'Tardif', login: 'ada', password: 'pw' }] },
+      VAULT_ID,
+    )
+    expect(parsed.items).toHaveLength(0)
+    expect(parsed.warnings.join(' ')).toContain('Seuls les 5000 premiers')
+    expect(parsed.warnings.join(' ')).toContain('5000 entrées vides')
+  })
+
+  it('tronque les titres à 200 caractères', () => {
+    const long = 'a'.repeat(5000)
+    const parsed = parseDashlaneExport(
+      {
+        AUTHENTIFIANT: [{ title: long, login: 'ada', password: 'pw' }],
+        NOTE_SECUR: [{ title: long, content: 'texte' }],
+        PAYMENT_CC_CLIENT: [{ title: long, cardNumber: '4111' }],
+      },
+      VAULT_ID,
+    )
+    expect(parsed.items).toHaveLength(3)
+    for (const item of parsed.items) expect(item.title).toHaveLength(200)
+  })
+
+  it('gère expDate AA/MM et n’émet pas d’expiration sans mois', () => {
+    const parsed = parseDashlaneExport(
+      {
+        PAYMENT_CC_CLIENT: [
+          { title: 'C1', cardNumber: '4111', expDate: '28/12' },
+          { title: 'C2', cardNumber: '4222', expYear: '2031' },
+        ],
+      },
+      VAULT_ID,
+    )
+    expect(parsed.items).toHaveLength(2)
+    const c1 = parsed.items[0]
+    const c2 = parsed.items[1]
+    if (c1.type !== 'card' || c2.type !== 'card') throw new Error('cartes attendues')
+    expect(c1.expiry).toBe('12/28')
+    expect(c2.expiry).toBe('')
+  })
+
+  it('retombe la marque de carte sur le champ type', () => {
+    const parsed = parseDashlaneExport(
+      { PAYMENT_CC_CLIENT: [{ title: 'C', cardNumber: '4111', type: 'Visa' }] },
+      VAULT_ID,
+    )
+    const card = parsed.items[0]
+    if (card.type !== 'card') throw new Error('carte attendue')
+    expect(card.brand).toBe('Visa')
+  })
+
+  it('omet un TOTP présent mais invalide, sans stocker sa valeur brute', () => {
+    const parsed = parseDashlaneExport(
+      {
+        AUTHENTIFIANT: [
+          { title: 'A', login: 'ada', password: 'pw', otpSecret: 'otpauth://totp/Banque?issuer=Banque' },
+          { title: 'B', login: 'bob', password: 'pw', otpSecret: 'notasecret' },
+        ],
+      },
+      VAULT_ID,
+    )
+    expect(parsed.items).toHaveLength(2)
+    for (const item of parsed.items) {
+      if (item.type !== 'login') throw new Error('login attendu')
+      expect(item.totp).toBe('')
+    }
+    const warnings = parsed.warnings.join(' ')
+    expect(warnings).toContain('TOTP')
+    expect(warnings).toContain('invalide')
+    expect(warnings).not.toContain('otpauth://totp/Banque')
+    expect(warnings).not.toContain('notasecret')
+    expect(warnings).not.toContain('NOTASECRET')
+  })
+
 })
