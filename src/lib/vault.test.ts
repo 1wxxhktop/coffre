@@ -612,8 +612,10 @@ describe('pièces jointes', () => {
       opened.session.lock()
     }
     // Cycle complet (scellage, signature, sérialisation, réouverture)
-    // d’une pièce de 6 Mio : sous couverture, dépasse le délai par défaut.
-  }, 120_000)
+    // d’une pièce de 6 Mio : dépasse le délai par défaut, et 120 s ne
+    // suffisent pas sur les runners macOS de CI (timeout répété du job
+    // Bêta macOS sur plusieurs PRs sans rapport avec le test).
+  }, 300_000)
 
   it('limite le nombre de pièces jointes par élément', async () => {
     const opened = await freshVault()
