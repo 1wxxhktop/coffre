@@ -314,8 +314,13 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   L’accès d’urgence enveloppe la clé maîtresse pour un contact ou la partage en
   Shamir 2/3 — pour le coffre personnel d’un enfant, les préréglages
   familiaux guidés « Un parent » (immédiat) et « Deux parents » (Shamir,
-  seuil de 2 sur deux parents distincts) réutilisent ces enveloppes
-  existantes, identité du parent en JSON ou en QR ; sans serveur, aucun délai imposé n’est possible.
+  seuil de 2 sur deux identités parentales distinctes) réutilisent ces
+  enveloppes existantes, identité du parent en JSON ou payload QR collé ou
+  saisi depuis son appareil (pas de caméra dans ce parcours) ; sans serveur,
+  aucun délai imposé n’est possible. Les préréglages familiaux sont réservés
+  au coffre personnel (garde technique) : sans coffre personnel dans le
+  fichier ouvert, ils sont refusés et le coffre familial partagé reste sans
+  enveloppe d’urgence via ces préréglages en v1.
 - **Règles de mot de passe par site** : le générateur applique les contraintes
   de longueur, classes et symboles du dataset Apple « Password Manager
   Resources », embarqué localement et sans requête réseau.

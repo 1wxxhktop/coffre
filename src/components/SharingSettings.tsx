@@ -1015,7 +1015,7 @@ export function SharingSettings() {
             )}
           </p>
           <p className="settings-copy">
-            {tt('Contact d’urgence familial : cette configuration se fait sur l’appareil de l’enfant, dans « Accès d’urgence » de son coffre personnel — pas sur le coffre familial. Le coffre familial n’a pas d’enveloppe d’urgence propre en v1 : l’administrateur épinglé en est le recours, et la perte de son identité se traite par recréation de l’identité puis ré-émission des paquets. Sur l’appareil de l’enfant, choisissez « Famille : un parent » ou « Famille : deux parents » avec l’identité publique du parent (QR code ou saisie).')}
+            {tt('Contact d’urgence familial : cette configuration se fait sur l’appareil de l’enfant, dans « Accès d’urgence » de son coffre personnel — pas sur le coffre familial. Le coffre familial n’a pas d’enveloppe d’urgence propre en v1 : l’administrateur épinglé en est le recours, et la perte de son identité se traite par recréation de l’identité puis ré-émission des paquets. Sur l’appareil de l’enfant, choisissez « Famille : un parent » ou « Famille : deux parents » avec l’identité publique du parent (payload affiché sur l’appareil du parent, collé ou saisi à la main — pas de caméra dans ce parcours d’urgence).')}
           </p>
           {familyLinks.length === 0 ? (
             <p className="settings-copy">{tt('Aucun lien familial déclaré.')}</p>

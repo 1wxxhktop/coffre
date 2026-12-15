@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createFamilyEmergencyRecord,
   familyEmergencyPresetSpec,
+  hasPersonalVault,
   openEmergencyRecord,
   openShamirEmergencyRecord,
   parseEmergencyContactIdentity,
@@ -148,6 +149,54 @@ describe('préréglages familiaux d’accès d’urgence (S10)', () => {
       publicSharingIdentity(parent1).fingerprint,
       publicSharingIdentity(parent2).fingerprint,
     ])
+  })
+
+  it('refuse une identité JSON portant un champ supplémentaire ou secret (clés exactes)', async () => {
+    const parent = await generateSharingIdentity()
+    const pub = publicSharingIdentity(parent)
+    // Le parseur générique ignore les champs supplémentaires : le parse
+    // familial exige les trois champs publics exacts seulement (même
+    // allowlist que le QR S08), avant délégation.
+    await expect(
+      parseEmergencyContactIdentity(
+        JSON.stringify({ ...pub, encryptionPrivateKey: parent.encryptionPrivateKey }),
+      ),
+    ).rejects.toThrow(/secret/)
+    await expect(
+      parseEmergencyContactIdentity(JSON.stringify({ ...pub, champEnPlus: 'x' })),
+    ).rejects.toThrow(/invalide/)
+    // L'identité publique exacte reste acceptée.
+    const ok = await parseEmergencyContactIdentity(JSON.stringify(pub))
+    expect(ok.fingerprint).toBe(pub.fingerprint)
+  })
+
+  it('compte les entrées brutes avant tout filtrage des textes vides', async () => {
+    const parent1 = await generateSharingIdentity()
+    const parent2 = await generateSharingIdentity()
+    const texts = [parent1, parent2].map((p) => JSON.stringify(publicSharingIdentity(p)))
+    // [p1, p2, ''] ne doit pas passer pour deux parents après filtrage.
+    await expect(parseFamilyEmergencyContacts('two-parents', [...texts, ''])).rejects.toThrow(
+      /exactement deux identités/,
+    )
+    await expect(parseFamilyEmergencyContacts('two-parents', [texts[0], ''])).rejects.toThrow(
+      /exactement deux identités/,
+    )
+    await expect(parseFamilyEmergencyContacts('one-parent', [''])).rejects.toThrow(
+      /exactement une identité/,
+    )
+  })
+
+  it('garde des préréglages : un coffre personnel est requis (signal adminFingerprint)', () => {
+    // Coffre personnel seul : autorisé. Coffre familial partagé seul
+    // (tous les coffres portent un administrateur épinglé) : refusé.
+    expect(hasPersonalVault([{}])).toBe(true)
+    expect(hasPersonalVault([{ adminFingerprint: 'SHA256:admin' }])).toBe(false)
+    // Personnel + familial dans le même fichier (enfant, Q9) : le coffre
+    // personnel existe, le préréglage reste possible pour ce fichier.
+    expect(
+      hasPersonalVault([{}, { adminFingerprint: 'SHA256:admin' }]),
+    ).toBe(true)
+    expect(hasPersonalVault([])).toBe(false)
   })
 
   it('une identité de contact invalide est refusée par les deux préréglages', async () => {

@@ -6,12 +6,14 @@ import { useToast } from '../state/ToastProvider'
 import { useVault } from '../state/VaultProvider'
 import {
   familyEmergencyPresetSpec,
+  hasPersonalVault,
   parseFamilyEmergencyContacts,
   type FamilyEmergencyPreset,
 } from '../lib/emergencyVault'
 
 export function EmergencyAccessSettings() {
   const {
+    vaults,
     getEmergencyAccess,
     createEmergencyAccess,
     createShamirEmergencyAccess,
@@ -27,11 +29,18 @@ export function EmergencyAccessSettings() {
   const [preset, setPreset] = useState<'free' | FamilyEmergencyPreset>('free')
   const [parentTexts, setParentTexts] = useState<[string, string]>(['', ''])
   const [busy, setBusy] = useState(false)
-  const presetSpec = preset === 'free' ? null : familyEmergencyPresetSpec(preset)
+  // Garde S10 : préréglages familiaux réservés au coffre personnel. Sans
+  // coffre personnel dans le fichier ouvert (signal VaultSummary.
+  // adminFingerprint), les options de préréglage sont masquées et le mode
+  // libre préexistant reste inchangé.
+  const presetsAllowed = hasPersonalVault(vaults)
+  const activePreset = presetsAllowed ? preset : 'free'
+  const presetSpec =
+    activePreset === 'free' ? null : familyEmergencyPresetSpec(activePreset)
 
   const create = async () => {
     if (busy) return
-    if (preset === 'free') {
+    if (activePreset === 'free') {
       if (mode === 'immediate' && !contactText.trim()) return
       if (mode === 'shamir' && !shamirText.trim()) return
     } else if (
@@ -46,14 +55,16 @@ export function EmergencyAccessSettings() {
         // payload QR S08, parents distincts), puis enveloppe existante via le
         // provider — aucun nouveau mode d’enveloppe.
         const contacts = await parseFamilyEmergencyContacts(
-          preset as FamilyEmergencyPreset,
+          activePreset as FamilyEmergencyPreset,
           parentTexts.slice(0, presetSpec.contacts),
         )
         const jsons = contacts.map((contact) => JSON.stringify(contact))
-        if (preset === 'one-parent') {
-          await createEmergencyAccess(jsons[0])
+        if (activePreset === 'one-parent') {
+          await createEmergencyAccess(jsons[0], { familyPreset: true })
         } else {
-          await createShamirEmergencyAccess(jsons, presetSpec.threshold)
+          await createShamirEmergencyAccess(jsons, presetSpec.threshold, {
+            familyPreset: true,
+          })
         }
       } else if (mode === 'immediate') {
         await createEmergencyAccess(contactText)
@@ -150,17 +161,26 @@ export function EmergencyAccessSettings() {
             <span className="field__label">{tt('Configuration d’accès d’urgence')}</span>
             <select
               className="input"
-              value={preset}
+              value={activePreset}
               onChange={(event) =>
                 setPreset(event.target.value as 'free' | FamilyEmergencyPreset)
               }
             >
               <option value="free">{tt('Configuration libre')}</option>
-              <option value="one-parent">{tt('Famille : un parent')}</option>
-              <option value="two-parents">{tt('Famille : deux parents')}</option>
+              {presetsAllowed && (
+                <>
+                  <option value="one-parent">{tt('Famille : un parent')}</option>
+                  <option value="two-parents">{tt('Famille : deux parents')}</option>
+                </>
+              )}
             </select>
           </label>
-          {preset === 'free' ? (
+          {!presetsAllowed && (
+            <p className="settings-copy">
+              {tt('Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1 — l’administrateur épinglé en est le recours.')}
+            </p>
+          )}
+          {activePreset === 'free' ? (
             <>
             <label className="field field--full">
               <span className="field__label">{tt('Mode d’accès d’urgence')}</span>
@@ -216,13 +236,16 @@ export function EmergencyAccessSettings() {
               </>
             )}
             </>
-          ) : preset === 'one-parent' ? (
+          ) : activePreset === 'one-parent' ? (
             <>
               <p className="settings-copy">
                 {tt('Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est enveloppée immédiatement pour ce parent. Le parent doit posséder le fichier de l’enfant et sa clé privée pour l’ouvrir — sans serveur, aucun délai ne peut lui être imposé.')}
               </p>
               <p className="settings-copy">
-                {tt('Vérifiez l’empreinte du parent hors bande avant de configurer : l’identité du QR code ou du texte collé doit être celle du parent.')}
+                {tt('Vérifiez l’empreinte du parent hors bande avant de configurer : le payload collé ou saisi doit être celui du parent.')}
+              </p>
+              <p className="settings-copy">
+                {tt('Collez ou saisissez le payload affiché sur l’appareil du parent : aucun scan caméra dans ce parcours d’urgence — la caméra reste disponible dans l’ajout de membre familial (S08).')}
               </p>
               <label className="field field--full">
                 <span className="field__label">
@@ -241,10 +264,13 @@ export function EmergencyAccessSettings() {
           ) : (
             <>
               <p className="settings-copy">
-                {tt('Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est partagée en Shamir entre les deux parents (seuil de 2). Les deux parents sont requis : un parent seul ne peut pas ouvrir l’accès.')}
+                {tt('Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est partagée en Shamir entre les deux parents (seuil de 2). Deux identités parentales distinctes sont requises.')}
               </p>
               <p className="settings-copy">
-                {tt('Vérifiez l’empreinte du parent hors bande avant de configurer : l’identité du QR code ou du texte collé doit être celle du parent.')}
+                {tt('Vérifiez l’empreinte du parent hors bande avant de configurer : le payload collé ou saisi doit être celui du parent.')}
+              </p>
+              <p className="settings-copy">
+                {tt('Collez ou saisissez le payload affiché sur l’appareil du parent : aucun scan caméra dans ce parcours d’urgence — la caméra reste disponible dans l’ajout de membre familial (S08).')}
               </p>
               <label className="field field--full">
                 <span className="field__label">

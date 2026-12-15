@@ -6,7 +6,11 @@
   préréglages guidés pour le coffre personnel de l’enfant — « Famille : un
   parent » (enveloppe immédiate existante vers le parent contact) et
   « Famille : deux parents » (Shamir seuil 2 sur exactement deux identités
-  parentales distinctes, les deux requises). Les identités du parent
+  parentales distinctes requises). Correctifs d’audit : préréglages refusés
+  quand le fichier ouvert ne contient aucun coffre personnel, empreintes
+  Shamir dupliquées refusées avant enveloppement, identité JSON limitée aux
+  trois champs publics exacts, et voie par payload collé ou saisi depuis
+  l’appareil du parent (aucune caméra dans ce parcours d’urgence). Les identités du parent
   acceptent le JSON existant ou le payload QR S08, après confrontation de
   l’empreinte hors bande rappelée dans l’interface ; aucun nouveau mode
   d’enveloppe, textes honnêtes inchangés (accès immédiat dès que le contact
