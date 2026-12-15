@@ -1390,6 +1390,19 @@ body:has(.app-shell) {
   color: var(--state-danger-text);
 }
 
+.trash-toolbar__field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.trash-toolbar__field select.input {
+  width: auto;
+  max-width: 240px;
+  font-size: var(--text-xs);
+}
+
 /* ------------------------------------------------------------------ */
 /* États vides                                                         */
 /* ------------------------------------------------------------------ */

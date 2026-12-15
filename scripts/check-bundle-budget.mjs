@@ -39,6 +39,9 @@
  * Correctif S10 du 15 décembre 2026 : préréglages familiaux d’urgence
  * (mesures locales 384 901 o bruts / 108 031 o gzip sur le principal,
  * totaux 1 121 931 o / 324 031 o) — seuils relevés à 1096/317/376/106 Kio.
+ * Correctif C09 du 15 décembre 2026 : filtre de corbeille par coffre
+ * (total premier écran brut mesuré 1 122 472 o) — totalBrut à 1097 Kio.
+
  *
  * Correctif d’audit C11, 15 décembre 2026 (run CI 49504940020, tête
  * adfc7fb) : l’épinglage (PR #249) a porté le total premier écran brut
