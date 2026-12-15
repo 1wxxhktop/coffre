@@ -6,10 +6,12 @@ import {
   openVaultFileWithMasterKey,
   readVaultSharing,
   renameVault,
+  rotateVaultKey,
   setVaultFamilyLinks,
   setVaultSharingMembers,
   signVaultFile,
 } from './vault'
+import { openJson, sealJson, vaultMetaAad } from './crypto'
 import { emptyDraft } from './types'
 import { generateSharingIdentity, publicSharingIdentity } from './sharing'
 import { createSharedVaultPackage, openSharedVaultPackage } from './sharingPackage'
@@ -63,6 +65,60 @@ async function adminVaultWithChild() {
     createdAt,
   }
   return { opened, vaultId, admin, child, members, pkg, link, withMembers }
+}
+
+/** Ré-scelle les métadonnées d'un coffre après mutation directe (forgé). */
+async function forgeMeta(
+  file: Awaited<ReturnType<typeof adminVaultWithChild>>['withMembers'],
+  vaultId: string,
+  session: Awaited<ReturnType<typeof adminVaultWithChild>>['opened']['session'],
+  mutate: (meta: Record<string, unknown>) => void,
+) {
+  const record = file.vaults.find((vault) => vault.id === vaultId)
+  if (!record) throw new Error('Coffre introuvable')
+  const key = session.vaultKey(vaultId)
+  const meta = await openJson<Record<string, unknown>>(
+    record.name,
+    key,
+    vaultMetaAad(vaultId),
+  )
+  mutate(meta)
+  const sealed = await sealJson(meta, key, vaultMetaAad(vaultId))
+  return {
+    ...file,
+    vaults: file.vaults.map((vault) =>
+      vault.id === vaultId ? { ...vault, name: sealed } : vault,
+    ),
+  }
+}
+
+async function rawMeta(
+  file: Awaited<ReturnType<typeof adminVaultWithChild>>['withMembers'],
+  vaultId: string,
+  key: Uint8Array,
+) {
+  const record = file.vaults.find((vault) => vault.id === vaultId)
+  if (!record) throw new Error('Coffre introuvable')
+  return openJson<Record<string, unknown>>(record.name, key, vaultMetaAad(vaultId))
+}
+
+/** Fichier admin avec un adolescent en écriture en plus de l'enfant en lecture. */
+async function adminVaultWithTeen() {
+  const base = await adminVaultWithChild()
+  const teen = await generateSharingIdentity()
+  const members = [
+    ...base.members,
+    { ...publicSharingIdentity(teen), role: 'write' as const },
+  ]
+  const withMembers = await setVaultSharingMembers(
+    base.withMembers,
+    base.opened.session,
+    base.vaultId,
+    members,
+    base.admin.fingerprint,
+    base.pkg,
+  )
+  return { ...base, teen, members, withMembers }
 }
 
 describe('métadonnées familiales du coffre (S06, option A)', () => {
@@ -249,6 +305,314 @@ describe('métadonnées familiales du coffre (S06, option A)', () => {
     expect(sharing.members.map((member) => member.fingerprint)).toEqual([
       admin.fingerprint,
     ])
+    opened.session.lock()
+  })
+
+  it('refuse de déclarer un enfant sur un membre en écriture (catégorie/rôle)', async () => {
+    const { opened, vaultId, admin, teen, withMembers } = await adminVaultWithTeen()
+    await expect(
+      setVaultFamilyLinks(
+        withMembers,
+        opened.session,
+        vaultId,
+        [
+          {
+            parentFingerprint: admin.fingerprint,
+            childFingerprint: teen.fingerprint,
+            category: 'enfant',
+            createdAt: '2026-12-15T10:00:00.000Z',
+          },
+        ],
+        admin.fingerprint,
+      ),
+    ).rejects.toThrow('en lecture seule')
+    opened.session.lock()
+  })
+
+  it('refuse de déclarer un adolescent sur un membre en lecture (catégorie/rôle)', async () => {
+    const { opened, vaultId, admin, child, withMembers } = await adminVaultWithTeen()
+    await expect(
+      setVaultFamilyLinks(
+        withMembers,
+        opened.session,
+        vaultId,
+        [
+          {
+            parentFingerprint: admin.fingerprint,
+            childFingerprint: child.fingerprint,
+            category: 'adolescent',
+            createdAt: '2026-12-15T10:00:00.000Z',
+          },
+        ],
+        admin.fingerprint,
+      ),
+    ).rejects.toThrow('écriture')
+    opened.session.lock()
+  })
+
+  it('accepte les déclarations catégorie/rôle cohérentes', async () => {
+    const { opened, vaultId, admin, child, teen, link, withMembers } =
+      await adminVaultWithTeen()
+    const teenLink: FamilyLink = {
+      parentFingerprint: admin.fingerprint,
+      childFingerprint: teen.fingerprint,
+      category: 'adolescent',
+      createdAt: '2026-12-15T10:00:00.000Z',
+    }
+    const withLinks = await setVaultFamilyLinks(
+      withMembers,
+      opened.session,
+      vaultId,
+      [link, teenLink],
+      admin.fingerprint,
+    )
+    expect(
+      (await readVaultSharing(withLinks, opened.session, vaultId)).familyLinks,
+    ).toEqual([link, teenLink])
+    expect(child.fingerprint).not.toBe(teen.fingerprint)
+    opened.session.lock()
+  })
+
+  it('masque les liens fantômes à la lecture et après renommage', async () => {
+    const { opened, vaultId, admin, child, link, withMembers } =
+      await adminVaultWithChild()
+    const withLink = await setVaultFamilyLinks(
+      withMembers,
+      opened.session,
+      vaultId,
+      [link],
+      admin.fingerprint,
+    )
+    const outsider = await generateSharingIdentity()
+    const forged = await forgeMeta(withLink, vaultId, opened.session, (meta) => {
+      meta.familyLinks = [
+        link,
+        {
+          parentFingerprint: admin.fingerprint,
+          childFingerprint: outsider.fingerprint,
+          category: 'enfant',
+          createdAt: '2026-12-15T10:00:00.000Z',
+        },
+        {
+          parentFingerprint: child.fingerprint,
+          childFingerprint: child.fingerprint,
+          category: 'enfant',
+          createdAt: '2026-12-15T10:00:00.000Z',
+        },
+      ]
+    })
+    expect(
+      (await readVaultSharing(forged, opened.session, vaultId)).familyLinks,
+    ).toEqual([link])
+    const renamed = await renameVault(forged, opened.session, vaultId, 'Famille')
+    expect(
+      (await readVaultSharing(renamed, opened.session, vaultId)).familyLinks,
+    ).toEqual([link])
+    const key = opened.session.vaultKey(vaultId)
+    expect((await rawMeta(renamed, vaultId, key)).familyLinks).toEqual([link])
+    opened.session.lock()
+  })
+
+  it('préserve un champ inconnu synthétique à la rotation et à la réécriture des membres', async () => {
+    const { opened, vaultId, admin, members, link, withMembers } =
+      await adminVaultWithChild()
+    const withLink = await setVaultFamilyLinks(
+      withMembers,
+      opened.session,
+      vaultId,
+      [link],
+      admin.fingerprint,
+    )
+    const inconnu = { nid: 'synthetique', valeurs: [1, 2, 'x'], drapeau: true }
+    const forged = await forgeMeta(withLink, vaultId, opened.session, (meta) => {
+      meta.champSynthetiqueInconnu = inconnu
+    })
+    const nextKey = new Uint8Array(32).fill(7)
+    const rotated = await rotateVaultKey(forged, opened.session, vaultId, nextKey)
+    const apresRotation = await rawMeta(rotated, vaultId, nextKey)
+    expect(apresRotation.champSynthetiqueInconnu).toEqual(inconnu)
+    expect(apresRotation.familyLinks).toEqual([link])
+    const rewritten = await setVaultSharingMembers(
+      rotated,
+      opened.session,
+      vaultId,
+      members,
+      admin.fingerprint,
+    )
+    const apresReecriture = await rawMeta(
+      rewritten,
+      vaultId,
+      opened.session.vaultKey(vaultId),
+    )
+    expect(apresReecriture.champSynthetiqueInconnu).toEqual(inconnu)
+    expect(apresReecriture.familyLinks).toEqual([link])
+    opened.session.lock()
+  })
+
+  it('adoption bundle : liste expéditeur explicitement vide efface les liens locaux', async () => {
+    const { opened, vaultId, admin, child, members, pkg, link, withMembers } =
+      await adminVaultWithChild()
+    const withLink = await setVaultFamilyLinks(
+      withMembers,
+      opened.session,
+      vaultId,
+      [link],
+      admin.fingerprint,
+    )
+    const childFile = await createVaultFile(password, 'Enfant', fastKdf)
+    const first = await importSharedVaultBundle(
+      createSharedVaultBundle(withLink, vaultId, pkg),
+      child,
+      childFile.file,
+      childFile.session,
+      'Famille',
+    )
+    expect(
+      (await readVaultSharing(first.file, childFile.session, vaultId)).familyLinks,
+    ).toEqual([link])
+    const cleared = await setVaultFamilyLinks(
+      withLink,
+      opened.session,
+      vaultId,
+      [],
+      admin.fingerprint,
+    )
+    const pkg2 = await createSharedVaultPackage({
+      vaultId,
+      vaultKey: opened.session.vaultKey(vaultId),
+      admin,
+      members: members.map((member) => ({
+        identity: {
+          encryptionPublicKey: member.encryptionPublicKey,
+          signingPublicKey: member.signingPublicKey,
+          fingerprint: member.fingerprint,
+        },
+        role: member.role,
+      })),
+      createdAt: '2026-12-16T10:00:00.000Z',
+    })
+    const second = await importSharedVaultBundle(
+      createSharedVaultBundle(cleared, vaultId, pkg2),
+      child,
+      first.file,
+      childFile.session,
+    )
+    expect(
+      (await readVaultSharing(second.file, childFile.session, vaultId)).familyLinks,
+    ).toEqual([])
+    childFile.session.lock()
+    opened.session.lock()
+  })
+
+  it('adoption bundle : métadonnées expéditeur sans familyLinks conservent les liens locaux', async () => {
+    const { opened, vaultId, admin, child, members, pkg, link, withMembers } =
+      await adminVaultWithChild()
+    const withLink = await setVaultFamilyLinks(
+      withMembers,
+      opened.session,
+      vaultId,
+      [link],
+      admin.fingerprint,
+    )
+    const childFile = await createVaultFile(password, 'Enfant', fastKdf)
+    const first = await importSharedVaultBundle(
+      createSharedVaultBundle(withLink, vaultId, pkg),
+      child,
+      childFile.file,
+      childFile.session,
+      'Famille',
+    )
+    const absent = await forgeMeta(withLink, vaultId, opened.session, (meta) => {
+      delete meta.familyLinks
+    })
+    const pkg2 = await createSharedVaultPackage({
+      vaultId,
+      vaultKey: opened.session.vaultKey(vaultId),
+      admin,
+      members: members.map((member) => ({
+        identity: {
+          encryptionPublicKey: member.encryptionPublicKey,
+          signingPublicKey: member.signingPublicKey,
+          fingerprint: member.fingerprint,
+        },
+        role: member.role,
+      })),
+      createdAt: '2026-12-16T10:00:00.000Z',
+    })
+    const second = await importSharedVaultBundle(
+      createSharedVaultBundle(absent, vaultId, pkg2),
+      child,
+      first.file,
+      childFile.session,
+    )
+    expect(
+      (await readVaultSharing(second.file, childFile.session, vaultId)).familyLinks,
+    ).toEqual([link])
+    childFile.session.lock()
+    opened.session.lock()
+  })
+
+  it('adoption avec rotation de clé : reprend les liens de l’expéditeur', async () => {
+    const { opened, vaultId, admin, child, members, link, withMembers } =
+      await adminVaultWithChild()
+    const withLink = await setVaultFamilyLinks(
+      withMembers,
+      opened.session,
+      vaultId,
+      [link],
+      admin.fingerprint,
+    )
+    const childFile = await createVaultFile(password, 'Enfant', fastKdf)
+    const childPkgFile = await createSharedVaultPackage({
+      vaultId,
+      vaultKey: opened.session.vaultKey(vaultId),
+      admin,
+      members: members.map((member) => ({
+        identity: {
+          encryptionPublicKey: member.encryptionPublicKey,
+          signingPublicKey: member.signingPublicKey,
+          fingerprint: member.fingerprint,
+        },
+        role: member.role,
+      })),
+      createdAt: '2026-12-15T10:00:00.000Z',
+    })
+    const first = await importSharedVaultBundle(
+      createSharedVaultBundle(withMembers, vaultId, childPkgFile),
+      child,
+      childFile.file,
+      childFile.session,
+      'Famille',
+    )
+    expect(
+      (await readVaultSharing(first.file, childFile.session, vaultId)).familyLinks,
+    ).toEqual([])
+    const nextKey = new Uint8Array(32).fill(9)
+    const rotated = await rotateVaultKey(withLink, opened.session, vaultId, nextKey)
+    const pkg2 = await createSharedVaultPackage({
+      vaultId,
+      vaultKey: nextKey,
+      admin,
+      members: members.map((member) => ({
+        identity: {
+          encryptionPublicKey: member.encryptionPublicKey,
+          signingPublicKey: member.signingPublicKey,
+          fingerprint: member.fingerprint,
+        },
+        role: member.role,
+      })),
+      createdAt: '2026-12-17T10:00:00.000Z',
+    })
+    const second = await importSharedVaultBundle(
+      createSharedVaultBundle(rotated, vaultId, pkg2),
+      child,
+      first.file,
+      childFile.session,
+    )
+    expect(
+      (await readVaultSharing(second.file, childFile.session, vaultId)).familyLinks,
+    ).toEqual([link])
+    childFile.session.lock()
     opened.session.lock()
   })
 })
