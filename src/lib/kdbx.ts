@@ -768,7 +768,7 @@ function parseInnerHeader(payload: Uint8Array): {
   }
 }
 
-function parseKeePassDocument(
+export function parseKeePassDocument(
   document: Record<string, unknown>,
   vaultId: string,
   stream: ProtectedStream | null,

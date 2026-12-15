@@ -177,7 +177,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.19.0 | M | Livré | #244 ; non publié. 25 Mo par fichier, 100 Mo par élément, 100 Mo par coffre (inline), messages construits depuis les constantes types.ts, lecture par morceaux (File.stream / tranches) avec progression et annulation sans pièce partielle, refus sur File.size avant lecture. Reste : recette mainteneur en Tauri réel (File.stream selon WebView) ; mesure mémoire non instrumentée (le stockage inline borne le pic, voir la fiche) |
+| C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.19.0 | M | Livré | #244 ; non publié. 25 Mo par fichier, 50 Mo par élément, 64 Mo par coffre (inline), messages construits depuis les constantes types.ts, lecture par morceaux (File.stream / tranches) avec progression et annulation sans pièce partielle, refus sur File.size avant lecture. Reste : recette mainteneur en Tauri réel (File.stream selon WebView) ; mesure mémoire non instrumentée (le stockage inline borne le pic, voir la fiche) |
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M | À faire | Accord sur le format d’abord |
 | C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M | À faire | — |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
@@ -643,15 +643,17 @@ fichier du web/PWA et n’est pas modifié ici. Aucun format .coffre
 ne change : les anciennes pièces restent relues à l’identique.
 
 **Limites retenues.** 25 Mo par fichier, 10 pièces par élément
-(inchangé), 100 Mo par élément, 100 Mo par coffre (pièces inline).
-Justification : le plafond par fichier et par élément relève l’ordre
-de grandeur demandé (un scan, une photo ou un PDF courant < 25 Mo) ;
-le plafond par coffre est doublé, pas quintuplé, car le fichier
-sérialisé est déjà plafonné à 100 Mo côté synchronisation
-(MAX_SYNC_FILE_BYTES, MAX_WEB_SYNC_BYTES) et 100 Mo de clair
-inline font environ 133 Mo de base64 — un plafond coffre de 250 Mo
-produirait un .coffre insynchronisable et chargé entièrement en
-mémoire. Les constantes restent définies une seule fois dans
+(inchangé), 50 Mo par élément, 64 Mo par coffre (pièces inline).
+Justification : le plafond par fichier relève l’ordre de grandeur
+demandé (un scan, une photo ou un PDF courant < 25 Mo) ; le plafond
+par élément double l’ancien plafond (25 Mo) ; le plafond par coffre
+est fixé à 64 Mo de clair pour rester synchronisable : sérialisées
+en base64, 64 Mo font environ 85 Mo de caractères, sous les plafonds
+de sérialisation existants de 100 Mo côté synchronisation
+(MAX_SYNC_FILE_BYTES, MAX_WEB_SYNC_BYTES), avec marge pour le reste
+du JSON — 100 Mo de clair inline feraient environ 133 Mo de base64,
+au-dessus de ces plafonds, et le fichier resterait chargé entièrement
+en mémoire. Les constantes restent définies une seule fois dans
 types.ts, avec des messages construits depuis elles (plus aucun
 « 5 Mo / 25 Mo / 50 Mo » en dur dans le code des contrôles).
 

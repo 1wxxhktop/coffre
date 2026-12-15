@@ -556,8 +556,8 @@ dans le contenu chiffré de l’élément. Limites actuelles :
 | --- | --- |
 | Taille d’un fichier | 25 Mo |
 | Pièces jointes par élément | 10 |
-| Total par élément | 100 Mo |
-| Total par coffre | 100 Mo |
+| Total par élément | 50 Mo |
+| Total par coffre | 64 Mo |
 
 Un **aperçu intégré** déchiffre les images, PDF, textes, sons et vidéos en
 mémoire, sans écrire de copie en clair sur le disque. Il fonctionne pour les
@@ -1725,10 +1725,10 @@ détaillés dans [docs/SECURITY.md](docs/SECURITY.md).
   archives 1Password `.1pux` non chiffrées sont pris en charge. Les
   sauvegardes `.enpassbackup` et les exports chiffrés liés à un compte ne
   sont pas lus.
-- Les pièces jointes sont limitées à 25 Mo par fichier, 10 par élément, 100 Mo par
-  élément et 100 Mo par coffre. Un fichier ajouté est lu par morceaux, avec
-  progression affichée et annulation possible ; le refus au-dessus des limites
-  se fait sur la taille annoncée, avant lecture.
+- Les pièces jointes sont limitées à 25 Mo par fichier, 10 par élément, 50 Mo par
+  élément et 64 Mo par coffre. Un fichier ajouté est lu par morceaux, avec
+  progression affichée et annulation possible pendant la lecture ; le refus
+  au-dessus des limites se fait sur la taille annoncée, avant lecture.
 - L’historique est plafonné à 20 versions par élément et 2 000 versions par
   coffre ; les plus anciennes sont écartées silencieusement.
 - La purge de la corbeille n’a lieu qu’à l’ouverture du coffre, après un import

@@ -3,15 +3,17 @@
 ## Non publié
 
 - Limites de pièces jointes relevées et ajout en streaming (C06) :
-  25 Mo par fichier (au lieu de 5), 100 Mo par élément (au lieu de 25) et
-  100 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par
+  25 Mo par fichier (au lieu de 5), 50 Mo par élément (au lieu de 25) et
+  64 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par
   élément inchangé. Les constantes restent définies une seule fois
   (src/lib/types.ts) et tous les messages de refus sont construits depuis
   elles — y compris les avertissements de l’import 1Password, qui hérite
-  des mêmes seuils. Le plafond par coffre n’est que doublé : les pièces
-  inline sont sérialisées en base64 dans le .coffre (environ 4/3 du clair),
-  relu entièrement à chaque ouverture, et le fichier sérialisé est plafonné
-  à 100 Mo côté synchronisation. L’ajout d’un fichier se lit désormais par
+  des mêmes seuils. Le plafond par coffre est fixé à 64 Mo de clair : les
+  pièces inline sont sérialisées en base64 dans le .coffre (environ 4/3 du
+  clair ; 64 Mo de clair font environ 85 Mo de caractères base64), relu
+  entièrement à chaque ouverture, et le fichier sérialisé est plafonné
+  à 100 Mo côté synchronisation — 100 Mo de clair produiraient environ
+  133 Mo de base64, au-dessus de ce plafond. L’ajout d’un fichier se lit désormais par
   morceaux (File.stream() quand il est disponible, tranches bornées sinon)
   avec progression affichée et annulation propre : en cas d’annulation ou
   d’échec pendant la lecture, aucune pièce partielle n’est créée et

@@ -602,32 +602,38 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
     expect(parsed.warnings.join(' ')).toMatch(/vide\.txt.*pièce jointe vide/)
   })
 
-  it('plafonne le total des pièces jointes d’un élément à 100 Mo', async () => {
-    // Cinq pièces de 21 Mio : les quatre premières tiennent (84 Mio),
-    // la cinquième franchit le total par élément (105 Mio > 100 Mio).
+  it('plafonne le total des pièces jointes d’un élément à 50 Mo', async () => {
+    // Trois pièces de 21 Mio : l’extraction les laisse passer
+    // (63 Mio ≤ total importé de 64 Mio), mais à l’assemblage les
+    // deux premières tiennent (42 Mio) et la troisième franchit le
+    // total par élément (63 Mio > 50 Mio).
     const chunk = 21 * 1024 * 1024
-    expect(4 * chunk).toBeLessThanOrEqual(MAX_ATTACHMENTS_TOTAL_BYTES)
-    expect(5 * chunk).toBeGreaterThan(MAX_ATTACHMENTS_TOTAL_BYTES)
-    const fields = Array.from({ length: 5 }, (_, index) =>
+    expect(2 * chunk).toBeLessThanOrEqual(MAX_ATTACHMENTS_TOTAL_BYTES)
+    expect(3 * chunk).toBeGreaterThan(MAX_ATTACHMENTS_TOTAL_BYTES)
+    expect(3 * chunk).toBeLessThanOrEqual(MAX_VAULT_ATTACHMENT_BYTES)
+    const fields = Array.from({ length: 3 }, (_, index) =>
       fileField(`Fichier ${index}`, `doc${index}`, `f${index}.bin`, chunk),
     )
     const files: Record<string, Uint8Array> = {}
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       files[`files/doc${index}__f${index}.bin`] = new Uint8Array(chunk)
     }
     const parsed = await parse1pux(
       oneLoginArchive({ sections: [{ title: 'Fichiers', fields }] }, files),
       'v_test',
     )
-    expect(parsed.attachments).toHaveLength(4)
-    expect(parsed.warnings.join(' ')).toMatch(/100 Mo maximum/)
+    expect(parsed.attachments).toHaveLength(2)
+    expect(parsed.warnings.join(' ')).toMatch(
+      /total des pièces jointes de l’élément trop volumineux \(50 Mo maximum\)/,
+    )
   })
 
-  it('plafonne le total des pièces jointes importées à 100 Mo', async () => {
-    // Deux éléments de trois pièces au plafond unitaire (25 Mio) : le
-    // total logique atteint 100 Mio sur la quatrième pièce poussée, les
-    // deux suivantes sont refusées au nom du plafond d’import.
-    const chunk = MAX_ATTACHMENT_BYTES
+  it('plafonne le total des pièces jointes importées à 64 Mo', async () => {
+    // Deux éléments de trois pièces de 16 Mio : les trois pièces du
+    // premier élément tiennent (48 Mio, sous le plafond par élément),
+    // la première pièce du second atteint le total importé de 64 Mio,
+    // les deux suivantes sont refusées au nom du plafond d’import.
+    const chunk = 16 * 1024 * 1024
     const items = [0, 1].map((item) => ({
       uuid: `item-${item}`,
       favIndex: 0,
@@ -679,7 +685,7 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
     expect(parsed.attachments).toHaveLength(4)
     expect(total).toBe(MAX_VAULT_ATTACHMENT_BYTES)
     expect(parsed.warnings.join(' ')).toMatch(
-      /total des pièces jointes importées trop volumineux \(100 Mo maximum\)/,
+      /total des pièces jointes importées trop volumineux \(64 Mo maximum\)/,
     )
   })
 
@@ -718,11 +724,11 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
   })
 
   it('compte le total du parseur par pièce poussée quand un document est partagé', async () => {
-    // 11 éléments référençant le même document au plafond unitaire :
-    // le total logique poussé atteint 100 Mio dès la quatrième pièce ;
+    // 11 éléments référençant le même document de 16 Mio :
+    // le total logique poussé atteint 64 Mio dès la quatrième pièce ;
     // le plafond parseur doit refuser la cinquième au lieu de compter
-    // le document une seule fois (25 Mio).
-    const cinqMo = MAX_ATTACHMENT_BYTES
+    // le document une seule fois (16 Mio).
+    const chunk = 16 * 1024 * 1024
     const items = Array.from({ length: 11 }, (_, index) => ({
       uuid: `item-${index}`,
       favIndex: 0,
@@ -734,7 +740,7 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
           {
             title: 'Fichiers',
             fields: [
-              fileField('Partagé', 'docpartage', `f${index}.txt`, cinqMo),
+              fileField('Partagé', 'docpartage', `f${index}.txt`, chunk),
             ],
           },
         ],
@@ -751,7 +757,7 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
     const bytes = zipSync({
       'export.attributes': strToU8(JSON.stringify({ version: 3 })),
       'export.data': strToU8(JSON.stringify(data)),
-      'files/docpartage__f0.txt': new Uint8Array(cinqMo),
+      'files/docpartage__f0.txt': new Uint8Array(chunk),
     })
     const parsed = await parse1pux(bytes, 'v_test')
     const totalLogique = (parsed.attachments ?? []).reduce(
@@ -761,7 +767,7 @@ describe('import 1PUX avec pièces jointes (E05)', () => {
     expect(parsed.attachments).toHaveLength(4)
     expect(totalLogique).toBe(MAX_VAULT_ATTACHMENT_BYTES)
     expect(parsed.warnings.join(' ')).toMatch(
-      /f4\.txt.*total des pièces jointes importées trop volumineux \(100 Mo maximum\)/,
+      /f4\.txt.*total des pièces jointes importées trop volumineux \(64 Mo maximum\)/,
     )
   })
 

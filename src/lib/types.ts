@@ -91,18 +91,21 @@ export interface AttachmentMeta {
 /**
  * Limites des pièces jointes inline (C06), définies une seule fois ici :
  * tout contrôle et tout message les lit, jamais un nombre recopié.
- * 25 Mio par fichier et 100 Mio par élément relèvent l’ancien plafond
- * (5 / 25 Mio) ; le plafond par coffre est doublé (100 Mio) et non
- * quintuplé, car le fichier .coffre sérialisé des pièces inline
- * (base64, environ 4/3 du clair) reste chargé entièrement en mémoire
- * et plafonné à 100 Mio côté synchronisation : 250 Mio de clair
- * produiraient un fichier insynchronisable. Le nombre de pièces par
- * élément reste 10.
+ * 25 Mio par fichier et 50 Mio par élément relèvent l’ancien plafond
+ * (5 / 25 Mio). Le plafond par coffre est fixé à 64 Mio de clair :
+ * les pièces inline sont sérialisées en base64 dans le .coffre
+ * (environ 4/3 du clair) et relues entièrement à chaque mutation,
+ * et le fichier sérialisé est plafonné à 100 Mio côté synchronisation
+ * (MAX_SYNC_FILE_BYTES, MAX_WEB_SYNC_BYTES) : 64 Mio de clair font
+ * environ 85 Mio de caractères base64, sous ce plafond avec marge
+ * pour le reste du JSON, alors que 100 Mio de clair produiraient
+ * environ 133 Mio de base64, insynchronisable. Le nombre de pièces
+ * par élément reste 10.
  */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 export const MAX_ATTACHMENTS_PER_ITEM = 10
-export const MAX_ATTACHMENTS_TOTAL_BYTES = 100 * 1024 * 1024
-export const MAX_VAULT_ATTACHMENT_BYTES = 100 * 1024 * 1024
+export const MAX_ATTACHMENTS_TOTAL_BYTES = 50 * 1024 * 1024
+export const MAX_VAULT_ATTACHMENT_BYTES = 64 * 1024 * 1024
 
 /** Libellé d’une limite en Mo (« 25 Mo »), construit depuis la constante. */
 export function attachmentLimitLabel(bytes: number): string {

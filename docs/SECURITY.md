@@ -166,14 +166,16 @@ contenu binaire n’est jamais stocké en clair.
 - Le nom, le type MIME, la taille et la date de la pièce jointe sont conservés
   dans le contenu chiffré de l’élément.
 - Le contenu binaire est stocké dans une entrée séparée du fichier `.coffre`.
-- Limites : 25 Mo par fichier, 10 pièces jointes par élément, 100 Mo par élément
-  et 100 Mo par coffre (pièces inline). Le dépassement est refusé sur la
+- Limites : 25 Mo par fichier, 10 pièces jointes par élément, 50 Mo par élément
+  et 64 Mo par coffre (pièces inline). Le dépassement est refusé sur la
   métadonnée de taille du fichier, avant toute lecture. Le plafond par
-  coffre n’est que doublé, pas quintuplé comme les deux autres : les pièces
-  inline sont sérialisées en base64 dans le fichier .coffre (environ 4/3 du
-  clair), relu et réécrit entièrement à chaque mutation, et le fichier
-  sérialisé est plafonné à 100 Mo côté synchronisation — 250 Mo de clair
-  produiraient un fichier insynchronisable.
+  coffre est fixé pour rester synchronisable : les pièces inline sont
+  sérialisées en base64 dans le fichier .coffre (environ 4/3 du clair),
+  relu et réécrit entièrement à chaque mutation ; 64 Mo de clair font
+  environ 85 Mo de caractères base64, sous les plafonds de sérialisation
+  existants de 100 Mo côté synchronisation, avec marge pour le reste du
+  JSON — 100 Mo de clair produiraient environ 133 Mo de base64, au-dessus
+  de ces plafonds.
 - À la suppression d’un élément ou d’un coffre, les pièces jointes associées
   sont supprimées du fichier.
 - Une pièce jointe orpheline (référencée par aucun élément) est rejetée à la
@@ -401,17 +403,17 @@ converti en brouillons, puis chiffré par le coffre de destination.
   `documentAttributes` ou champ fichier de section) sont alimentées au
   décompresseur par segments de 8 Kio et comptées octet par octet pendant
   la décompression. Dès qu’une pièce franchit le plafond (25 Mo par pièce,
-  ou 100 Mo de pièces retenues au total), l’alimentation cesse : la pièce
+  ou 64 Mo de pièces retenues au total), l’alimentation cesse : la pièce
   est refusée sans vider le reste de son entrée, et le travail de
   décompression comme l’allocation transitoire restent bornés à la
   granularité du segment déjà alimenté — y compris quand l’en-tête
   annonce une taille mensongère ou absente. C’est la borne obtenue :
   aucune garantie générique « anti-bombe zip » au-delà. Le parseur compte
-  en outre un total logique de 100 Mo par pièce poussée (un même document
+  en outre un total logique de 64 Mo par pièce poussée (un même document
   référencé par plusieurs éléments est compté à chaque pièce, le plafond
   du coffre restant le filet), puis les pièces sont chiffrées comme les
   pièces jointes de l’élément correspondant, dans les limites du modèle
-  (25 Mo par pièce jointe, 10 par élément, 100 Mo par élément). Seules les
+  (25 Mo par pièce jointe, 10 par élément, 50 Mo par élément). Seules les
   entrées plates directement sous `files/` sont admises : une entrée en
   traversée (`../`, sous-dossier), un `documentId` non sûr, un nom de
   fichier contenant un séparateur ou un segment `..`, ou un nom illisible

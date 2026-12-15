@@ -187,7 +187,7 @@ describe('useItemAttachments — ajout et bornes', () => {
     expect(api!.attachmentBusy).toBe(false)
   })
 
-  it('refuse au-delà de 25 Mo par fichier, au-delà de 10 pièces et au-delà de 100 Mo au total, sans lire le fichier refusé', async () => {
+  it('refuse au-delà de 25 Mo par fichier, au-delà de 10 pièces et au-delà de 50 Mo au total, sans lire le fichier refusé', async () => {
     const tooBig = makeDeps()
     const hookBig = await mount(tooBig)
     const gros = new File([new Uint8Array(25 * 1024 * 1024 + 1)], 'gros.bin')
@@ -217,14 +217,14 @@ describe('useItemAttachments — ajout et bornes', () => {
     root = null
 
     const total = makeDeps({
-      current: itemWith([attachment({ size: 100 * 1024 * 1024 })]),
+      current: itemWith([attachment({ size: 50 * 1024 * 1024 })]),
     })
     const hookTotal = await mount(total)
     await act(async () => {
       await hookTotal.uploadAttachments(fileList(new File(['x'], 'x.txt')))
     })
     expect(api!.attachmentError).toBe(
-      'Les pièces jointes de cet élément dépasseraient 100 Mo.',
+      'Les pièces jointes de cet élément dépasseraient 50 Mo.',
     )
     expect(total.addAttachment).not.toHaveBeenCalled()
   })
