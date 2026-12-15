@@ -17,6 +17,7 @@ import {
   webSyncAvailable,
 } from '../lib/syncWebStorage'
 import { publicSharingIdentity, type SharingIdentity } from '../lib/sharing'
+import type { FamilyCategory, FamilyLink } from '../lib/familySharing'
 import { useI18n } from '../state/I18nProvider'
 import { useToast } from '../state/ToastProvider'
 import { useVault } from '../state/VaultProvider'
@@ -30,6 +31,8 @@ export function SharingSettings() {
     createSharingBundle,
     importSharingPackage,
     getVaultSharing,
+    declareFamilyLink,
+    removeFamilyLink,
     revokeSharingMember,
     syncRevision,
     configureSharedFolder,
@@ -41,7 +44,9 @@ export function SharingSettings() {
   const { tt } = useI18n()
   const { toast } = useToast()
   const [identity, setIdentity] = useState<SharingIdentity | null>(null)
-  const [busy, setBusy] = useState<'identity' | 'package' | 'bundle' | 'import' | 'revoke' | null>(null)
+  const [busy, setBusy] = useState<
+    'identity' | 'package' | 'bundle' | 'import' | 'revoke' | 'family' | null
+  >(null)
   const [copied, setCopied] = useState<'identity' | 'package' | null>(null)
   const [shareVaultId, setShareVaultId] = useState(vaults[0]?.id ?? '')
   const [memberText, setMemberText] = useState('')
@@ -52,6 +57,9 @@ export function SharingSettings() {
     import('../lib/types').VaultSharingMember[]
   >([])
   const [adminFingerprint, setAdminFingerprint] = useState<string | undefined>()
+  const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([])
+  const [familyChild, setFamilyChild] = useState('')
+  const [familyCategory, setFamilyCategory] = useState<FamilyCategory>('enfant')
   const [hasPackage, setHasPackage] = useState(false)
   const [sharedStatus, setSharedStatus] = useState<
     import('../lib/sharedSyncConfig').SharedSyncConfig | null
@@ -85,6 +93,7 @@ export function SharingSettings() {
       setMembers([])
       setAdminFingerprint(undefined)
       setHasPackage(false)
+      setFamilyLinks([])
       return
     }
     try {
@@ -92,10 +101,12 @@ export function SharingSettings() {
       setMembers(sharing.members)
       setAdminFingerprint(sharing.adminFingerprint)
       setHasPackage(Boolean(sharing.package))
+      setFamilyLinks(sharing.familyLinks)
     } catch {
       setMembers([])
       setAdminFingerprint(undefined)
       setHasPackage(false)
+      setFamilyLinks([])
     }
   }
 
@@ -276,6 +287,68 @@ export function SharingSettings() {
     } finally {
       setBusy(null)
     }
+  }
+
+  const isFamilyAdmin = Boolean(
+    identity && adminFingerprint && identity.fingerprint === adminFingerprint,
+  )
+  const familyLinkByChild = new Map(
+    familyLinks.map((link) => [link.childFingerprint, link] as const),
+  )
+  const childCandidates = members.filter(
+    (member) => member.fingerprint !== adminFingerprint,
+  )
+
+  useEffect(() => {
+    if (
+      familyChild &&
+      childCandidates.some((member) => member.fingerprint === familyChild)
+    ) {
+      return
+    }
+    setFamilyChild(childCandidates[0]?.fingerprint ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [members, adminFingerprint])
+
+  const declareLink = async () => {
+    if (!shareVaultId || !familyChild || busy) return
+    setBusy('family')
+    try {
+      await declareFamilyLink(shareVaultId, familyChild, familyCategory)
+      await loadMembers(shareVaultId)
+      toast(tt('Lien familial déclaré'), 'success')
+    } catch (caught) {
+      toast(
+        caught instanceof Error ? caught.message : tt('Déclaration du lien impossible.'),
+        'error',
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const removeLink = async (childFingerprint: string) => {
+    if (!shareVaultId || busy) return
+    setBusy('family')
+    try {
+      await removeFamilyLink(shareVaultId, childFingerprint)
+      await loadMembers(shareVaultId)
+      toast(tt('Lien familial retiré'), 'success')
+    } catch (caught) {
+      toast(
+        caught instanceof Error ? caught.message : tt('Retrait du lien impossible.'),
+        'error',
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const familyCategoryLabel = (category: FamilyCategory): string =>
+    tt(category === 'enfant' ? 'Enfant' : category === 'adolescent' ? 'Adolescent' : 'Adulte')
+  const familyBadge = (fingerprint: string): string => {
+    const link = familyLinkByChild.get(fingerprint)
+    return link ? ` · ${tt('Famille')} · ${familyCategoryLabel(link.category)}` : ''
   }
 
   const importPackage = async () => {
@@ -476,6 +549,7 @@ export function SharingSettings() {
                     {member.fingerprint === adminFingerprint
                       ? ` · ${tt('Administrateur')}`
                       : ''}
+                    {familyBadge(member.fingerprint)}
                   </span>
                   {member.fingerprint === adminFingerprint ||
                   adminFingerprint !== identity?.fingerprint ? null : (
@@ -501,6 +575,96 @@ export function SharingSettings() {
           )}
         </p>
       </details>
+
+      {members.length > 0 && (
+        <details className="settings-help">
+          <summary>{tt('Liens familiaux')}</summary>
+          <p className="settings-copy">
+            {tt(
+              'Catégorie déclarative définie par l’administrateur épinglé. Elle ne donne aucun droit : seul le rôle signé du paquet compte, et un enfant est en lecture seule.',
+            )}
+          </p>
+          {familyLinks.length === 0 ? (
+            <p className="settings-copy">{tt('Aucun lien familial déclaré.')}</p>
+          ) : (
+            <div className="detail-list">
+              {familyLinks.map((link) => (
+                <div className="detail-row" key={link.childFingerprint}>
+                  <span className="detail-row__label">
+                    <span className="mono">{link.childFingerprint}</span>
+                  </span>
+                  <span className="detail-row__value">
+                    <span className="detail-row__text">
+                      {tt('Famille')} · {familyCategoryLabel(link.category)}
+                    </span>
+                    {isFamilyAdmin && (
+                      <span className="detail-row__actions">
+                        <button
+                          type="button"
+                          className="button button--danger-text"
+                          onClick={() => void removeLink(link.childFingerprint)}
+                          disabled={busy !== null}
+                        >
+                          {tt('Retirer')}
+                        </button>
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {isFamilyAdmin && childCandidates.length > 0 && (
+            <>
+              <div className="form-grid">
+                <label className="field">
+                  <span className="field__label">{tt('Membre enfant')}</span>
+                  <select
+                    className="input"
+                    aria-label={tt('Membre enfant')}
+                    value={familyChild}
+                    onChange={(event) => setFamilyChild(event.target.value)}
+                  >
+                    {childCandidates.map((member) => (
+                      <option key={member.fingerprint} value={member.fingerprint}>
+                        {member.fingerprint}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{tt('Catégorie familiale')}</span>
+                  <select
+                    className="input"
+                    aria-label={tt('Catégorie familiale')}
+                    value={familyCategory}
+                    onChange={(event) =>
+                      setFamilyCategory(event.target.value as FamilyCategory)
+                    }
+                  >
+                    <option value="enfant">{tt('Enfant')}</option>
+                    <option value="adolescent">{tt('Adolescent')}</option>
+                    <option value="adulte">{tt('Adulte')}</option>
+                  </select>
+                </label>
+              </div>
+              <div className="settings-actions settings-actions--start">
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => void declareLink()}
+                  disabled={busy !== null || !familyChild}
+                >
+                  {busy === 'family' ? (
+                    <LoaderCircle size={16} className="spin" />
+                  ) : null}
+                  {tt('Déclarer le lien familial')}
+                </button>
+              </div>
+            </>
+          )}
+        </details>
+      )}
 
       {(members.length > 0 || adminFingerprint) && hasPackage && (
         <details className="settings-help" open={Boolean(sharedStatus)}>

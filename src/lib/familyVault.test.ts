@@ -177,13 +177,7 @@ describe('métadonnées familiales du coffre (S06, option A)', () => {
   it('un enfant en lecture ne peut pas écrire dans le coffre familial', async () => {
     const { opened, vaultId, admin, child, pkg, link, withMembers } =
       await adminVaultWithChild()
-    const withLink = await setVaultFamilyLinks(
-      withMembers,
-      opened.session,
-      vaultId,
-      [link],
-      admin.fingerprint,
-    )
+    await setVaultFamilyLinks(withMembers, opened.session, vaultId, [link], admin.fingerprint)
     const childFile = await createVaultFile(password, 'Enfant', fastKdf)
     const imported = await openSharedVaultPackage(pkg, child)
     const added = await addSharedVault(childFile.file, childFile.session, {
