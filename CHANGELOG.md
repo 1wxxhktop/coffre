@@ -2,6 +2,11 @@
 
 ## Non publié
 
+- Correctif de compilation Android : la recherche rapide classique appelait
+  `unminimize`, absent de Tauri sur Android (erreur E0599 du job « Bêta
+  Android (APK) »). L’appel est désormais exclu sur cette cible ; le
+  comportement desktop est inchangé. Aucun changement de format.
+
 - Contact d’urgence familial (S10) : dans Réglages → Accès d’urgence, deux
   préréglages guidés pour le coffre personnel de l’enfant — « Famille : un
   parent » (enveloppe immédiate existante vers le parent contact) et
@@ -19,6 +24,7 @@
   l’appareil de l’enfant pour son coffre personnel et que le coffre
   familial n’a pas d’enveloppe propre en v1 (recours : l’administrateur
   épinglé). Format `.coffre` et paquet inchangés.
+
 
 - Limites de pièces jointes relevées et ajout en streaming (C06) :
   25 Mo par fichier (au lieu de 5), 50 Mo par élément (au lieu de 25) et
