@@ -39,6 +39,8 @@
  * Correctif S10 du 15 décembre 2026 : préréglages familiaux d’urgence
  * (mesures locales 384 901 o bruts / 108 031 o gzip sur le principal,
  * totaux 1 121 931 o / 324 031 o) — seuils relevés à 1096/317/376/106 Kio.
+ * Correctif C09 du 15 décembre 2026 : filtre de corbeille par coffre
+ * (total premier écran brut mesuré 1 122 472 o) — totalBrut à 1097 Kio.
 
  * Correctif du 15 décembre 2026 (P21, processus O11) : l’alerte mot de passe
  * + code 2FA et le déplacement du code (PR #242) portent le plus gros JS brut
@@ -67,7 +69,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1096,
+  totalBrut: 1097,
   totalGzip: 317,
   principalBrut: 376,
   principalGzip: 106,
