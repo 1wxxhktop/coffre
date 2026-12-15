@@ -22,8 +22,8 @@ cette page ne promet pas de support au-delà de ce texte.
 
 ## Canal de signalement
 
-Pour signaler une vulnérabilité, n’ouvrez pas d’issue publique. Le canal
-publié est l’avis de sécurité privé GitHub :
+Pour signaler une vulnérabilité, utilisez de préférence l’avis de
+sécurité privé GitHub plutôt qu’une issue publique. Le canal publié est :
 
 <https://github.com/1wxxhktop/coffre/security/advisories/new>
 
@@ -39,12 +39,12 @@ Aucun autre contact, adresse ou délai n’est ajouté par cette page.
 Un signalement doit inclure la version, la plateforme, les étapes de
 reproduction et une preuve de concept minimale, ainsi que l’impact
 estimé. Il ne doit contenir ni secret réel ni donnée personnelle :
-ne joignez jamais un vrai coffre ni un vrai mot de passe, et n’accédez
-pas sans autorisation à des systèmes tiers pour démontrer le problème.
+ne joignez jamais un vrai coffre ni un vrai mot de passe. 
 
 ## Prime et divulgation coordonnée
 
-Le projet ne propose pas encore de prime financière.
+Le projet ne propose pas encore de prime financière. Il n’a pas encore
+de programme de divulgation coordonnée.
 
 Les échanges restent privés jusqu’à la publication d’un correctif.
 
