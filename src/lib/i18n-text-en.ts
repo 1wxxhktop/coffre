@@ -1724,4 +1724,15 @@ export const EN_TEXT: Record<string, string> = {
   'J’ai supprimé le fichier exporté': 'I deleted the exported file',
   'Après votre import, supprimez le fichier exporté de vos Téléchargements, du Bureau et de la Corbeille : il contient vos secrets.':
     'After your import, delete the exported file from your Downloads, Desktop and Trash: it contains your secrets.',
+  'Lire le mot de passe en grand': 'Read the password in large print',
+  'Lire en grand': 'Read in large print',
+  'Mode lecture du mot de passe : {count} caractères, {letters} lettres, {digits} chiffres, {symbols} symboles.':
+    'Password reading mode: {count} characters, {letters} letters, {digits} digits, {symbols} symbols.',
+  'Lire le mot de passe en grand, caractère par caractère':
+    'Read the password in large print, character by character',
+  'Fermer la lecture du mot de passe': 'Close the password reading view',
+  'Fermer la lecture': 'Close reading view',
+  'Lettres en clair ; chiffres soulignés, avec un point en dessous ; symboles encadrés.':
+    'Letters plain; digits underlined, with a dot below; symbols boxed.',
+  'Masquage automatique dans {seconds} s.': 'Automatic masking in {seconds} s.',
 }

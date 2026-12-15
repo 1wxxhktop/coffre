@@ -287,6 +287,7 @@ export function ItemDialog({
     downloadAttachment,
     readAttachment,
     recordGeneratedPassword,
+    status: vaultStatus,
   } = useVault()
   const { settings } = useSettings()
   const { tt } = useI18n()
@@ -1467,6 +1468,7 @@ export function ItemDialog({
                 copied={copied}
                 facts={facts}
                 breachCheck={settings.breachCheck}
+                readingAutoHideMs={settings.clipboardClearSeconds > 0 ? settings.clipboardClearSeconds * 1000 : undefined}
                 onToggleFavorite={() => void toggleFavorite()}
                 readOnly={trashed || vault?.role === 'read'}
                 vaultReadOnly={vault?.role === 'read'}
@@ -1489,6 +1491,7 @@ export function ItemDialog({
                 onToggleRecoveryCode={toggleRecoveryCode}
                 onPreviewAttachment={previewAttachment}
                 onUsed={onUsed}
+                vaultLocked={vaultStatus !== 'unlocked'}
               />
             </>
           ) : null}

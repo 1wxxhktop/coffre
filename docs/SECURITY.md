@@ -2356,6 +2356,29 @@ focalisée.
   affichage (création à la demande, aucune surface au repos avant) ; les
   métadonnées affichées (identifiant et adresse, comme la palette)
   restent visibles par-dessus l’épaule pendant la fenêtre ouverte.
+
+### 2.34 Mode lecture du mot de passe (U25)
+
+Le bouton « Lire le mot de passe en grand » de la fiche déplie, pour les
+mots de passe de connexion et de compte bancaire seulement, un affichage
+temporaire où chaque caractère, vu comme un grapheme, est montré une fois, numéroté, avec sa
+classe (lettre, chiffre, symbole) signalée par la couleur, un
+soulignement ou un encadrement et un signe ajouté — jamais la couleur
+seule :
+
+- les fragments du mode lecture ne vivent dans le DOM que pendant que ce
+  mode est ouvert ; à la fermeture (bascule, Échap, bouton, délai
+  automatique — 30 s par défaut, suivant le réglage d’effacement du
+  presse-papiers quand il est différent de 0, aucun réglage nouveau — ou
+  verrouillage du coffre), le composant est démonté et ses fragments ne
+  subsistent pas (la révélation ordinaire par l’œil, si elle est active,
+  garde son comportement antérieur) ; rien n’est persisté ni journalisé ;
+- les tuiles sont en `aria-hidden` : le libellé accessible ne contient
+  que des comptages par classe, jamais le mot de passe ; la copie
+  presse-papiers continue de copier la valeur exacte par le circuit
+  existant ;
+- format `.coffre` inchangé, aucun appel réseau.
+
 ## 3. Stockage local
 
 ### 3.1 Application desktop (Tauri)

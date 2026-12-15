@@ -1716,3 +1716,104 @@ button.security-reuse__item:hover {
     justify-self: end;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* U25 : mode lecture du mot de passe (recopie sans erreur)            */
+/* Classes distinguées par couleur ET signe : lettre en clair,         */
+/* chiffre souligné + point, symbole encadré + marqueur.               */
+/* ------------------------------------------------------------------ */
+
+.pw-reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.pw-reading__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pw-reading__title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.pw-reading__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pw-reading__tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 48px;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+
+.pw-reading__tile--symbol {
+  border-color: var(--state-warn-line-strong);
+}
+
+.pw-reading__index {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.pw-reading__char {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+}
+
+.pw-reading__tile--digit .pw-reading__char {
+  color: var(--state-info-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pw-reading__tile--symbol .pw-reading__char {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--state-warn-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--state-warn-text);
+}
+
+.pw-reading__sign {
+  min-height: 1em;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+.pw-reading__tile--digit .pw-reading__sign {
+  color: var(--state-info-text);
+}
+
+.pw-reading__tile--symbol .pw-reading__sign {
+  color: var(--state-warn-text);
+}
+
+.pw-reading__legend {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
