@@ -182,7 +182,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M | À faire | — |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
-| C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | À faire | — |
+| C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | Livré | #253 ; non publié. Diff visuel en lecture seule dans le dialogue d’historique : sélectionner une version montre ajoutés/retirés/modifiés par libellé de champ, valeurs non secrètes avant/après, secrets jamais en clair (masque, seul l’état compte), pièces jointes par nom/taille ; restauration confirmée inchangée, format inchangé. Reste : recette visuelle mainteneur |
 | C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, perte bornée à la préférence si un ancien binaire relit le fichier (schéma tolérant relu ; le test « schéma ancien » ne prouve que le strip par un schéma jouet)), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés ; coffre partagé : épingles visibles par tous les membres, modifiables par les membres en écriture, membre en lecture seule spectateur (boutons de réordonnancement absents, échange prévalidé sans écriture). Reste : recette mainteneur (appareil réel) |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |
 | C13 | Archivage d’un élément (note de conception avec C01) | P2 | — | M | À faire | Accord sur le format d’abord |
@@ -947,6 +947,67 @@ filtrée fonctionne, le vidage filtré ne touche que le coffre choisi,
 et `e2e/trash-history.spec.ts` reste vert. L’archivage reste à faire,
 bloqué sur la décision de format C13 ; la ligne du § 4 ne passe donc
 pas à « Livré » dans cette PR.
+
+#### C10 — Historique de versions avec diff visuel
+
+**État des lieux (vérifié sur origin/main 635e4d5, avant tout code).**
+L’historique existe déjà et cette fiche ne change ni le format ni la
+création des versions : `HistoryDialog.tsx` liste les versions
+déchiffrées à l’ouverture via `getItemVersions` (`listItemVersions`
+dans `vault.ts`, 20 dernières au plus, `MAX_ITEM_VERSIONS`), chacune
+montrant titre, type et date de remplacement, avec un bouton
+« Restaurer » gardé par `ConfirmDialog` (`restoreItemVersion` reste
+la seule porte d’écriture). Un instantané est un `ItemContent`
+(`VaultItem` sans `id` / `vaultId` / `createdAt` / `updatedAt`) :
+tous les champs de l’élément (titre, identifiant, mot de passe,
+adresses, TOTP, note, champs personnalisés, étiquettes, favori, dates,
+pièces jointes en métadonnées) y sont présents tels quels.
+`versionFingerprint` exclut `favorite`, `syncConflict` et
+`pinnedAt` : les changer ne crée pas de version. Le diff peut montrer
+`favorite` entre une version et l’état actuel ; `syncConflict`,
+`pinnedAt` et `deletedAt` en sont exclus (bruit technique). Le dialogue ne
+montre aujourd’hui **aucun diff** : pour savoir ce qui a changé,
+l’utilisateur doit restaurer (et risquer l’écriture) ou comparer de
+mémoire. La résolution de conflit de synchronisation calcule déjà des
+lignes champ par champ (`conflictFieldRows`) et masque les secrets
+(`SENSITIVE_KEY`, masque `••••••••`, mot de passe des URL masqué)
+dans `ConflictResolutionDialog.tsx` ; les champs personnalisés
+suivent `isSecretFieldType` (`hidden`, `password`, `pin`,
+`totp`, `card`).
+
+**À faire.** Dans le dialogue d’historique, sélectionner une version
+affiche son diff visuel **en lecture seule** contre l’élément courant :
+champs ajoutés (présents dans l’élément actuel, absents de la version),
+retirés (l’inverse) et modifiés, regroupés par kind puis libellé de
+champ existant (titre, identifiant, mot de passe, adresse, note, TOTP,
+champs personnalisés par leur libellé propre, étiquettes, favori, dates
+utiles, et les autres champs des types d’éléments). La logique est un
+module pur séparé de l’interface (`src/lib/historyDiff.ts`) :
+`diffItemVersions(previous, current)` renvoie des entrées typées
+(`added` / `removed` / `modified`, `before` / `after`, drapeau
+secret). Les valeurs non secrètes s’affichent avant/après ; les secrets
+(mot de passe et TOTP de connexion, numéro/CVC/PIN de carte, IBAN et
+numéro de compte bancaires, clés privées et secrets d’API/licence,
+codes de secours, champs personnalisés secrets par type
+(`isSecretFieldType`, IBAN) ou par libellé sensible — même convention
+de nom que le dialogue de conflit —, champs inconnus au nom sensible
+ou à valeur non scalaire) ne sont pas sérialisés dans le diff :
+seul l’état modifié compte, l’interface affiche un masque. Un
+changement de libellé ou de type d’un champ personnalisé, même à
+valeur égale, produit aussi une entrée de diff. Les mots de passe
+d’une URL affichée sont masqués en gardant l’hôte, ainsi que les
+paramètres de query au nom sensible (nom conservé). Les pièces
+jointes se comparent par nom et taille uniquement, sans contenu. La restauration existante est
+inchangée : le diff n’écrit rien et la confirmation actuelle reste la
+seule porte.
+
+**Terminé quand** : le diff visuel des trois cas (ajouté, retiré,
+modifié) est prouvé en unitaire (`historyDiff` : modifié, ajouté,
+retiré, secret masqué des deux côtés, aucune différence = liste vide,
+pièces jointes par nom/taille) et en e2e headless (modifier un élément,
+ouvrir l’historique, sélectionner l’ancienne version, ancienne valeur
+non secrète visible et mot de passe masqué, restauration toujours
+fonctionnelle), sans changement de format `.coffre`.
 
 ### Reprises des anciens plans et des audits
 
