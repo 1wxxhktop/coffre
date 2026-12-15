@@ -2,6 +2,26 @@
 
 ## Non publié
 
+- Limites de pièces jointes relevées et ajout en streaming (C06) :
+  25 Mo par fichier (au lieu de 5), 100 Mo par élément (au lieu de 25) et
+  100 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par
+  élément inchangé. Les constantes restent définies une seule fois
+  (src/lib/types.ts) et tous les messages de refus sont construits depuis
+  elles — y compris les avertissements de l’import 1Password, qui hérite
+  des mêmes seuils. Le plafond par coffre n’est que doublé : les pièces
+  inline sont sérialisées en base64 dans le .coffre (environ 4/3 du clair),
+  relu entièrement à chaque ouverture, et le fichier sérialisé est plafonné
+  à 100 Mo côté synchronisation. L’ajout d’un fichier se lit désormais par
+  morceaux (File.stream() quand il est disponible, tranches bornées sinon)
+  avec progression affichée et annulation propre : en cas d’annulation ou
+  d’échec pendant la lecture, aucune pièce partielle n’est créée et
+  l’historique est inchangé. Le refus au-dessus des limites se fait sur la
+  taille annoncée du fichier, avant toute lecture. Format .coffre inchangé :
+  les pièces existantes sont relues à l’identique, et le chemin blob natif
+  du desktop (« Document volumineux ») n’est pas modifié. Limite assumée :
+  le chiffrement reçoit toujours le tableau complet exigé par l’API du
+  coffre, donc le pic mémoire reste dominé par le stockage inline.
+
 - Analyse de sécurité découpée en tranches (U28) : mesurée d’abord sur
   10 000 éléments synthétiques réalistes (Apple M4, bun/JavaScriptCore,
   médiane de 15 exécutions à froid sur objets neufs, comme après un

@@ -177,7 +177,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.19 | M | À faire | Limite actuelle : 5 Mo par fichier |
+| C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.19.0 | M | Livré | #244 ; non publié. 25 Mo par fichier, 100 Mo par élément, 100 Mo par coffre (inline), messages construits depuis les constantes types.ts, lecture par morceaux (File.stream / tranches) avec progression et annulation sans pièce partielle, refus sur File.size avant lecture. Reste : recette mainteneur en Tauri réel (File.stream selon WebView) ; mesure mémoire non instrumentée (le stockage inline borne le pic, voir la fiche) |
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M | À faire | Accord sur le format d’abord |
 | C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M | À faire | — |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
