@@ -46,6 +46,21 @@
   toujours v1. Reste : invitations QR/fichier (S08), guidage de révocation
   et d’appareil perdu (S09), contact d’urgence familial (S10).
 
+- Invitations familiales par QR code et fichier (S08, tranche 3 de
+  l’option A) : dans Réglages → Sécurité, l’appareil de l’enfant affiche
+  un QR code de son identité publique (clés publiques et empreinte
+  uniquement, aucun secret) ; le parent le scanne avec la caméra ou
+  saisit/colle le payload, l’empreinte est recalculée depuis les clés
+  publiques et doit concorder avant que le membre soit ajouté — un
+  payload malformé, d’une version inconnue ou à l’empreinte incohérente
+  est refusé, et l’interface rappelle que l’empreinte reste à confronter
+  hors bande. Le parent peut aussi télécharger le paquet généré sous le
+  nom « .coffre-invite » : c’est le paquet v1 (ou le bundle complet)
+  existant renommé, importé par le même parseur, sans nouveau format ni
+  appel réseau (le « lien » d’invitation est écarté). Format .coffre
+  toujours v4, paquet et bundle toujours v1. Reste : guidage de
+  révocation et d’appareil perdu (S09), contact d’urgence familial (S10).
+
 - Découpage de « ItemDialog.tsx », bloc historique des versions (O12, quatrième
   tranche ; refactor mécanique, aucun changement visible) : l’état d’ouverture
   de l’historique et le branchement du dialogue passent dans

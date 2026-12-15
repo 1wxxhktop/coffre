@@ -222,9 +222,9 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
 | S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | Livré | #232 ; arbitrages Q1–Q10 du mainteneur validés le 15 décembre 2026 (note §5) |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M | À faire | — |
-| S06 | Coffres partagés famille | P1 | — | L | À faire | Tranche 1 livrée (#235, socle déclaratif, option A) ; tranche S07 : PR #238 ; reste : S08 invitations QR/fichier, S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
+| S06 | Coffres partagés famille | P1 | — | L | À faire | Tranche 1 livrée (#235, socle déclaratif, option A) ; tranche S07 : PR #238 ; tranche S08 : PR #239 ; reste : S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
 | S07 | Rôles et permissions | P1 | 0.19.0 | L | Livré | #238 ; non publié. Choix du rôle à la génération, promotion/rétrogradation/déclaration adulte signées par l’administrateur épinglé, partage ponctuel refusé en lecture seule. Reste : S08 invitations QR/fichier, S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
-| S08 | Invitations par fichier/QR/lien | P1 | — | M | À faire | Séquence : après fusion de S07 (#238) ; QR/fichier, aucun lien (S16 §4) |
+| S08 | Invitations par fichier/QR/lien | P1 | 0.19.0 | M | Livré | #239 ; non publié. QR de l’identité publique vérifié par empreinte recalculée (caméra ou saisie, confrontation hors bande rappelée), fichier .coffre-invite = paquet v1 renommé relu par le même parseur, aucun lien. Reste : S09 guidage révocation et appareil perdu, S10 contact d’urgence familial |
 | S09 | Révocation et rotation de clé | P1 | — | L | À faire | Séquence : après S08 ; guidage révocation et appareil perdu, rotation systématique (Q5) |
 | S10 | Contact d’urgence | P1 | — | M | À faire | Séquence : après S09 ; contact d’urgence familial, Shamir 2/3 si deux parents (Q6) |
 | S12 | Groupes et collections d’équipe | P2 | — | L | Plus tard | — |

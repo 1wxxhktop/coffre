@@ -2081,6 +2081,21 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   partagé est en lecture seule et reste possible en écriture (adolescent) :
   refus du client honnête, pas une barrière cryptographique, comme les
   autres refus d'écriture d'un membre en lecture seule ;
+- les invitations familiales (S08) : le QR code affiché dans Réglages →
+  Sécurité encode uniquement l’identité **publique** de partage
+  (`coffre-invite-id:v1:` suivi des clés publiques et de l’empreinte en
+  base64url) — une identité publique n’est pas un secret, mais
+  l’empreinte reste à confronter hors bande : un payload scanné sur un
+  autre appareil ne prouve pas que cet appareil est celui de l’enfant.
+  À la lecture (caméra locale via le décodeur jsQR existant, ou saisie),
+  l’empreinte est recalculée depuis les deux clés publiques et l’égalité
+  est exigée ; payload malformé, de version inconnue ou portant un champ
+  secret (clés privées) est refusé avant tout remplissage de l’ajout de
+  membre. Le fichier `.coffre-invite` transmis par le parent est le
+  paquet v1 (ou le bundle complet) existant sous un autre suffixe,
+  relu par le même parseur à l’import ; aucun nouveau format, aucun
+  nouveau parseur de secrets, aucun appel réseau ajouté ; le « lien »
+  d’invitation est écarté ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le

@@ -1754,4 +1754,26 @@ export const EN_TEXT: Record<string, string> = {
   'Lettres en clair ; chiffres soulignés, avec un point en dessous ; symboles encadrés.':
     'Letters plain; digits underlined, with a dot below; symbols boxed.',
   'Masquage automatique dans {seconds} s.': 'Automatic masking in {seconds} s.',
+  'QR code de mon identité publique': 'QR code of my public identity',
+  'Payload d’invitation': 'Invitation payload',
+  'Scannez ce QR code avec l’appareil du parent, ou transmettez ce payload à la main.':
+    'Scan this QR code with the parent’s device, or pass this payload by hand.',
+  'Ce QR code ne contient que des clés publiques, aucun secret. L’empreinte reste à confronter hors bande : le parent doit la vérifier avec vous avant de générer le paquet.':
+    'This QR code contains only public keys, no secret. The fingerprint must still be compared out of band: the parent must check it with you before generating the package.',
+  'QR d’identité de l’enfant (scanné ou saisi)': 'Child’s identity QR (scanned or entered)',
+  'Collez le payload lu dans le QR code': 'Paste the payload read from the QR code',
+  'L’empreinte est recalculée depuis les clés publiques et doit concorder ; confrontez-la ensuite hors bande avec l’enfant.':
+    'The fingerprint is recomputed from the public keys and must match; then compare it out of band with the child.',
+  'Vérifier et ajouter le membre': 'Verify and add the member',
+  'Scanner avec la caméra': 'Scan with the camera',
+  'Arrêter le scan': 'Stop scanning',
+  'Vue de la caméra pour scanner le QR code': 'Camera view to scan the QR code',
+  'Identité vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.':
+    'Identity verified: compare this fingerprint out of band with the child before generating the package.',
+  'Caméra indisponible sur cet appareil : saisissez ou collez le payload.':
+    'Camera unavailable on this device: enter or paste the payload.',
+  'Payload d’invitation invalide': 'Invalid invitation payload',
+  'Télécharger l’invitation (.coffre-invite)': 'Download the invitation (.coffre-invite)',
+  'Un fichier .coffre-invite est le même paquet renommé pour l’usage familial : il s’importe ici comme un paquet de partage.':
+    'A .coffre-invite file is the same package renamed for family use: it is imported here like a sharing package.',
 }
