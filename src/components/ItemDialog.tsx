@@ -278,6 +278,7 @@ export function ItemDialog({
     addItem,
     updateItem,
     moveItem,
+    moveTotpToVault,
     trashItem,
     restoreItem,
     deleteItemPermanently,
@@ -974,6 +975,21 @@ export function ItemDialog({
     }
   }
 
+  const moveTotpToVaultForItem = async (targetVaultId: string) => {
+    if (!current || current.type !== 'login') return
+    const result = await moveTotpToVault(current.id, targetVaultId)
+    setCurrent(result.source)
+    setDraft({ ...result.source })
+    setTagsInput(result.source.tags.join(', '))
+    toast(
+      'Code 2FA déplacé vers ' +
+        (vaults.find((candidate) => candidate.id === targetVaultId)?.name ??
+          'le coffre'),
+      'success',
+    )
+    onSaved?.(result.source)
+  }
+
   const cancelEditing = () => {
     if (!current) {
       onClose()
@@ -1471,6 +1487,14 @@ export function ItemDialog({
                 copied={copied}
                 facts={facts}
                 breachCheck={settings.breachCheck}
+                passwordTotpColocationAlert={settings.passwordTotpColocationAlert}
+                otherVaults={vaults
+                  .filter(
+                    (candidate) =>
+                      candidate.id !== current?.vaultId && candidate.role !== 'read',
+                  )
+                  .map((candidate) => ({ id: candidate.id, name: candidate.name }))}
+                onMoveTotpToVault={moveTotpToVaultForItem}
                 readingAutoHideMs={settings.clipboardClearSeconds > 0 ? settings.clipboardClearSeconds * 1000 : undefined}
                 onToggleFavorite={() => void toggleFavorite()}
                 readOnly={trashed || vault?.role === 'read'}

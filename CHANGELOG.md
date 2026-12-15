@@ -24,6 +24,19 @@
   le chiffrement reçoit toujours le tableau complet exigé par l’API du
   coffre, donc le pic mémoire reste dominé par le stockage inline.
 
+- Alerte « code 2FA et mot de passe au même endroit » (P21) : nouvelle option
+  désactivée par défaut (réglage local, absent = désactivé). Activée, la fiche
+  d’une connexion portant à la fois un mot de passe et un secret TOTP affiche
+  un bandeau explicite — aucun signalement quand l’option est éteinte, et le
+  score de sécurité ne change pas. Le bandeau propose de déplacer le seul
+  code 2FA vers un autre coffre du même fichier : confirmation nommant la
+  source et la cible sans jamais afficher le secret, création dans la cible,
+  retrait de la source réversible depuis son historique ; un échec avant la
+  fin laisse le fichier inchangé (une seule persistance). Le remplissage du
+  code 2FA par l’extension retrouve l’élément déplacé par domaine, quel que
+  soit son coffre dans le fichier. Format `.coffre` inchangé.
+
+
 - Analyse de sécurité découpée en tranches (U28) : mesurée d’abord sur
   10 000 éléments synthétiques réalistes (Apple M4, bun/JavaScriptCore,
   médiane de 15 exécutions à froid sur objets neufs, comme après un

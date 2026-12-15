@@ -1886,6 +1886,52 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                     vous la lancez depuis le tableau de bord Sécurité.
                   </p>
                 </section>
+
+                <section className="settings-section">
+                  <div className="settings-section__head">
+                    <span className="settings-section__icon">
+                      <ShieldAlert size={18} />
+                    </span>
+                    <div>
+                      <h3>{tt('Code 2FA et mot de passe au même endroit')}</h3>
+                      <p>
+                        {tt(
+                          'Signaler les connexions qui portent les deux facteurs dans le même élément.',
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.passwordTotpColocationAlert}
+                      onChange={(event) =>
+                        updateSettings({
+                          passwordTotpColocationAlert: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      {tt(
+                        'M’avertir quand un mot de passe et son code 2FA sont dans le même élément',
+                      )}
+                    </span>
+                  </label>
+                  <details className="settings-help">
+                    <summary>{tt('En savoir plus')}</summary>
+                    <p>
+                      {tt(
+                        'Quand cette option est activée, la fiche d’une connexion portant à la fois un mot de passe et un secret TOTP affiche un avertissement explicite et propose de déplacer le seul code 2FA vers un autre coffre du même fichier. Le déplacement est confirmé avant exécution, ne montre jamais le secret, et le retrait reste réversible depuis l’historique de l’élément source. Le calcul du score de sécurité ne change pas.',
+                      )}
+                    </p>
+                  </details>
+                  <p className="field__hint">
+                    {tt(
+                      'Désactivé par défaut. Aucun signalement n’est affiché tant que l’option est éteinte.',
+                    )}
+                  </p>
+                </section>
               </section>
             )}
 

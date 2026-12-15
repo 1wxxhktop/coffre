@@ -250,7 +250,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | P06 | Santé des passkeys | P2 | 0.19 | S | À faire | « Passkey disponible » livré ; reste la liste des passkeys |
 | P13 | Journal d’audit à chaîne de hachage | P2 | 0.20 | M | À faire | — |
 | P17 | Prudence quand le navigateur est piloté | P2 | 0.20 | M | À faire | — |
-| P21 | Alerte « code 2FA et mot de passe au même endroit » | P2 | 0.20 | S | À faire | Ancien Q6 |
+| P21 | Alerte « code 2FA et mot de passe au même endroit » | P2 | 0.20 | S | Livré | #242 ; non publié. Option désactivée par défaut, bandeau dans la fiche, déplacement du seul code 2FA vers un autre coffre du même fichier (confirmation source/cible sans le secret, retrait réversible par l’historique source) ; l’extension retrouve le code déplacé par domaine. Reste : remplissage combiné mot de passe + code depuis deux éléments en une seule action |
 | P01 | CXP import/export | P0 | — | L | Bloqué | Spécification instable |
 | P07 | Audit externe | P0 | — | XL | Bloqué | Périmètre prêt (#111) ; budget à décider |
 | P11 | Surveillance email/dark web opt-in | P2 | — | M | Bloqué | Le service envisagé (HIBP, e-mail) est payant, à vérifier |
@@ -680,12 +680,6 @@ partielle, et les suites pièces jointes existantes restent vertes aux
 nouveaux seuils.
 
 ### Reprises des anciens plans et des audits
-
-#### P21 — Code 2FA et mot de passe au même endroit
-
-**À faire** : option **désactivée par défaut** qui signale ces connexions ;
-« Déplacer le code 2FA » vers un autre coffre, réversible par l’historique. Le
-remplissage retrouve le code dans l’autre coffre pour le même domaine.
 
 #### M09 — Pont natif Windows
 

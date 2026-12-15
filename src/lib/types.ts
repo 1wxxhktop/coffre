@@ -801,6 +801,12 @@ export interface AppSettings {
   expiryNotifications: boolean
   /** Vérifier les mots de passe dans les fuites connues, en k-anonymat. */
   breachCheck: boolean
+  /**
+   * P21 : signaler les connexions portant à la fois un mot de passe et un
+   * secret TOTP dans le même élément. Désactivé par défaut ; réglage local,
+   * sans effet sur le score de sécurité ni sur le format du fichier.
+   */
+  passwordTotpColocationAlert: boolean
   /** Sauvegardes planifiées : désactivées, quotidiennes ou hebdomadaires. */
   backupFrequency: 'off' | 'daily' | 'weekly'
   /** Dossier cible des sauvegardes sur desktop. */
@@ -855,6 +861,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   androidSecureScreen: true,
   expiryNotifications: false,
   breachCheck: false,
+  passwordTotpColocationAlert: false,
   backupFrequency: 'off',
   backupFolder: '',
   backupRetentionDaily: 7,

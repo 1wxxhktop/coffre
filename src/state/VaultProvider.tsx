@@ -51,6 +51,7 @@ import {
   listItemVersions,
   mergeDuplicateItem as mergeDuplicateItemInFile,
   moveItem as moveItemInFile,
+  moveTotpToVault as moveTotpToVaultInFile,
   openAttachment,
   openVaultFileWithMasterKey,
   parseVaultFileText,
@@ -390,6 +391,11 @@ interface VaultContextValue extends ProviderState {
   addItem: (draft: ItemDraft) => Promise<VaultItem>
   updateItem: (item: VaultItem) => Promise<VaultItem>
   moveItem: (itemId: string, targetVaultId: string) => Promise<VaultItem>
+  /** P21 : déplace le seul code 2FA d’une connexion vers un autre coffre du même fichier. */
+  moveTotpToVault: (
+    itemId: string,
+    targetVaultId: string,
+  ) => Promise<{ item: VaultItem; source: VaultItem }>
   mergeDuplicateItem: (
     survivorId: string,
     duplicateId: string,
@@ -2661,6 +2667,46 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  const moveTotpToVault = useCallback(
+    (itemId: string, targetVaultId: string) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        const existing = current.items.find((item) => item.id === itemId)
+        if (!existing || existing.type !== 'login') {
+          throw new VaultValidationError('Élément introuvable')
+        }
+        const epoch = epochRef.current
+        const result = await moveTotpToVaultInFile(
+          current.file,
+          current.session,
+          existing,
+          targetVaultId,
+        )
+        const file = await persist(current.file, result.file)
+        if (epochRef.current !== epoch) {
+          return { item: result.item, source: result.source }
+        }
+        apply((previous) => ({
+          ...previous,
+          file,
+          items: [
+            ...previous.items.map((candidate) =>
+              candidate.id === result.source.id ? result.source : candidate,
+            ),
+            result.item,
+          ],
+          vaults: previous.vaults.map((vault) =>
+            vault.id === targetVaultId
+              ? { ...vault, itemCount: vault.itemCount + 1 }
+              : vault,
+          ),
+        }))
+        return { item: result.item, source: result.source }
+      }),
+    [apply, enqueue, persist],
+  )
+
   const mergeDuplicateItem = useCallback(
     (survivorId: string, duplicateId: string) =>
       enqueue(async () => {
@@ -4522,6 +4568,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     addItem,
     updateItem,
     moveItem,
+    moveTotpToVault,
     mergeDuplicateItem,
     trashItem,
     trashItems,

@@ -83,9 +83,10 @@ import type {
   SharingIdentity,
   ShareRole,
 } from './sharing'
-import { isKnownAliasKeyService } from './types'
+import { emptyDraft, isKnownAliasKeyService } from './types'
 import type {
   ActivityEvent,
+  LoginItem,
   AliasKeyService,
   AttachmentMeta,
   CustomFieldType,
@@ -3820,6 +3821,50 @@ export async function moveItem(
   } finally {
     wipe(oldItemKey)
   }
+}
+
+/**
+ * P21 : déplace le seul secret TOTP d’une connexion vers un autre coffre du
+ * même fichier. La cible reçoit une connexion sans mot de passe portant le
+ * même identifiant, les mêmes adresses et le secret ; la source conserve
+ * son mot de passe et perd le secret — le retrait crée une version
+ * d’historique (voir `updateItem`), donc réversible depuis l’historique de
+ * la source. Les deux écritures composent un seul fichier en mémoire :
+ * l’appelant ne persiste qu’en cas de succès complet, un échec laisse le
+ * fichier d’origine inchangé. Aucun secret n’apparaît dans les erreurs.
+ */
+export async function moveTotpToVault(
+  file: VaultFile,
+  session: VaultSession,
+  source: LoginItem,
+  targetVaultId: string,
+): Promise<{ file: VaultFile; item: VaultItem; source: VaultItem }> {
+  assertUnlocked(session)
+  if (!source.password.trim() || !source.totp.trim()) {
+    throw new VaultValidationError(
+      'Cette connexion ne porte pas un mot de passe et un code 2FA',
+    )
+  }
+  if (targetVaultId === source.vaultId) {
+    throw new VaultValidationError('Le coffre de destination doit être différent')
+  }
+  if (!session.hasVaultKey(targetVaultId)) {
+    throw new VaultValidationError('Coffre de destination introuvable')
+  }
+  assertVaultWritable(session, source.vaultId)
+  assertVaultWritable(session, targetVaultId)
+
+  const created = await createItem(file, session, {
+    ...emptyDraft('login', targetVaultId),
+    title: source.title + ' (code 2FA)',
+    username: source.username,
+    password: '',
+    urls: [...source.urls],
+    totp: source.totp,
+    type: 'login',
+  })
+  const cleared = await updateItem(created.file, session, { ...source, totp: '' })
+  return { file: cleared.file, item: created.item, source: cleared.item }
 }
 
 /**
