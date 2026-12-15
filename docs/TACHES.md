@@ -679,6 +679,63 @@ et se relit intégralement après réouverture, un fichier au-dessus de
 partielle, et les suites pièces jointes existantes restent vertes aux
 nouveaux seuils.
 
+#### C09 — Archivage et corbeille par coffre
+
+**État des lieux (vérifié au commit de départ 92cf67d).** La corbeille
+existe : `deletedAt` (date ou `null`) sur le contenu chiffré de chaque
+élément (`src/lib/types.ts`), vue `trash` de `VaultApp.tsx` (liste
+triée par date de suppression), `restoreItem` /
+`deleteItemPermanently` / `emptyTrash` dans `VaultProvider.tsx` et
+purge automatique après le délai de rétention. Le filtrage par coffre
+existe déjà comme état global d’interface : `vaultFilter`
+`'all' | string` dans `VaultApp.tsx`, choisi dans le menu de la barre
+latérale (`Sidebar.tsx`) ; il borne déjà la liste de la corbeille via
+`scopedItems`. Mais dans la vue Corbeille elle-même il n’y a **aucun
+contrôle** pour changer de coffre : il faut rouvrir le menu de la barre
+latérale, dont les compteurs sont ceux des éléments **actifs**
+(`vault.itemCount` exclut `deletedAt`), pas de la corbeille. La barre
+d’outils de la corbeille n’apparaît que si la liste filtrée est non
+vide, et l’état vide annonce « La corbeille est vide » même quand seul
+le coffre choisi est sans élément en corbeille. Enfin « Vider la
+corbeille » vide **tous** les coffres (`emptyTrash()` sans argument),
+même quand un seul coffre est affiché.
+
+**Archives : aucun modèle.** Il n’existe ni champ `archivedAt`, ni vue
+Archives, ni filtre `archived` : les seuls « archivé » du code sont le
+tag « Archivé » posé à l’import 1Password/CSV
+(`onePassword.ts`, `import.ts`), les versions archivées de
+l’historique et les conflits archivés de synchronisation. Rendre des
+archives filtrables par coffre demanderait donc un champ d’élément —
+un changement de format `.coffre`, réservé à la note C13 (« Accord sur
+le format d’abord »). Décision requise, hors de cette fiche : champ
+dédié (migration, anciennes versions, synchronisation) ou vue sur le
+tag existant (tag modifiable par l’utilisateur, donc fragile). **Cette
+PR ne change pas le format** et ne crée pas d’archivage ; elle livre la
+corbeille par coffre et laisse l’archivage au reste de la ligne.
+
+**À faire (corbeille).** Dans la barre d’outils de la vue Corbeille, un
+vrai sélecteur natif accessible, visible dès qu’il y a plusieurs
+coffres **et** dès que la corbeille globale est non vide même si le
+coffre choisi est vide : « Tous les coffres (N) » + chaque coffre avec
+son compteur d’éléments en corbeille. Le sélecteur commande le même
+état `vaultFilter` que le menu de la barre latérale (une seule source,
+aucune persistance nouvelle : préférence d’interface en mémoire,
+jamais dans le coffre). Restaurer et supprimer définitivement restent
+les appels existants, inchangés. « Vider la corbeille » reçoit le
+coffre affiché en argument optionnel : sans argument (Réglages) il
+vide tout comme avant, depuis la vue filtrée il ne vide que le coffre
+choisi, et le compteur de la confirmation suit. État vide filtré
+explicite (« Corbeille vide pour ce coffre ») avec retour à tous les
+coffres.
+
+**Terminé quand** (corbeille) : avec deux coffres, un élément en
+corbeille dans B est invisible quand le filtre de la corbeille est sur
+A, les compteurs par coffre sont exacts, la restauration depuis la vue
+filtrée fonctionne, le vidage filtré ne touche que le coffre choisi,
+et `e2e/trash-history.spec.ts` reste vert. L’archivage reste à faire,
+bloqué sur la décision de format C13 ; la ligne du § 4 ne passe donc
+pas à « Livré » dans cette PR.
+
 ### Reprises des anciens plans et des audits
 
 #### M09 — Pont natif Windows
