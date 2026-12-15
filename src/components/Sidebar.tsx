@@ -70,6 +70,8 @@ interface SidebarProps {
   onClose: () => void
   onOpenItem?: (itemId: string) => void
   onReorderPinned?: (itemId: string, direction: -1 | 1) => void
+  /** Faux = coffre de l’épingle en lecture seule : aucun bouton Monter/Descendre. */
+  canReorderPinnedItem?: (item: VaultItem) => boolean
 }
 
 const FILTER_KEYS: Record<ItemFilter, MessageKey> = {
@@ -164,6 +166,7 @@ export function Sidebar({
   onClose,
   onOpenItem,
   onReorderPinned,
+  canReorderPinnedItem,
 }: SidebarProps) {
   const { settings } = useSettings()
   const { t, tt } = useI18n()
@@ -587,7 +590,8 @@ export function Sidebar({
                     <ItemIcon type={item.type} item={item} size={17} />
                     <span>{item.title}</span>
                   </button>
-                  {onReorderPinned && (
+                  {onReorderPinned &&
+                    (!canReorderPinnedItem || canReorderPinnedItem(item)) && (
                     <span className="sidebar__pinned-moves">
                       <button
                         type="button"

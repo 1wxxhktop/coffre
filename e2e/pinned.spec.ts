@@ -64,8 +64,20 @@ test('épingler, réordonner au clavier, verrouiller/déverrouiller, désépingl
     section.getByRole('button', { name: 'Alpha', exact: true }),
   ).toBeFocused()
 
-  // L’entrée ouvre la fiche de l’élément.
-  await page.locator('[data-pinned-open]').first().click()
+  // Symétrique : descendre Alpha en fin de liste — Descendre désactivé
+  // en queue, le focus est rendu à l’entrée déplacée.
+  const moveDownAlpha = page.getByRole('button', { name: 'Descendre Alpha' })
+  await moveDownAlpha.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => pinnedTitles(page)).toEqual(['Beta', 'Alpha'])
+  await expect(moveDownAlpha).toBeDisabled()
+  await expect(
+    section.getByRole('button', { name: 'Alpha', exact: true }),
+  ).toBeFocused()
+
+  // L’entrée ouvre la fiche de l’élément (Alpha, en fin de liste après
+  // le Descendre ci-dessus).
+  await section.getByRole('button', { name: 'Alpha', exact: true }).click()
   await expect(page.locator('.item-panel').getByRole('heading', { name: 'Alpha' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.item-panel')).toHaveCount(0)
@@ -80,7 +92,7 @@ test('épingler, réordonner au clavier, verrouiller/déverrouiller, désépingl
   })
 
   await expect(section).toBeVisible()
-  await expect.poll(() => pinnedTitles(page)).toEqual(['Alpha', 'Beta'])
+  await expect.poll(() => pinnedTitles(page)).toEqual(['Beta', 'Alpha'])
 
   // Désépingler Alpha depuis sa ligne : il quitte la section.
   await page.locator('.sidebar').getByRole('button', { name: /^Tous les éléments/ }).click()

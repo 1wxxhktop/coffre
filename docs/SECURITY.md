@@ -136,8 +136,10 @@ modification réelle :
 
 - chaque version est chiffrée avec la clé de l’élément et une AAD incluant son
   propre identifiant ;
-- une modification sans changement effectif, un changement de favori, un ajout
-  ou une suppression de pièce jointe, ou un passage en corbeille ne crée pas de
+- une modification sans changement effectif, un changement de favori ou
+  d’épinglage (`pinnedAt`, C11 : épingler, désépingler ou réordonner ne
+  crée pas de version), un ajout ou une suppression de pièce jointe, ou un
+  passage en corbeille ne crée pas de
   version ;
 - restaurer une version archive d’abord le contenu courant, ce qui rend
   l’opération réversible ;

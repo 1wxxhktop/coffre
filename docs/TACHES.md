@@ -183,7 +183,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | — |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | À faire | — |
-| C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, aller-retour du schéma tolérant v4 prouvé par test), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés. Reste : recette mainteneur (appareil réel) |
+| C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, perte bornée à la préférence si un ancien binaire relit le fichier (schéma tolérant relu ; le test « schéma ancien » ne prouve que le strip par un schéma jouet)), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés ; coffre partagé : épingles visibles par tous les membres, modifiables par les membres en écriture, membre en lecture seule spectateur (boutons de réordonnancement absents, échange prévalidé sans écriture). Reste : recette mainteneur (appareil réel) |
 | C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |
 | C13 | Archivage d’un élément (note de conception avec C01) | P2 | — | M | À faire | Accord sur le format d’abord |
 | C07 | Recherche plein texte dans les pièces jointes (OCR local opt-in) | P3 | — | L | Plus tard | — |
@@ -447,15 +447,32 @@ et retrouve son épingle à la restauration.
 Compatibilité du format : `pinnedAt` est optionnel et borné dans le schéma
 zod de l’élément, écrit seulement quand il est défini (comme `syncConflict`
 dans `cleanDraft`). Une ancienne version qui lit un fichier récent ignore
-le champ (`z.object` retire les clés inconnues) : le contenu de l’élément
-reste intact, seul l’épinglage disparaît silencieusement. La version
-actuelle qui lit un ancien fichier voit un champ absent. L’aller-retour est
-prouvé par un test (contenu sans champ, contenu avec champ, lecture par un
-schéma sans le champ). Comme le favori, `pinnedAt` est exclu de
-`versionFingerprint` et des lignes de résolution de conflit : épingler,
+le champ (`z.object` retire les clés inconnues) : le schéma tolérant est
+relu sans erreur, le contenu de l’élément reste intact et la perte est
+bornée à la seule préférence d’épinglage — aucune corruption. La version
+actuelle qui lit un ancien fichier voit un champ absent. Sans survendre :
+le test « schéma ancien » ne prouve que le strip de la clé par un schéma
+jouet sans le champ ; aucun ancien binaire réel n’est rejoué dans ce lot.
+L’aller-retour du champ lui-même (sans champ, avec champ, écriture puis
+réouverture) est en revanche prouvé sur le vrai schéma v4. Comme le
+favori, `pinnedAt` est exclu de `versionFingerprint` et des lignes de résolution de conflit : épingler,
 désépingler ou réordonner ne crée ni version d’historique ni conflit de
 synchronisation. Rust ne parse pas le contenu chiffré champ par champ :
 aucun changement de ce côté, aucune dépendance nouvelle.
+
+**Sémantique en coffre partagé.** `pinnedAt` vit dans le contenu chiffré
+commun de l’élément : dans un coffre partagé, l’épingle est donc visible
+par tous les membres qui déchiffrent ce coffre, et modifiable par chaque
+membre en écriture (épingler, désépingler, réordonner y sont des écritures
+du coffre partagé, ensuite visibles des autres membres). Un membre en
+lecture seule voit les épingles sans pouvoir les changer : aucune action
+d’épinglage au menu de ligne, boutons Monter/Descendre absents pour ses
+épingles dans la section, et le réordonnancement prévalide avant toute
+écriture que tous les coffres touchés par l’échange sont en écriture
+(refus net, aucun demi-échange ; le refus au niveau du coffre reste la
+dernière garde). Ce n’est pas une préférence par appareil : deux membres
+en écriture peuvent déplacer la même épingle, l’horodatage posé en
+dernier fait foi dans l’ordre.
 
 **À faire**
 
@@ -475,7 +492,11 @@ aucun changement de ce côté, aucune dépendance nouvelle.
 - Épingles relues depuis le contenu déchiffré après verrouillage /
   déverrouillage ; éléments en corbeille ou supprimés définitivement absents
   de la section. Lecture seule (coffre partagé) : pas d’action d’épinglage
-  proposée, comme l’écriture y est déjà refusée.
+  proposée, comme l’écriture y est déjà refusée ; dans la section
+  Épinglés, les boutons Monter/Descendre sont absents pour une épingle
+  dont le coffre est en lecture seule, et tout réordonnancement
+  prévalide avant écriture que les coffres touchés par l’échange sont
+  tous en écriture (aucun demi-échange).
 - Textes français et anglais (`i18n.ts`, `i18n-text-en.ts`), styles sur les
   jetons existants (`.sidebar__item`, `.menu__item`).
 

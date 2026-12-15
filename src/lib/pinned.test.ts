@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
+  canApplyPinSwap,
   isPinned,
   nextPinAt,
   pinnedItems,
@@ -47,6 +48,19 @@ describe('pinnedItems — ordre et filtres (C11)', () => {
       noteItem({ id: 'i_d', title: 'Delta' }),
     ]
     expect(pinnedItems(items).map((item) => item.id)).toEqual(['i_a', 'i_c', 'i_b'])
+  })
+
+  it('départage déterministe indépendant de la locale (unités de code)', () => {
+    // À pinnedAt égal : « Z » (0x5A) précède « a » (0x61) en unités de
+    // code, partout. Une comparaison de locale les ordonnerait à
+    // l’inverse en en-US : deux appareils ne doivent pas diverger.
+    const stamp = '2026-12-09T10:00:00.000Z'
+    const items = [
+      noteItem({ id: 'i_a', title: 'apple', pinnedAt: stamp }),
+      noteItem({ id: 'i_z', title: 'Zebra', pinnedAt: stamp }),
+    ]
+    expect(pinnedItems(items).map((item) => item.id)).toEqual(['i_z', 'i_a'])
+    expect(pinnedItems([...items].reverse()).map((item) => item.id)).toEqual(['i_z', 'i_a'])
   })
 
   it('filtre la corbeille, les éléments sans épingle et les horodatages vides', () => {
@@ -128,6 +142,32 @@ describe('pinSwapAssignments — réordonnancement adjacent (C11)', () => {
     expect(pinSwapAssignments(ordered, 2, 1)).toEqual([])
     expect(pinSwapAssignments(ordered, 9, -1)).toEqual([])
     expect(pinSwapAssignments([], 0, 1)).toEqual([])
+  })
+})
+
+describe('canApplyPinSwap — prévalidation lecture seule (C11, correctif d’audit)', () => {
+  const items = [
+    noteItem({ id: 'i_1', vaultId: 'v_write' }),
+    noteItem({ id: 'i_2', vaultId: 'v_read' }),
+  ]
+  const isVaultWritable = (vaultId: string) => vaultId === 'v_write'
+  const swap = [
+    { id: 'i_1', pinnedAt: '2026-12-09T11:00:00.000Z' },
+    { id: 'i_2', pinnedAt: '2026-12-09T10:00:00.000Z' },
+  ]
+
+  it('vrai seulement si tous les coffres touchés sont en écriture', () => {
+    expect(canApplyPinSwap(swap, items, () => true)).toBe(true)
+    expect(canApplyPinSwap(swap, items, isVaultWritable)).toBe(false)
+    expect(canApplyPinSwap([swap[0]], items, isVaultWritable)).toBe(true)
+  })
+
+  it('faux si un élément touché est absent des items', () => {
+    expect(canApplyPinSwap([{ id: 'i_absent', pinnedAt: 'x' }], items, () => true)).toBe(false)
+  })
+
+  it('vrai à vide (aucune écriture à prévalider)', () => {
+    expect(canApplyPinSwap([], items, () => false)).toBe(true)
   })
 })
 

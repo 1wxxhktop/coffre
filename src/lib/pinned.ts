@@ -17,10 +17,16 @@ export function isPinned(item: Pick<VaultItem, 'pinnedAt'>): boolean {
   return typeof item.pinnedAt === 'string' && item.pinnedAt.length > 0
 }
 
+/** Ordre des unités de code : déterministe, indépendant de la locale. */
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 /**
  * Éléments épinglés et actifs, dans l’ordre d’épinglage. À horodatage égal,
- * le titre puis l’identifiant départagent de façon stable. Les éléments en
- * corbeille sont exclus (leur épingle reparaît à la restauration).
+ * le titre puis l’identifiant départagent par ordre des unités de code
+ * (jamais selon la locale de l’appareil) : deux appareils ordonnent pareil.
+ * Les éléments en corbeille sont exclus (leur épingle reparaît à la restauration).
  */
 export function pinnedItems(items: readonly VaultItem[]): VaultItem[] {
   return items
@@ -29,9 +35,9 @@ export function pinnedItems(items: readonly VaultItem[]): VaultItem[] {
       const pinnedA = a.pinnedAt ?? ''
       const pinnedB = b.pinnedAt ?? ''
       if (pinnedA !== pinnedB) return pinnedA < pinnedB ? -1 : 1
-      const byTitle = a.title.localeCompare(b.title)
+      const byTitle = compareCodeUnits(a.title, b.title)
       if (byTitle !== 0) return byTitle
-      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+      return compareCodeUnits(a.id, b.id)
     })
 }
 
@@ -80,4 +86,25 @@ export function pinSwapAssignments(
     { id: current.id, pinnedAt: other.pinnedAt ?? '' },
     { id: other.id, pinnedAt: current.pinnedAt ?? '' },
   ]
+}
+
+/**
+ * Prévalidation d’un réordonnancement (correctif d’audit C11) : chaque
+ * élément touché par l’échange doit exister et appartenir à un coffre en
+ * écriture. L’appelant ne persiste l’échange que si c’est vrai pour
+ * l’ensemble — sinon il refuse sans aucune écriture, plutôt que de
+ * risquer un demi-échange (la seconde écriture heurtant le refus en
+ * lecture seule au niveau du coffre, dernière garde conservée).
+ * Vrai à vide : sans affectation, il n’y a de toute façon rien à écrire.
+ */
+export function canApplyPinSwap(
+  assignments: readonly PinAssignment[],
+  items: readonly Pick<VaultItem, 'id' | 'vaultId'>[],
+  isVaultWritable: (vaultId: string) => boolean,
+): boolean {
+  const vaultById = new Map(items.map((item) => [item.id, item.vaultId]))
+  return assignments.every((assignment) => {
+    const vaultId = vaultById.get(assignment.id)
+    return vaultId !== undefined && isVaultWritable(vaultId)
+  })
 }
