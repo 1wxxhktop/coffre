@@ -871,8 +871,9 @@ tous les champs de l’élément (titre, identifiant, mot de passe,
 adresses, TOTP, note, champs personnalisés, étiquettes, favori, dates,
 pièces jointes en métadonnées) y sont présents tels quels.
 `versionFingerprint` exclut `favorite`, `syncConflict` et
-`pinnedAt` : les changer ne crée pas de version, mais un diff peut
-encore les montrer entre une version et l’état actuel. Le dialogue ne
+`pinnedAt` : les changer ne crée pas de version. Le diff peut montrer
+`favorite` entre une version et l’état actuel ; `syncConflict`,
+`pinnedAt` et `deletedAt` en sont exclus (bruit technique). Le dialogue ne
 montre aujourd’hui **aucun diff** : pour savoir ce qui a changé,
 l’utilisateur doit restaurer (et risquer l’écriture) ou comparer de
 mémoire. La résolution de conflit de synchronisation calcule déjà des
@@ -895,12 +896,16 @@ module pur séparé de l’interface (`src/lib/historyDiff.ts`) :
 secret). Les valeurs non secrètes s’affichent avant/après ; les secrets
 (mot de passe et TOTP de connexion, numéro/CVC/PIN de carte, IBAN et
 numéro de compte bancaires, clés privées et secrets d’API/licence,
-codes de secours, champs personnalisés de type secret au sens de
-`isSecretFieldType`, champs inconnus au nom sensible) ne sont **jamais**
-sérialisés dans le diff : seul l’état modifié compte, l’interface
-affiche un masque. Les mots de passe éventuels dans une URL affichée
-sont masqués en gardant l’hôte. Les pièces jointes se comparent par
-nom et taille uniquement, sans contenu. La restauration existante est
+codes de secours, champs personnalisés secrets par type
+(`isSecretFieldType`, IBAN) ou par libellé sensible — même convention
+de nom que le dialogue de conflit —, champs inconnus au nom sensible
+ou à valeur non scalaire) ne sont pas sérialisés dans le diff :
+seul l’état modifié compte, l’interface affiche un masque. Un
+changement de libellé ou de type d’un champ personnalisé, même à
+valeur égale, produit aussi une entrée de diff. Les mots de passe
+d’une URL affichée sont masqués en gardant l’hôte, ainsi que les
+paramètres de query au nom sensible (nom conservé). Les pièces
+jointes se comparent par nom et taille uniquement, sans contenu. La restauration existante est
 inchangée : le diff n’écrit rien et la confirmation actuelle reste la
 seule porte.
 

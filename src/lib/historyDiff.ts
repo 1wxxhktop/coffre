@@ -2,14 +2,24 @@
  * Diff visuel d’historique (C10) : logique pure, sans interface.
  *
  * Compare un instantané de version (`previous`, `ItemContent` sérialisé
- * dans l’historique) à l’élément actuel (`current`). Le résultat ne
- * contient JAMAIS la valeur d’un secret : pour ces champs, seule la
- * présence et l’état modifié sont rapportés (`secret: true`, sans
- * `before` / `after`). Les libellés sont les chaînes source françaises
- * habituelles, traduites par l’interface via `tt` quand elles sont au
- * catalogue ; les libellés de champs personnalisés viennent de l’élément.
+ * dans l’historique) à l’élément actuel (`current`).
+ *
+ * Garantie prouvée par les tests : aucune valeur classée secrète n’est
+ * sérialisée dans le diff. La classification suit le type (champs de type
+ * secret, IBAN) ou le nom (libellé de champ personnalisé, nom de champ
+ * inconnu — même motif que le dialogue de conflit) ; la valeur d’un champ
+ * inconnu non scalaire (objet ou tableau) n’est jamais sérialisée, quel
+ * que soit son nom. Un champ inconnu scalaire au nom non sensible reste
+ * affiché : limite assumée de la convention par nom. Les identifiants
+ * d’URL (userinfo et paramètres de query sensibles) sont masqués dans
+ * les valeurs affichées et dans les libellés sérialisés. Les métadonnées
+ * techniques (`syncConflict`, `pinnedAt`, `deletedAt`, dates de
+ * stockage) sont exclues du diff. Les libellés sont les chaînes source
+ * françaises habituelles, traduites par l’interface via `tt` quand
+ * elles sont au catalogue ; les libellés de champs personnalisés
+ * viennent de l’élément.
  */
-import { isSecretFieldType } from './customFields'
+import { CUSTOM_FIELD_TYPE_LABELS, isSecretFieldType } from './customFields'
 import { formatBytes } from './formatBytes'
 import { itemTypeLabel, type CustomField, type ItemContent, type ItemType } from './types'
 
@@ -134,17 +144,27 @@ const DOCUMENT_KIND_LABELS: Record<string, string> = {
   other: 'Autre',
 }
 
-/** Nom sensible d’un champ inconnu : masqué par défaut (convention du dialogue de conflit). */
+/**
+ * Nom sensible : même motif que le dialogue de résolution de conflit
+ * (mots nus `key` et `code` inclus), appliqué aux libellés de champs
+ * personnalisés, aux noms de champs inconnus et aux paramètres de query.
+ */
 const SENSITIVE_KEY =
-  /password|passwd|secret|pin|cvc|cvv|private|credential|totp|iban|number|licen[cs]e|api[_-]?key|token/i
+  /password|passwd|secret|pin|cvc|cvv|private[_-]?key|credential|totp|iban|number|code|licen[cs]e|api[_-]?key|key|token|urls?/i
 
 const URL_CREDENTIALS = /:\/\/([^/\s:@]+):[^/\s@]*@/g
+const QUERY_PARAMS = /([?&#]([^=&\s]*)=)([^&\s]+)/g
 
-/** Mot de passe d’une URL masqué, hôte conservé ; `?secret=` masqué aussi. */
+/**
+ * Mot de passe d’une URL masqué, hôte conservé ; paramètre de query au
+ * nom sensible masqué aussi (nom conservé, valeur remplacée).
+ */
 function maskUrlCredentials(value: string): string {
   return value
     .replace(URL_CREDENTIALS, '://$1:••••@')
-    .replace(/([?&]secret=)[^&\s]+/gi, '$1••••')
+    .replace(QUERY_PARAMS, (match, prefix: string, name: string) =>
+      SENSITIVE_KEY.test(name) ? `${prefix}••••` : match,
+    )
 }
 
 function isPresent(value: unknown): boolean {
@@ -184,6 +204,19 @@ function pushScalar(
     out.push({ key: spec.key, label: spec.label, kind, secret: true })
     return
   }
+  const nonScalar =
+    (previousValue !== null && typeof previousValue === 'object') ||
+    (currentValue !== null && typeof currentValue === 'object')
+  if (nonScalar) {
+    // Valeur non scalaire : comparaison interne seule, jamais sérialisée.
+    if (
+      kind === 'modified' &&
+      JSON.stringify(previousValue) === JSON.stringify(currentValue)
+    )
+      return
+    out.push({ key: spec.key, label: spec.label, kind, secret: true })
+    return
+  }
   const before = hadPrevious ? scalarDisplay(spec.key, previousValue) : undefined
   const after = hasCurrent ? scalarDisplay(spec.key, currentValue) : undefined
   if (kind === 'modified' && before?.text === after?.text) return
@@ -203,64 +236,87 @@ function stringList(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === 'string' && entry !== '')
 }
 
-function diffTags(out: HistoryDiffEntry[], previous: unknown, current: unknown): void {
-  const before = stringList(previous)
-  const after = stringList(current)
-  for (const tag of before) {
-    if (!after.includes(tag)) {
-      out.push({
-        key: `tag:${tag}`,
-        label: 'Étiquettes',
-        kind: 'removed',
-        secret: false,
-        before: maskUrlCredentials(tag),
-      })
-    }
+/** Occurrences excédentaires en multiensemble (le réordonnancement seul est sans effet). */
+function multisetExcess(
+  before: string[],
+  after: string[],
+): { removed: Array<{ value: string; index: number }>; added: Array<{ value: string; index: number }> } {
+  const countOf = (list: string[]) => {
+    const counts = new Map<string, number>()
+    for (const value of list) counts.set(value, (counts.get(value) ?? 0) + 1)
+    return counts
   }
-  for (const tag of after) {
-    if (!before.includes(tag)) {
-      out.push({
-        key: `tag:${tag}`,
-        label: 'Étiquettes',
-        kind: 'added',
-        secret: false,
-        after: maskUrlCredentials(tag),
-      })
-    }
+  const removed: Array<{ value: string; index: number }> = []
+  const available = countOf(after)
+  before.forEach((value, index) => {
+    const rest = available.get(value) ?? 0
+    if (rest > 0) available.set(value, rest - 1)
+    else removed.push({ value, index })
+  })
+  const added: Array<{ value: string; index: number }> = []
+  const availableBefore = countOf(before)
+  after.forEach((value, index) => {
+    const rest = availableBefore.get(value) ?? 0
+    if (rest > 0) availableBefore.set(value, rest - 1)
+    else added.push({ value, index })
+  })
+  return { removed, added }
+}
+
+function diffTags(out: HistoryDiffEntry[], previous: unknown, current: unknown): void {
+  const { removed, added } = multisetExcess(stringList(previous), stringList(current))
+  // Clé par index stable uniquement : jamais la valeur d’étiquette.
+  for (const { value, index } of removed) {
+    out.push({
+      key: `tag-remove-${index}`,
+      label: 'Étiquettes',
+      kind: 'removed',
+      secret: false,
+      before: maskUrlCredentials(value),
+    })
+  }
+  for (const { value, index } of added) {
+    out.push({
+      key: `tag-add-${index}`,
+      label: 'Étiquettes',
+      kind: 'added',
+      secret: false,
+      after: maskUrlCredentials(value),
+    })
   }
 }
 
 function diffUrls(out: HistoryDiffEntry[], previous: unknown, current: unknown): void {
-  const before = stringList(previous)
-  const after = stringList(current)
-  before.forEach((url, index) => {
-    if (!after.includes(url)) {
-      out.push({
-        key: `url-removed-${index}`,
-        label: 'Adresses (sites)',
-        kind: 'removed',
-        secret: false,
-        before: maskUrlCredentials(url),
-      })
-    }
-  })
-  after.forEach((url, index) => {
-    if (!before.includes(url)) {
-      out.push({
-        key: `url-added-${index}`,
-        label: 'Adresses (sites)',
-        kind: 'added',
-        secret: false,
-        after: maskUrlCredentials(url),
-      })
-    }
-  })
+  const { removed, added } = multisetExcess(stringList(previous), stringList(current))
+  for (const { value, index } of removed) {
+    out.push({
+      key: `url-removed-${index}`,
+      label: 'Adresses (sites)',
+      kind: 'removed',
+      secret: false,
+      before: maskUrlCredentials(value),
+    })
+  }
+  for (const { value, index } of added) {
+    out.push({
+      key: `url-added-${index}`,
+      label: 'Adresses (sites)',
+      kind: 'added',
+      secret: false,
+      after: maskUrlCredentials(value),
+    })
+  }
 }
 
 function isSecretCustomField(field: CustomField): boolean {
-  // Convention existante : isSecretFieldType, plus l’IBAN comme dans le
-  // dialogue de résolution de conflit.
-  return isSecretFieldType(field.type) || field.type === 'iban'
+  // Convention existante : type secret ou IBAN, et libellé sensible selon
+  // le même motif que le dialogue de conflit (token, API key, accessKey,
+  // recoveryCode… restent masqués même en type texte).
+  return (
+    isSecretFieldType(field.type) ||
+    field.type === 'iban' ||
+    (typeof field.label === 'string' && SENSITIVE_KEY.test(field.label))
+  )
 }
 
 interface AttachmentSnapshot {
@@ -355,7 +411,7 @@ function diffCustomFields(
       checkbox && value !== undefined ? (value === 'true' ? 'Oui' : 'Non') : value
     out.push({
       key: `custom:${field.id}`,
-      label: field.label || 'Champ personnalisé',
+      label: maskUrlCredentials(field.label || 'Champ personnalisé'),
       kind,
       secret,
       ...(secret ? {} : beforeValue !== undefined ? { before: display(maskUrlCredentials(beforeValue)) } : {}),
@@ -373,6 +429,27 @@ function diffCustomFields(
       if (isPresent(field.value)) pushField(field, 'removed', secret, field.value)
       continue
     }
+    const currentLabel = currentField.label || field.label || 'Champ personnalisé'
+    if ((field.label ?? '') !== (currentField.label ?? '')) {
+      out.push({
+        key: `custom:${field.id}:label`,
+        label: `${maskUrlCredentials(currentLabel)} — libellé du champ`,
+        kind: 'modified',
+        secret: false,
+        ...(field.label ? { before: maskUrlCredentials(field.label) } : {}),
+        ...(currentField.label ? { after: maskUrlCredentials(currentField.label) } : {}),
+      })
+    }
+    if (field.type !== currentField.type) {
+      out.push({
+        key: `custom:${field.id}:type`,
+        label: `${maskUrlCredentials(currentLabel)} — type du champ`,
+        kind: 'modified',
+        secret: false,
+        before: CUSTOM_FIELD_TYPE_LABELS[field.type] ?? field.type,
+        after: CUSTOM_FIELD_TYPE_LABELS[currentField.type] ?? currentField.type,
+      })
+    }
     const hadPrevious = isPresent(field.value)
     const hasCurrent = isPresent(currentField.value)
     if (hadPrevious && hasCurrent && field.value !== currentField.value) {
@@ -383,16 +460,20 @@ function diffCustomFields(
       pushField(currentField, 'removed', secret, field.value)
     }
     if ((field.expiresAt ?? '') !== (currentField.expiresAt ?? '')) {
-      const label = currentField.label || field.label || 'Champ personnalisé'
+      const label = maskUrlCredentials(
+        currentField.label || field.label || 'Champ personnalisé',
+      )
       const hadDate = isPresent(field.expiresAt)
       const hasDate = isPresent(currentField.expiresAt)
       out.push({
         key: `custom:${field.id}:expiresAt`,
         label: `${label} — échéance`,
         kind: !hadDate ? 'added' : !hasDate ? 'removed' : 'modified',
-        secret: false,
-        ...(hadDate ? { before: field.expiresAt } : {}),
-        ...(hasDate ? { after: currentField.expiresAt } : {}),
+        // Même classification que la valeur : les dates d’un champ secret
+        // sont masquées comme sa valeur.
+        secret,
+        ...(secret ? {} : hadDate ? { before: field.expiresAt } : {}),
+        ...(secret ? {} : hasDate ? { after: currentField.expiresAt } : {}),
       })
     }
   }
@@ -437,7 +518,9 @@ function diffRecoveryCodes(
 /**
  * Diff entre une version précédente (`previous`) et l’élément actuel
  * (`current`). « Ajouté » = présent dans `current` seulement ; une
- * chaîne vide vaut absence. Aucune valeur secrète ne sort du module.
+ * chaîne vide vaut absence. Voir l’en-tête du module pour la garantie
+ * exacte de masquage (classification par type ou par nom, champs
+ * inconnus non scalaires jamais sérialisés).
  */
 export function diffItemVersions(
   previous: ItemContent,
@@ -458,13 +541,45 @@ export function diffItemVersions(
   diffAttachments(out, prev.attachments, curr.attachments)
   diffRecoveryCodes(out, prev.codes, curr.codes)
 
-  // Champs futurs ou inconnus : jamais affichés en clair s’ils sentent le secret.
+  // Champs futurs ou inconnus : le nom sensible suit la convention du
+  // dialogue de conflit ; une valeur non scalaire n’est jamais
+  // sérialisée, quel que soit le nom. Le nom sérialisé (clé et libellé)
+  // passe par le masquage d’identifiants d’URL.
   const known = new Set([...FIELD_SPECS.map((spec) => spec.key), ...HANDLED_KEYS])
   const extraKeys = [...Object.keys(prev), ...Object.keys(curr).filter((key) => !(key in prev))]
     .filter((key) => !known.has(key))
     .sort()
   for (const key of extraKeys) {
-    pushScalar(out, { key, label: key, secret: SENSITIVE_KEY.test(key) }, prev[key], curr[key])
+    const maskedKey = maskUrlCredentials(key)
+    const previousValue = prev[key]
+    const currentValue = curr[key]
+    const nonScalar =
+      (previousValue !== null && typeof previousValue === 'object') ||
+      (currentValue !== null && typeof currentValue === 'object')
+    if (nonScalar) {
+      const hadPrevious = isPresent(previousValue)
+      const hasCurrent = isPresent(currentValue)
+      if (!hadPrevious && !hasCurrent) continue
+      if (
+        hadPrevious &&
+        hasCurrent &&
+        JSON.stringify(previousValue) === JSON.stringify(currentValue)
+      )
+        continue
+      out.push({
+        key: maskedKey,
+        label: maskedKey,
+        kind: !hadPrevious ? 'added' : !hasCurrent ? 'removed' : 'modified',
+        secret: true,
+      })
+      continue
+    }
+    pushScalar(
+      out,
+      { key: maskedKey, label: maskedKey, secret: SENSITIVE_KEY.test(key) },
+      previousValue,
+      currentValue,
+    )
   }
   return out
 }

@@ -1880,5 +1880,6 @@ export const EN_TEXT: Record<string, string> = {
   Retirés: 'Removed',
   'valeur masquée': 'value masked',
   "Date d'émission": 'Issue date',
+  échéance: 'expiry',
 }
 

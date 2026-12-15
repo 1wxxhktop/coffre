@@ -62,7 +62,27 @@ export function HistoryDialog({ item, onClose, onRestored }: HistoryDialogProps)
 
   const displayValue = (entry: HistoryDiffEntry, value: string | undefined) => {
     if (value === undefined) return ''
-    return entry.boolean ? tt(value) : value
+    // Les noms de types de champs personnalisés sont les libellés du
+    // catalogue existant (CUSTOM_FIELD_TYPE_LABELS), traduits par tt.
+    return entry.boolean || entry.key.endsWith(':type') ? tt(value) : value
+  }
+
+  const displayLabel = (label: string) => {
+    // Suffixes ajoutés au libellé du champ (« — libellé du champ »,
+    // « — type du champ », « — échéance ») : seul le suffixe, issu du
+    // catalogue, est traduit ; le libellé propre reste tel quel.
+    const sep = label.lastIndexOf(' — ')
+    if (sep >= 0) {
+      const suffix = label.slice(sep + 3)
+      if (
+        suffix === 'libellé du champ' ||
+        suffix === 'type du champ' ||
+        suffix === 'échéance'
+      ) {
+        return `${label.slice(0, sep)} — ${tt(suffix)}`
+      }
+    }
+    return tt(label)
   }
 
   const secretValue = (entry: HistoryDiffEntry) => {
@@ -191,7 +211,7 @@ export function HistoryDialog({ item, onClose, onRestored }: HistoryDialogProps)
                       <ul className="history-diff__list">
                         {entries.map((entry) => (
                           <li className="history-diff__entry" key={entry.key}>
-                            <span className="history-diff__label">{tt(entry.label)}</span>
+                            <span className="history-diff__label">{displayLabel(entry.label)}</span>
                             {entry.secret ? (
                               <span className="history-diff__value history-diff__value--secret">
                                 {secretValue(entry)}{' '}
