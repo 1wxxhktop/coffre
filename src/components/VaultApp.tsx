@@ -443,12 +443,31 @@ export function VaultApp() {
   const [securityReport, setSecurityReport] = useState<SecurityReport | null>(
     null,
   )
+  const [securityAnalysisError, setSecurityAnalysisError] = useState(false)
+  // Ajustement pendant le rendu (pattern React) : si les entrées de l’analyse
+  // ont changé depuis le rendu précédent, le rapport et l’erreur périmés sont
+  // effacés avant que quoi que ce soit soit rendu — un consommateur ne peut
+  // donc jamais recevoir l’ancien rapport avec les nouveaux éléments.
+  const [previousSecurityScope, setPreviousSecurityScope] = useState<{
+    items: typeof items
+    breachedIds: typeof breachedIds
+    lookup: typeof siteSecurityLookup
+  } | null>(null)
+  if (
+    previousSecurityScope === null ||
+    previousSecurityScope.items !== items ||
+    previousSecurityScope.breachedIds !== breachedIds ||
+    previousSecurityScope.lookup !== siteSecurityLookup
+  ) {
+    setPreviousSecurityScope({ items, breachedIds, lookup: siteSecurityLookup })
+    setSecurityReport(null)
+    setSecurityAnalysisError(false)
+  }
   useEffect(() => {
     // Analyse découpée en tranches (U28) : tant qu’elle n’est pas terminée,
-    // aucun rapport n’est publié — jamais de résultat intermédiaire affiché
-    // comme final. Le nettoyage annule l’analyse en cours (verrouillage : la
-    // vue est démontée ; ou nouvel état du coffre).
-    setSecurityReport(null)
+    // aucun rapport n’est publié. Le nettoyage annule l’analyse en cours
+    // (verrouillage : la vue est démontée ; ou nouvel état du coffre).
+    setSecurityAnalysisError(false)
     const controller = new AbortController()
     analyzeSecurityAsync(
       items,
@@ -460,8 +479,18 @@ export function VaultApp() {
       .then((report) => {
         if (!controller.signal.aborted) setSecurityReport(report)
       })
-      .catch(() => {
-        // Annulée : rien à publier, l’état reste « en cours ».
+      .catch((error: unknown) => {
+        // Une annulation est attendue (verrouillage ou nouvel état) : rien à
+        // publier. Toute autre erreur est signalée par un état booléen — le
+        // message affiché reste générique, aucun secret n’y transite.
+        if (
+          error &&
+          typeof error === 'object' &&
+          (error as { name?: unknown }).name === 'AbortError'
+        ) {
+          return
+        }
+        if (!controller.signal.aborted) setSecurityAnalysisError(true)
       })
     return () => controller.abort()
   }, [items, breachedIds, siteSecurityLookup])
@@ -2657,6 +2686,7 @@ export function VaultApp() {
         <Suspense fallback={<DialogLoading fullscreen onClose={() => setSecurityOpen(false)} />}>
           <SecurityDialog
             report={securityReport}
+            analysisError={securityAnalysisError}
             breachCheck={settings.breachCheck}
             breachStatus={breachStatus}
             onCheckBreaches={() => void checkBreaches()}

@@ -37,6 +37,7 @@ import { downloadFile } from '../lib/settings'
 
 interface SecurityDialogProps {
   report: SecurityReport | null
+  analysisError?: boolean
   breachCheck: boolean
   breachStatus: 'idle' | 'checking' | 'done' | 'error'
   onCheckBreaches: () => void
@@ -76,6 +77,7 @@ const ACTION_ICON: Record<SecurityCategory, typeof KeyRound> = {
 
 export function SecurityDialog({
   report,
+  analysisError = false,
   breachCheck,
   breachStatus,
   onCheckBreaches,
@@ -118,7 +120,9 @@ export function SecurityDialog({
           ? t('security.score.fair')
           : t('security.score.critical')
   const scoreReason = !report
-    ? t('security.analyzing')
+    ? analysisError
+      ? t('security.analysisError')
+      : t('security.analyzing')
     : report.total === 0
       ? t('security.reason.noLogins')
       : report.affected === 0
@@ -178,7 +182,11 @@ export function SecurityDialog({
           </div>
         }
       >
-        <p>{t('security.analyzing')}</p>
+        <p>
+          {analysisError
+            ? t('security.analysisError')
+            : t('security.analyzing')}
+        </p>
       </Modal>
     )
   }

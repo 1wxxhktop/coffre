@@ -306,6 +306,8 @@ const fr = {
   'security.description':
     'Analyse locale des connexions actives. Aucun mot de passe ne quitte l’appareil.',
   'security.analyzing': 'Analyse de sécurité en cours…',
+  'security.analysisError':
+    'Analyse de sécurité impossible pour le moment. Fermez puis rouvrez ce bilan pour réessayer.',
   'security.score.excellent': 'Excellent',
   'security.score.good': 'Bon',
   'security.score.fair': 'À améliorer',

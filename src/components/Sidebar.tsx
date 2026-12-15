@@ -14,6 +14,7 @@ import {
   KeyRound,
   Landmark,
   LayoutDashboard,
+  LoaderCircle,
   LockKeyhole,
   Pencil,
   Plus,
@@ -164,8 +165,14 @@ export function Sidebar({
   const tone = securityReport
     ? securityTone(securityReport.score)
     : 'neutral'
+  // Rapport absent = résultat inconnu (analyse en cours ou en échec) : un
+  // indicateur de chargement, jamais le pictogramme « tout va bien ».
   const SecurityIcon =
-    securityReport && securityReport.affected > 0 ? ShieldAlert : ShieldCheck
+    !securityReport
+      ? LoaderCircle
+      : securityReport.affected > 0
+        ? ShieldAlert
+        : ShieldCheck
   const scopedItems = vaultFilter === 'all' ? items : items.filter((item) => item.vaultId === vaultFilter)
   const expiringCount = collectExpiries(scopedItems).length
   const pendingConflicts = pendingConflictItems(scopedItems)
@@ -570,7 +577,10 @@ export function Sidebar({
                 : t('sidebar.autoLock.off')
             }
           >
-            <SecurityIcon size={16} />
+            <SecurityIcon
+              size={16}
+              className={!securityReport ? 'spin' : undefined}
+            />
             <span>
               {t('sidebar.security')}
               <small>

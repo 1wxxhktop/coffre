@@ -561,7 +561,7 @@ describe('analyse de sécurité asynchrone (U28)', () => {
   })
 
   it(
-    'annulation en cours (verrouillage) : aucun résultat intermédiaire livré, reprise ensuite',
+    'annulation coopérative (AbortSignal) : aucun résultat intermédiaire livré, reprise ensuite',
     async () => {
       const { items, breachedIds } = corpus(10000)
       const controller = new AbortController()

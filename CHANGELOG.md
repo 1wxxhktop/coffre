@@ -17,7 +17,9 @@
   ordinaire), et le verrouillage annule l’analyse en cours sans livrer
   de résultat partiel. Identité stricte des rapports avant/après prouvée
   par test sur corpus ; aucun worker, les éléments restent sur le fil
-  principal qui détient déjà le coffre déchiffré.
+  principal qui détient déjà le coffre déchiffré. Si l’analyse échoue pour
+une raison autre qu’une annulation, le bilan de sécurité affiche un message
+générique signalant l’échec au lieu de rester sur « en cours ».
 
 - Lire un mot de passe sans erreur (U25) : le bouton « Lire le mot de passe
   en grand » de la fiche (connexions et comptes bancaires) déplie chaque
