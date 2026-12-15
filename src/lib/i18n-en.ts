@@ -278,6 +278,9 @@ export const en: Record<MessageKey, string> = {
   'security.title': 'Vault security',
   'security.description':
     'Local analysis of active logins. No password leaves this device.',
+  'security.analyzing': 'Security analysis in progress…',
+  'security.analysisError':
+    'Security analysis is unavailable right now. Close and reopen this report to retry.',
   'security.score.excellent': 'Excellent',
   'security.score.good': 'Good',
   'security.score.fair': 'Needs work',

@@ -2,6 +2,25 @@
 
 ## Non publié
 
+- Analyse de sécurité découpée en tranches (U28) : mesurée d’abord sur
+  10 000 éléments synthétiques réalistes (Apple M4, bun/JavaScriptCore,
+  médiane de 15 exécutions à froid sur objets neufs, comme après un
+  déverrouillage), l’analyse synchrone bloquait l’interface 610 ms
+  (567–709 ms) — au-dessus du seuil de 50 ms de la fiche. Le calcul du
+  score et les règles de sécurité ne changent pas : analyzeSecurity
+  reste disponible en synchrone, et un pilote asynchrone partage le même
+  cœur découpé en tranches d’environ 8 ms qui cèdent la main à
+  l’interface. VaultApp utilise le pilote asynchrone : tant que
+  l’analyse n’est pas terminée, aucun rapport n’est affiché (jamais de
+  résultat intermédiaire pris pour un résultat final — pastilles, score
+  et comptes simplement absents pendant quelques instants sur un coffre
+  ordinaire), et le verrouillage annule l’analyse en cours sans livrer
+  de résultat partiel. Identité stricte des rapports avant/après prouvée
+  par test sur corpus ; aucun worker, les éléments restent sur le fil
+  principal qui détient déjà le coffre déchiffré. Si l’analyse échoue pour
+une raison autre qu’une annulation, le bilan de sécurité affiche un message
+générique signalant l’échec au lieu de rester sur « en cours ».
+
 - Import des secrets détectés par le scan CLI (X01) : `coffre scan --import
   --vault <fichier.coffre> <chemin>` (lecture seule livrée avec #176)
   propose chaque secret détecté sous sa forme masquée, demande une
@@ -16,6 +35,7 @@
   fichiers, et aucune copie ne subsiste. Aucun secret complet n’est
   affiché ni journalisé, y compris dans les messages d’erreur. Format
   `.coffre` inchangé.
+
 
 - Lire un mot de passe sans erreur (U25) : le bouton « Lire le mot de passe
   en grand » de la fiche (connexions et comptes bancaires) déplie chaque

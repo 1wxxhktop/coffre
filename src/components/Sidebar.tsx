@@ -14,6 +14,7 @@ import {
   KeyRound,
   Landmark,
   LayoutDashboard,
+  LoaderCircle,
   LockKeyhole,
   Pencil,
   Plus,
@@ -60,7 +61,7 @@ interface SidebarProps {
   onOpenSettings: (page?: 'sync') => void
   onOpenSecurity: () => void
   onOpenGenerator: () => void
-  securityReport: SecurityReport
+  securityReport: SecurityReport | null
   syncPending: boolean
   onLock: () => void
   onClose: () => void
@@ -161,8 +162,17 @@ export function Sidebar({
   const { t, tt } = useI18n()
   const compact = useMediaQuery('(max-width: 767px)')
   const asideRef = useRef<HTMLElement>(null)
-  const tone = securityTone(securityReport.score)
-  const SecurityIcon = securityReport.affected > 0 ? ShieldAlert : ShieldCheck
+  const tone = securityReport
+    ? securityTone(securityReport.score)
+    : 'neutral'
+  // Rapport absent = résultat inconnu (analyse en cours ou en échec) : un
+  // indicateur de chargement, jamais le pictogramme « tout va bien ».
+  const SecurityIcon =
+    !securityReport
+      ? LoaderCircle
+      : securityReport.affected > 0
+        ? ShieldAlert
+        : ShieldCheck
   const scopedItems = vaultFilter === 'all' ? items : items.filter((item) => item.vaultId === vaultFilter)
   const expiringCount = collectExpiries(scopedItems).length
   const pendingConflicts = pendingConflictItems(scopedItems)
@@ -552,7 +562,11 @@ export function Sidebar({
           <button
             type="button"
             className={`sidebar__security sidebar__security--${tone}`}
-            aria-label={`${t('sidebar.security.label')} — ${securityReport.score}/100`}
+            aria-label={
+              securityReport
+                ? `${t('sidebar.security.label')} — ${securityReport.score}/100`
+                : t('sidebar.security.label')
+            }
             onClick={() => {
               onOpenSecurity()
               onClose()
@@ -563,12 +577,17 @@ export function Sidebar({
                 : t('sidebar.autoLock.off')
             }
           >
-            <SecurityIcon size={16} />
+            <SecurityIcon
+              size={16}
+              className={!securityReport ? 'spin' : undefined}
+            />
             <span>
               {t('sidebar.security')}
               <small>
-                {securityReport.total === 0
-                  ? t('sidebar.security.ok')
+                {!securityReport
+                  ? ''
+                  : securityReport.total === 0
+                    ? t('sidebar.security.ok')
                   : `${securityReport.score}/100 · ${
                       securityReport.affected > 0
                         ? t(

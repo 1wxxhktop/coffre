@@ -83,11 +83,12 @@ import {
 } from '../lib/listWindow'
 import { formatMonthYear } from '../lib/settings'
 import {
-  analyzeSecurity,
+  analyzeSecurityAsync,
   itemSecurityIssue,
   securityCategoryItems,
   SECURITY_CATEGORY_LABELS,
   type SecurityCategory,
+  type SecurityReport,
 } from '../lib/security'
 import { collectExpiries } from '../lib/expiry'
 import { loadSiteSecurity, siteSecurityForHost } from '../lib/siteSecurity'
@@ -439,10 +440,60 @@ export function VaultApp() {
     },
     [siteSecurityRevision],
   )
-  const securityReport = useMemo(
-    () => analyzeSecurity(items, undefined, breachedIds, siteSecurityLookup),
-    [items, breachedIds, siteSecurityLookup],
+  const [securityReport, setSecurityReport] = useState<SecurityReport | null>(
+    null,
   )
+  const [securityAnalysisError, setSecurityAnalysisError] = useState(false)
+  // Ajustement pendant le rendu (pattern React) : si les entrées de l’analyse
+  // ont changé depuis le rendu précédent, le rapport et l’erreur périmés sont
+  // effacés avant que quoi que ce soit soit rendu — un consommateur ne peut
+  // donc jamais recevoir l’ancien rapport avec les nouveaux éléments.
+  const [previousSecurityScope, setPreviousSecurityScope] = useState<{
+    items: typeof items
+    breachedIds: typeof breachedIds
+    lookup: typeof siteSecurityLookup
+  } | null>(null)
+  if (
+    previousSecurityScope === null ||
+    previousSecurityScope.items !== items ||
+    previousSecurityScope.breachedIds !== breachedIds ||
+    previousSecurityScope.lookup !== siteSecurityLookup
+  ) {
+    setPreviousSecurityScope({ items, breachedIds, lookup: siteSecurityLookup })
+    setSecurityReport(null)
+    setSecurityAnalysisError(false)
+  }
+  useEffect(() => {
+    // Analyse découpée en tranches (U28) : tant qu’elle n’est pas terminée,
+    // aucun rapport n’est publié. Le nettoyage annule l’analyse en cours
+    // (verrouillage : la vue est démontée ; ou nouvel état du coffre).
+    setSecurityAnalysisError(false)
+    const controller = new AbortController()
+    analyzeSecurityAsync(
+      items,
+      undefined,
+      breachedIds,
+      siteSecurityLookup,
+      controller.signal,
+    )
+      .then((report) => {
+        if (!controller.signal.aborted) setSecurityReport(report)
+      })
+      .catch((error: unknown) => {
+        // Une annulation est attendue (verrouillage ou nouvel état) : rien à
+        // publier. Toute autre erreur est signalée par un état booléen — le
+        // message affiché reste générique, aucun secret n’y transite.
+        if (
+          error &&
+          typeof error === 'object' &&
+          (error as { name?: unknown }).name === 'AbortError'
+        ) {
+          return
+        }
+        if (!controller.signal.aborted) setSecurityAnalysisError(true)
+      })
+    return () => controller.abort()
+  }, [items, breachedIds, siteSecurityLookup])
 
   const checkBreaches = useCallback(async () => {
     if (!settings.breachCheck || breachStatus === 'checking') return
@@ -459,6 +510,7 @@ export function VaultApp() {
   }, [breachScope, breachStatus, breachedIds, items, settings.breachCheck])
   const securityIssueById = useMemo(() => {
     const map = new Map<string, ReturnType<typeof itemSecurityIssue>>()
+    if (!securityReport) return map
     for (const item of items) {
       const issue = itemSecurityIssue(item, securityReport)
       if (issue) map.set(item.id, issue)
@@ -791,7 +843,9 @@ export function VaultApp() {
   const activeVault = vaults.find((vault) => vault.id === activeVaultFilter)
   const scopedItems = useMemo(() => {
     const base = securityCategory
-      ? securityCategoryItems(securityReport, securityCategory)
+      ? securityReport
+        ? securityCategoryItems(securityReport, securityCategory)
+        : []
       : items
     return activeVaultFilter === 'all'
       ? base
@@ -1324,7 +1378,7 @@ export function VaultApp() {
         : 'vault'
   const canCreateFromNav = !readOnly && canCreateInDefault
   const mobileSecurityTone =
-    securityReport.total === 0
+    !securityReport || securityReport.total === 0
       ? 'neutral'
       : securityReport.score < 50
         ? 'danger'
@@ -2069,7 +2123,7 @@ export function VaultApp() {
               title={t('sidebar.security.label')}
             >
               <ShieldCheck size={19} />
-              {securityReport.total > 0 && (
+              {securityReport && securityReport.total > 0 && (
                 <span className="mobile-security-badge__score">
                   {securityReport.score}
                 </span>
@@ -2480,7 +2534,7 @@ export function VaultApp() {
                   presentation="panel"
                   vaults={vaults}
                   defaultVaultId={selectedItem.vaultId}
-                  securityReport={securityReport}
+                  securityReport={securityReport ?? undefined}
                   onClose={() => setSelectedId(null)}
                   initialEditing={editOnOpenId === selectedItem.id}
                   onSaved={(item) => {
@@ -2632,6 +2686,7 @@ export function VaultApp() {
         <Suspense fallback={<DialogLoading fullscreen onClose={() => setSecurityOpen(false)} />}>
           <SecurityDialog
             report={securityReport}
+            analysisError={securityAnalysisError}
             breachCheck={settings.breachCheck}
             breachStatus={breachStatus}
             onCheckBreaches={() => void checkBreaches()}
@@ -2740,7 +2795,7 @@ export function VaultApp() {
             vaults={vaults}
             defaultVaultId={defaultVaultId}
             presentation="dialog"
-            securityReport={securityReport}
+            securityReport={securityReport ?? undefined}
             onClose={() => setCreateType(null)}
             onSaved={(item) => {
               setCreateType(null)
@@ -2770,7 +2825,7 @@ export function VaultApp() {
             vaults={vaults}
             defaultVaultId={paletteItem.vaultId}
             presentation="dialog"
-            securityReport={securityReport}
+            securityReport={securityReport ?? undefined}
             onClose={() => setPaletteItemId(null)}
             onSaved={(item) => setPaletteItemId(item.id)}
             onDuplicated={(item) => setPaletteItemId(item.id)}

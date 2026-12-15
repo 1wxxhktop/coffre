@@ -36,7 +36,8 @@ import { buildSecurityReportExport } from '../lib/securityReport'
 import { downloadFile } from '../lib/settings'
 
 interface SecurityDialogProps {
-  report: SecurityReport
+  report: SecurityReport | null
+  analysisError?: boolean
   breachCheck: boolean
   breachStatus: 'idle' | 'checking' | 'done' | 'error'
   onCheckBreaches: () => void
@@ -76,6 +77,7 @@ const ACTION_ICON: Record<SecurityCategory, typeof KeyRound> = {
 
 export function SecurityDialog({
   report,
+  analysisError = false,
   breachCheck,
   breachStatus,
   onCheckBreaches,
@@ -89,13 +91,17 @@ export function SecurityDialog({
   const [initialHistory] = useState<SecuritySnapshot[]>(() => loadSecurityHistory())
   // L’instantané courant est dérivé du rapport ; l’effet ne fait que persister.
   const history = useMemo(
-    () => mergeSecuritySnapshot(initialHistory, report),
+    () => (report ? mergeSecuritySnapshot(initialHistory, report) : initialHistory),
     [initialHistory, report],
   )
-  const actions = useMemo(() => securityActions(report), [report])
-  const tone = securityTone(report.score)
+  const actions = useMemo(
+    () => (report ? securityActions(report) : []),
+    [report],
+  )
+  const tone = report ? securityTone(report.score) : 'neutral'
 
   const exportReport = () => {
+    if (!report) return
     const payload = buildSecurityReportExport(report, history)
     const stamp = payload.generatedAt.slice(0, 10)
     downloadFile(
@@ -104,16 +110,20 @@ export function SecurityDialog({
       'application/json',
     )
   }
-  const scoreLabel =
-    report.score >= 90
+  const scoreLabel = !report
+    ? ''
+    : report.score >= 90
       ? t('security.score.excellent')
       : report.score >= 75
         ? t('security.score.good')
         : report.score >= 50
           ? t('security.score.fair')
           : t('security.score.critical')
-  const scoreReason =
-    report.total === 0
+  const scoreReason = !report
+    ? analysisError
+      ? t('security.analysisError')
+      : t('security.analyzing')
+    : report.total === 0
       ? t('security.reason.noLogins')
       : report.affected === 0
         ? t('security.reason.noIssues')
@@ -145,10 +155,41 @@ export function SecurityDialog({
             )
 
   useEffect(() => {
-    if (report.total === 0) return
+    if (!report || report.total === 0) return
     recordSecuritySnapshot(report)
   }, [report])
-  const capped = report.total > 0 && report.weakOrReusedCount > report.total / 2
+  const capped = report
+    ? report.total > 0 && report.weakOrReusedCount > report.total / 2
+    : false
+
+  if (!report) {
+    return (
+      <Modal
+        title={t('security.title')}
+        description={t('security.description')}
+        size="lg"
+        fullscreen
+        onClose={onClose}
+        footer={
+          <div className="modal__footer-actions">
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={onClose}
+            >
+              {t('common.close')}
+            </button>
+          </div>
+        }
+      >
+        <p>
+          {analysisError
+            ? t('security.analysisError')
+            : t('security.analyzing')}
+        </p>
+      </Modal>
+    )
+  }
 
   return (
     <Modal
