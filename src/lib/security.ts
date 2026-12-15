@@ -28,6 +28,11 @@ const STRONG_ENTROPY = 70
 const STRONG_LENGTH = 16
 const OLD_DAYS = 365
 
+/** Budget cible d’une tranche synchrone de l’analyse asynchrone, en ms. */
+const ANALYSIS_SLICE_MS = 8
+/** Nombre d’éléments examinés entre deux contrôles de budget dans une tranche. */
+const ANALYSIS_CHECK_EVERY = 64
+
 export interface ReusedPasswordGroup {
   items: VaultItem[]
 }
@@ -209,16 +214,21 @@ function passwordBase(value: string): string {
 }
 
 /**
- * Analyse les connexions actives. Les notes, cartes, identités et éléments en
- * corbeille ne sont pas inclus : ils n’ont pas de mot de passe à évaluer.
+ * Cœur de l’analyse des connexions actives (les notes, cartes, identités et
+ * éléments en corbeille n’ont pas de mot de passe à évaluer). Partagé par les
+ * deux pilotes ci-dessous : il cède la main quand une tranche dépasse son
+ * budget. Le pilote synchrone ignore ces pauses, le pilote asynchrone attend
+ * entre les tranches — même code, résultats identiques.
  */
-export function analyzeSecurity(
+function* analyzeSecurityCore(
   items: VaultItem[],
-  now = Date.now(),
-  breachedIds: ReadonlySet<string> = new Set(),
-  lookup: SiteSecurityLookup = siteSecurityForHost,
-): SecurityReport {
+  now: number,
+  breachedIds: ReadonlySet<string>,
+  lookup: SiteSecurityLookup,
+): Generator<void, SecurityReport> {
   const logins = activeLogins(items)
+  let examined = 0
+  let sliceStartedAt = performance.now()
   const total = logins.length
 
   const breached = logins.filter((item) => breachedIds.has(item.id))
@@ -240,6 +250,13 @@ export function analyzeSecurity(
   }
   const weakReasonById = new Map<string, string | null>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     weakReasonById.set(
       item.id,
       weakPasswordReasonWithEntropy(item, entropyOf(item)),
@@ -249,6 +266,13 @@ export function analyzeSecurity(
 
   const byPassword = new Map<string, VaultItem[]>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     if (!item.password) continue
     const group = byPassword.get(item.password)
     if (group) group.push(item)
@@ -261,6 +285,13 @@ export function analyzeSecurity(
 
   const byBase = new Map<string, VaultItem[]>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     if (!item.password) continue
     const base = passwordBase(item.password)
     if (base.length < 6) continue
@@ -276,6 +307,11 @@ export function analyzeSecurity(
     .map((group) => ({ items: group }))
     .sort((a, b) => b.items.length - a.items.length)
 
+  if (performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS) {
+    sliceStartedAt = performance.now()
+    yield
+  }
+
   const old = logins.filter((item) => oldEnough(item, now))
   const no2fa = logins.filter((item) => {
     if (!item.password || item.totp.trim()) return false
@@ -289,11 +325,23 @@ export function analyzeSecurity(
     if (!host) return false
     return !knownPasskeys.has(registrableDomain(host))
   })
+  if (performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS) {
+    sliceStartedAt = performance.now()
+    yield
+  }
+
   const noHttps = logins.filter((item) => item.urls.some(insecureHttpUrl))
   const incomplete = logins.filter((item) => incompleteReason(item) !== '')
 
   const byUrl = new Map<string, VaultItem[]>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     for (const raw of item.urls) {
       const url = normalizeUrl(raw)
       if (!url) continue
@@ -334,6 +382,11 @@ export function analyzeSecurity(
   const duplicateIds = new Set(
     duplicates.flatMap((group) => group.items.map((item) => item.id)),
   )
+
+  if (performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS) {
+    sliceStartedAt = performance.now()
+    yield
+  }
 
   const strong = logins.filter(
     (item) =>
@@ -407,6 +460,65 @@ export function analyzeSecurity(
     affected: affectedIds.size,
     weakOrReusedCount: weakOrReusedIds.size,
     issueIds: [...affectedIds],
+  }
+}
+
+/**
+ * Analyse synchrone : les pauses du cœur sont ignorées, l’appelant est bloqué
+ * pendant tout le calcul (petits coffres, appels ponctuels).
+ */
+export function analyzeSecurity(
+  items: VaultItem[],
+  now = Date.now(),
+  breachedIds: ReadonlySet<string> = new Set(),
+  lookup: SiteSecurityLookup = siteSecurityForHost,
+): SecurityReport {
+  const core = analyzeSecurityCore(items, now, breachedIds, lookup)
+  let step = core.next()
+  while (!step.done) step = core.next()
+  return step.value
+}
+
+/** Erreur d’annulation d’une analyse asynchrone (verrouillage ou nouvel état). */
+function analysisAborted(signal: AbortSignal): unknown {
+  const reason: unknown = signal.reason
+  if (
+    reason &&
+    typeof reason === 'object' &&
+    (reason as { name?: unknown }).name === 'AbortError'
+  ) {
+    return reason
+  }
+  const error = new Error('Analyse de sécurité annulée')
+  error.name = 'AbortError'
+  return error
+}
+
+/**
+ * Même analyse que `analyzeSecurity`, découpée en tranches qui cèdent la
+ * main à l’interface (budget cible de 8 ms par tranche). La promesse ne se
+ * résout qu’avec le rapport complet — aucun résultat intermédiaire n’est
+ * livré — et se rejette avec une `AbortError` si `signal` est annulé :
+ * l’appelant annule alors et abandonne toute référence au résultat. Seul le
+ * cache d’entropie préexistant survit à une annulation, adossé aux objets du
+ * coffre (WeakMap) et sans aucun mot de passe : il disparaît avec eux.
+ */
+export async function analyzeSecurityAsync(
+  items: VaultItem[],
+  now = Date.now(),
+  breachedIds: ReadonlySet<string> = new Set(),
+  lookup: SiteSecurityLookup = siteSecurityForHost,
+  signal?: AbortSignal,
+): Promise<SecurityReport> {
+  const core = analyzeSecurityCore(items, now, breachedIds, lookup)
+  for (;;) {
+    if (signal?.aborted) {
+      core.return(undefined)
+      throw analysisAborted(signal)
+    }
+    const step = core.next()
+    if (step.done) return step.value
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
 }
 
