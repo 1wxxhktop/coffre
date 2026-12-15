@@ -82,6 +82,9 @@
  * Après fusion de C09 (#248) et C11 (#249), mesure cumulée du 15
  * décembre 2026 : total premier écran brut 1 124 752 o — totalBrut
  * relevé à 1099 Kio (1 125 376 o) au plus juste au-dessus.
+ * Correctif C10 du 15 décembre 2026 : diff visuel d’historique (total
+ * premier écran brut mesuré 1 126 764 o en CI run 49550270748) —
+ * totalBrut relevé à 1101 Kio (1 127 424 o) au plus juste au-dessus.
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -102,7 +105,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1099,
+  totalBrut: 1101,
   totalGzip: 318,
   principalBrut: 377,
   principalGzip: 106,
