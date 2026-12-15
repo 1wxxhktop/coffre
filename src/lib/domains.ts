@@ -2,54 +2,21 @@
  * Utilitaires de domaines partagés par les passkeys et la protection
  * anti-hameçonnage.
  *
- * La liste de suffixes publics reste volontairement réduite : elle couvre les
- * cas usuels et empêche surtout de considérer un suffixe public comme un
- * domaine enregistrable. Une liste complète (Public Suffix List) serait
- * préférable ; ses limites sont documentées dans `docs/SECURITY.md`.
+ * La correspondance des suffixes publics vit dans publicSuffix.ts : liste
+ * officielle complète embarquée et datée (Public Suffix List), avec repli
+ * synchrone réduit tant que son chunk paresseux n'est pas chargé. Ce module
+ * conserve sa sémantique historique par-dessus cet algorithme :
+ * normalizeHostname retire www. et registrableDomain renvoie toujours une
+ * chaîne (l'hôte normalisé quand il n'existe pas de domaine enregistrable,
+ * par exemple pour un suffixe public seul ou une IP).
  */
+import {
+  isPublicSuffix as isListedPublicSuffix,
+  registrableDomain as pslRegistrableDomain,
+} from './publicSuffix'
 
-/** Suffixes publics multi-étiquettes les plus courants. */
-export const PUBLIC_SUFFIXES = new Set([
-  'com',
-  'net',
-  'org',
-  'io',
-  'co',
-  'dev',
-  'app',
-  'ai',
-  'fr',
-  'de',
-  'uk',
-  'us',
-  'ca',
-  'au',
-  'jp',
-  'cn',
-  'co.uk',
-  'org.uk',
-  'ac.uk',
-  'com.au',
-  'net.au',
-  'co.nz',
-  'co.jp',
-  'com.br',
-  'com.mx',
-  'co.in',
-  'com.cn',
-  'github.io',
-  'gitlab.io',
-  'pages.dev',
-  'workers.dev',
-  'appspot.com',
-  'herokuapp.com',
-  'netlify.app',
-  'vercel.app',
-  'web.app',
-  'firebaseapp.com',
-  'azurewebsites.net',
-  'cloudfront.net',
-])
+/** Repli synchrone initial de publicSuffix.ts, ré-exporté pour compatibilité. */
+export { PUBLIC_SUFFIXES } from './publicSuffix'
 
 /** Normalise un nom d’hôte : minuscules, sans point final ni `www.`. */
 export function normalizeHostname(value: string): string {
@@ -84,7 +51,7 @@ export function isLoopbackHost(host: string): boolean {
 
 /** Vrai si la valeur est un suffixe public connu. */
 export function isPublicSuffix(value: string): boolean {
-  return PUBLIC_SUFFIXES.has(normalizeHostname(value))
+  return isListedPublicSuffix(normalizeHostname(value))
 }
 
 /**
@@ -96,14 +63,9 @@ export function registrableDomain(host: string): string {
   if (!value || isIpAddress(value)) return value
   const labels = value.split('.').filter(Boolean)
   if (labels.length <= 1) return value
-
-  for (let index = 0; index < labels.length; index += 1) {
-    const suffix = labels.slice(index).join('.')
-    if (!PUBLIC_SUFFIXES.has(suffix)) continue
-    const start = Math.max(0, index - 1)
-    return labels.slice(start).join('.')
-  }
-  return labels.slice(-2).join('.')
+  // Algorithme PSL de publicSuffix.ts ; null (suffixe public seul) rend
+  // l'hôte normalisé, comme cette API l'a toujours fait.
+  return pslRegistrableDomain(value) ?? value
 }
 
 /** Titres usuels dont la casse ne se déduit pas d'une simple capitale. */

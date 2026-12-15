@@ -47,6 +47,7 @@ import {
   generatePassword,
 } from '../src/lib/password'
 import { isValidRpId } from '../src/lib/passkeys'
+import { loadPublicSuffixList } from '../src/lib/publicSuffixList'
 import { badgeText } from './badge'
 import { chooseChangePasswordTarget } from './changePassword'
 import {
@@ -94,6 +95,11 @@ import {
 
 /** Firefox expose `browser` (promesses) ; Chrome expose `chrome`. */
 const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome
+
+// P22 : le service worker charge le chunk de la Public Suffix List complète
+// dès son démarrage (repli réduit synchrone en attendant). Le content
+// script, lui, reste sur le repli : fichier IIFE unique de Manifest V3.
+void loadPublicSuffixList()
 
 const DEFAULT_APP_URL = 'http://localhost:1420'
 const APP_URL_KEY = 'appUrl'

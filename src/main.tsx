@@ -4,6 +4,7 @@ import './index.css'
 import App from './App'
 import { loadSettings } from './lib/settings'
 import { loadLocale } from './lib/i18n'
+import { loadPublicSuffixList } from './lib/publicSuffixList'
 import { currentWindowChrome } from './lib/windowChrome'
 import { isMobileRuntime } from './lib/platform'
 
@@ -76,5 +77,10 @@ async function start(): Promise<void> {
     </StrictMode>,
   )
 }
+
+// P22 : le chunk de la Public Suffix List complète démarre dès l'entrée,
+// sans bloquer le premier rendu — publicSuffix.ts sert le repli réduit
+// tant qu'il n'est pas arrivé.
+void loadPublicSuffixList()
 
 void start()
