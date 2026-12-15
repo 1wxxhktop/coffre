@@ -19,6 +19,7 @@ import {
   isPublicSuffixListLoaded,
   setPublicSuffixRules,
 } from './publicSuffix'
+import suffixListUrl from './public-suffix-list.json?url'
 
 export { PublicSuffixListUnavailableError }
 
@@ -34,14 +35,29 @@ let listLoading: Promise<void> | null = null
  */
 export function loadPublicSuffixList(): Promise<void> {
   if (isPublicSuffixListLoaded()) return Promise.resolve()
-  listLoading ??= import('./public-suffix-list.json')
-    .then((module) => {
-      const raw: unknown = module.default
-      const data = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
-        rules: string[]
-      }
-      setPublicSuffixRules(data.rules)
-    })
+  const parseData = (raw: unknown): { rules: string[] } =>
+    (typeof raw === 'string' ? JSON.parse(raw) : raw) as { rules: string[] }
+  // Service worker MV3 : l import dynamique du chunk JSON y échoue via le
+  // preload-helper de Vite (pas de document) ; on y fetch l asset JSON
+  // émis par ?url. Fenêtres (app, popup, options, tests) : import
+  // dynamique du module JSON, inchangé.
+  const inServiceWorker =
+    typeof (globalThis as { importScripts?: unknown }).importScripts ===
+    'function'
+  listLoading ??= inServiceWorker
+    ? fetch(suffixListUrl)
+        .then((response) => {
+          if (!response.ok)
+            throw new Error('Public Suffix List asset introuvable')
+          return response.json() as Promise<{ rules: string[] }>
+        })
+        .then((data) => {
+          setPublicSuffixRules(data.rules)
+        })
+    : import('./public-suffix-list.json')
+        .then((module) => {
+          setPublicSuffixRules(parseData(module.default).rules)
+        })
     .catch(() => {
       // Repli réduit conservé pour l'affichage : ne jamais casser un
       // parcours d'affichage pour un chunk. Les décisions de sécurité
