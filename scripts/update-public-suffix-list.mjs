@@ -16,7 +16,10 @@
  *
  * La régénération est reproductible : règles triées lexicographiquement et
  * dédupliquées, en-tête daté (generatedAt = jour de génération, sourceVersion
- * et sourceCommit repris de l'en-tête de la liste officielle).
+ * et sourceCommit repris de l'en-tête de la liste officielle). Toute source
+ * sans en-têtes VERSION/COMMIT ou sans les marqueurs de section officiels
+ * (BEGIN/END ICANN et PRIVATE) est refusée avant toute écriture : ni défauts
+ * silencieux, ni jeu tronqué écrasé en silence.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,8 +30,8 @@ const SOURCE_URL = 'https://publicsuffix.org/list/public_suffix_list.dat'
 const LICENSE = 'MPL-2.0'
 
 function parse(text) {
-  let sourceVersion = 'inconnue'
-  let sourceCommit = 'inconnu'
+  let sourceVersion = null
+  let sourceCommit = null
   const rules = []
   for (const rawLine of text.split('\n')) {
     const line = rawLine.trim()
@@ -42,6 +45,30 @@ function parse(text) {
       throw new Error('Ligne de règle invalide dans la liste source : ' + JSON.stringify(line))
     }
     rules.push(line.toLowerCase())
+  }
+  // Intégrité de la source (audit P22) : en-têtes officiels et marqueurs de
+  // fin de sections exigés avant toute écriture — jamais de défauts silencieux.
+  if (!sourceVersion || !sourceCommit) {
+    throw new Error(
+      'En-têtes VERSION/COMMIT absents de la liste source : génération refusée.',
+    )
+  }
+  const sectionMarkers = [
+    '// ===BEGIN ICANN DOMAINS===',
+    '// ===END ICANN DOMAINS===',
+    '// ===BEGIN PRIVATE DOMAINS===',
+    '// ===END PRIVATE DOMAINS===',
+  ]
+  const trimmedLines = new Set(text.split('\n').map((line) => line.trim()))
+  const missingMarkers = sectionMarkers.filter(
+    (marker) => !trimmedLines.has(marker),
+  )
+  if (missingMarkers.length > 0) {
+    throw new Error(
+      'Marqueurs de section officiels manquants (' +
+        missingMarkers.join(', ') +
+        ') : génération refusée.',
+    )
   }
   const sorted = [...new Set(rules)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   const wildcard = sorted.filter((rule) => rule.startsWith('*.')).length

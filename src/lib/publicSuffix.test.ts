@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   isPublicSuffix,
@@ -27,7 +30,7 @@ describe('publicSuffix — vecteurs officiels PSL (P22)', () => {
 
   it('charge le jeu complet paresseux', () => {
     expect(isPublicSuffixListLoaded()).toBe(true)
-    expect(vectors.cases.length).toBeGreaterThanOrEqual(30)
+    expect(vectors.cases.length).toBe(32)
   })
 
   for (const vector of vectors.cases) {
@@ -51,5 +54,39 @@ describe('publicSuffix — repli synchrone avant chargement', () => {
     expect(fresh.isPublicSuffixListLoaded()).toBe(true)
     expect(fresh.registrableDomain('x.k12.ca.us')).toBe('x.k12.ca.us')
     expect(fresh.registrableDomain('test.sch.uk')).toBeNull()
+  })
+})
+describe('générateur PSL — refus des sources incomplètes (P22 audit)', () => {
+  const target = 'src/lib/public-suffix-list.json'
+
+  function runGenerator(sourceText: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'coffre-psl-'))
+    const source = join(dir, 'public_suffix_list.dat')
+    writeFileSync(source, sourceText)
+    const before = readFileSync(target, 'utf8')
+    const result = spawnSync(
+      process.execPath,
+      ['scripts/update-public-suffix-list.mjs', '--source', source],
+      { encoding: 'utf8' },
+    )
+    return { result, before, after: readFileSync(target, 'utf8') }
+  }
+
+  it('refuse une source sans en-têtes VERSION/COMMIT, sans écrire le jeu généré', () => {
+    const { result, before, after } = runGenerator(
+      '// ===BEGIN ICANN DOMAINS===\ncom\n// ===END ICANN DOMAINS===\n// ===BEGIN PRIVATE DOMAINS===\n// ===END PRIVATE DOMAINS===\n',
+    )
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toMatch(/VERSION\/COMMIT/)
+    expect(after).toBe(before)
+  })
+
+  it('refuse une source sans marqueurs BEGIN/END ICANN et PRIVATE, sans écrire le jeu généré', () => {
+    const { result, before, after } = runGenerator(
+      '// VERSION: 2026-01-01\n// COMMIT: abc123\ncom\n',
+    )
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toMatch(/Marqueurs de section/)
+    expect(after).toBe(before)
   })
 })

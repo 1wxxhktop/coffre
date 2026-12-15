@@ -4,7 +4,11 @@
 //! même jeu Public Suffix List généré (`src/lib/public-suffix-list.json`,
 //! MPL-2.0, voir NOTICE) avec le même algorithme complet que
 //! `src/lib/publicSuffix.ts` : règles normales, jokers et exceptions, plus
-//! la règle par défaut pour les TLD inconnus. Elle ne renvoie jamais de secret.
+//! la règle par défaut pour les TLD inconnus. Si le JSON complet est
+//! illisible, repli sur le même jeu réduit commité que le repli TypeScript
+//! (`public-suffixes.json`, 57 règles) — même dégradation des deux côtés,
+//! jamais un jeu vide silencieux tant que ce repli est lisible. Elle ne
+//! renvoie jamais de secret.
 
 use std::collections::HashSet;
 use std::net::IpAddr;
@@ -14,6 +18,7 @@ use serde::Deserialize;
 use url::Url;
 
 const PUBLIC_SUFFIX_LIST_JSON: &str = include_str!("../../../../src/lib/public-suffix-list.json");
+const PUBLIC_SUFFIX_FALLBACK_JSON: &str = include_str!("../../../../src/lib/public-suffixes.json");
 
 #[derive(Deserialize)]
 struct SuffixListFile {
@@ -64,13 +69,22 @@ fn build_rule_sets(rules: &[String]) -> RuleSets {
     sets
 }
 
+/// Parse le jeu complet, sinon le repli réduit commité (même dégradation
+/// que TypeScript : 57 règles), sinon — les deux JSON illisibles — un jeu
+/// vide. Séparé de `rule_sets` pour être testé sans toucher aux `include_str`.
+fn parse_rule_sets(full_json: &str, fallback_json: &str) -> RuleSets {
+    if let Ok(file) = serde_json::from_str::<SuffixListFile>(full_json) {
+        return build_rule_sets(&file.rules);
+    }
+    if let Ok(rules) = serde_json::from_str::<Vec<String>>(fallback_json) {
+        return build_rule_sets(&rules);
+    }
+    build_rule_sets(&[])
+}
+
 fn rule_sets() -> &'static RuleSets {
     static SETS: OnceLock<RuleSets> = OnceLock::new();
-    SETS.get_or_init(|| {
-        serde_json::from_str::<SuffixListFile>(PUBLIC_SUFFIX_LIST_JSON)
-            .map(|file| build_rule_sets(&file.rules))
-            .unwrap_or_else(|_| build_rule_sets(&[]))
-    })
+    SETS.get_or_init(|| parse_rule_sets(PUBLIC_SUFFIX_LIST_JSON, PUBLIC_SUFFIX_FALLBACK_JSON))
 }
 
 fn normalize_host(host: &str) -> String {
@@ -339,7 +353,7 @@ mod tests {
         let vectors: PslVectors =
             serde_json::from_str(&std::fs::read_to_string(path).expect("vecteurs lisibles"))
                 .expect("vecteurs valides");
-        assert!(vectors.cases.len() >= 30);
+        assert_eq!(vectors.cases.len(), 32);
         for case in &vectors.cases {
             assert_eq!(
                 registrable_domain(&case.host).as_deref(),
@@ -363,6 +377,20 @@ mod tests {
                 case.note
             );
         }
+    }
+
+    #[test]
+    fn repli_reduit_si_json_complet_illisible() {
+        // Même dégradation que TypeScript : JSON complet illisible →
+        // jeu réduit commité, jamais un jeu vide silencieux.
+        let sets = parse_rule_sets("{ illisible", "[\"com\", \"github.io\", \"sch.uk\"]");
+        assert!(sets.normal.contains("com"));
+        assert!(sets.normal.contains("github.io"));
+        assert!(sets.normal.contains("sch.uk"));
+        assert!(sets.wildcard.is_empty() && sets.exception.is_empty());
+        // Les deux illisibles : jeu vide (dernier recours).
+        let empty = parse_rule_sets("{ illisible", "{ illisible aussi");
+        assert!(empty.normal.is_empty() && empty.wildcard.is_empty() && empty.exception.is_empty());
     }
 
     #[test]
