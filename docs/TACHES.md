@@ -1067,6 +1067,50 @@ et cette fiche le note : aucun engagement nouveau (délais, contacts, périmètr
 légal) au-delà des textes déjà publiés. La publication GitHub Pages reste
 l’accord séparé déjà noté sur la ligne O01.
 
+#### O03 — Diagnostics opt-in locaux
+
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main `f98564c`, avant tout code) :
+
+- Aucun diagnostic n’existe : `grep -ri diagnostic src e2e` ne renvoie rien,
+  aucun réglage `diagnosticsEnabled` dans `src/lib/types.ts`/`settings.ts` et
+  aucun instantané exportable (rouge ciblé : tests unitaires O03 en échec —
+  module `src/lib/diagnostics.ts` absent, réglage relu `undefined`).
+- Politique actuelle : aucune télémétrie, aucun envoi du contenu du coffre
+  (`docs/SECURITY.md` § 1 et § 2.13 : « aucune télémétrie ») ; les réglages
+  applicatifs vivent dans `localStorage` (`coffre:settings:v1`, schéma relu et
+  borné dans `src/lib/settings.ts`), jamais dans le fichier `.coffre`.
+- Aucun journal d’erreurs récentes borné n’existe en mémoire : seuls des
+  états d’erreur locaux par composant (`useState<string | null>`) existent.
+  `recentErrors` est donc absent de la collecte (le builder sait borner
+  code + horodatage si une source bornée apparaît, mais rien ne l’alimente).
+- Disponibles sans secret au moment de l’export : version d’application
+  (`__APP_VERSION__`), plateforme déduite de l’agent utilisateur, version de
+  format du fichier ouvert, compteurs (coffres, éléments, corbeille, pièces
+  jointes et taille totale des pièces jointes) et présence de l’enveloppe de
+  récupération, de l’enrôlement PRF et de l’intégrité — jamais de titres,
+  d’identifiants, d’URL, de noms de fichiers, de chemins ni de messages.
+
+**À faire** : bascule explicite « Activer les diagnostics locaux » (désactivée
+par défaut, persistée dans les réglages applicatifs seulement) dans la section
+Sécurité des réglages ; quand elle est active, bouton « Générer l’instantané »
+qui télécharge un JSON local construit par un builder pur à allowlist stricte
+(`src/lib/diagnostics.ts`) alimenté par une collecte mince et explicite.
+Aucun envoi réseau dans aucun cas, aucun changement de format `.coffre`,
+aucune dépendance nouvelle. `SECURITY.md` documente la sous-section
+diagnostics en gardant la politique « aucune télémétrie » vraie par défaut.
+
+**Fichiers** : `src/lib/diagnostics.ts` (+ test de non-fuite),
+`src/lib/settings.ts`, `src/lib/types.ts`, `src/components/SettingsDialog.tsx`
+(section Sécurité existante ; aucune modification de `VaultApp.tsx`, le
+dialogue lit déjà coffres/éléments/fichier via `useVault()`),
+`src/lib/i18n-text-en.ts`, `docs/SECURITY.md`, `CHANGELOG.md`, `e2e/diagnostics.spec.ts`,
+cette fiche et la ligne § 4.
+
+**Terminé quand** la bascule vaut `false` par défaut (migration d’un ancien
+réglage absent) et l’instantané généré depuis des fixtures piégées (titres,
+secrets, URL, noms de fichiers, chemins, messages dans les entrées) ne
+contient aucun d’eux en `JSON.stringify`, prouvé en unitaire et en e2e
+headless (téléchargement parsé et asserté).
 #### O13 — Découper `VaultProvider.tsx` et `background.ts`
 
 **À faire** : séparer par domaine, sans changement de comportement. Ces fichiers
