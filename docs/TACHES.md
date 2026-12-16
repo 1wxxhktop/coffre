@@ -184,7 +184,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | Livré | #253 ; non publié. Diff visuel en lecture seule dans le dialogue d’historique : sélectionner une version montre ajoutés/retirés/modifiés par libellé de champ, valeurs non secrètes avant/après, secrets jamais en clair (masque, seul l’état compte), pièces jointes par nom/taille ; restauration confirmée inchangée, format inchangé. Reste : recette visuelle mainteneur |
 | C11 | Épinglage et accès rapide personnalisable | P2 | 0.19.0 | S | Livré | #249 ; non publié. Champ optionnel `pinnedAt` dans le contenu chiffré (pattern favori/`syncConflict`, perte bornée à la préférence si un ancien binaire relit le fichier (schéma tolérant relu ; le test « schéma ancien » ne prouve que le strip par un schéma jouet)), « Épingler » / « Désépingler » au menu contextuel de la ligne (A10), section « Épinglés » en barre latérale dans l’ordre choisi, boutons Monter/Descendre au clavier avec restitution du focus, ordre relu après verrouillage/déverrouillage, corbeille et éléments supprimés filtrés ; coffre partagé : épingles visibles par tous les membres, modifiables par les membres en écriture, membre en lecture seule spectateur (boutons de réordonnancement absents, échange prévalidé sans écriture). Reste : recette mainteneur (appareil réel) |
-| C12 | Modèles de générateur par site | P2 | 0.19 | S | À faire | — |
+| C12 | Modèles de générateur par site | P2 | 0.19 | S | Livré | #258 ; non publié. Domaine enregistré de l’URL de l’élément proposé comme site dans le générateur, enregistrement explicite des options courantes comme modèle du domaine (jamais silencieux), pré-remplissage à la réouverture pour le même domaine sans réécrire les préférences globales, liste des modèles avec appliquer/supprimer, domaine invalide et limite (100) refusés nommément ; stockage dans les réglages applicatifs locaux (migration absent = aucun modèle), format `.coffre` et algorithme inchangés. Reste : recette visuelle mainteneur |
 | C13 | Archivage d’un élément (note de conception avec C01) | P2 | — | M | À faire | Accord sur le format d’abord |
 | C07 | Recherche plein texte dans les pièces jointes (OCR local opt-in) | P3 | — | L | Plus tard | — |
 | C04 | Notes Markdown | P1 | 0.17.0 | S | Livré | #149 |
@@ -524,6 +524,88 @@ le réordonnancement au clavier fonctionne, l’ordre survit au
 verrouillage / déverrouillage, et corbeille / éléments supprimés sont
 filtrés — sans changement de format au-delà du champ optionnel prouvé
 ci-dessus.
+
+#### C12 — Modèles de générateur par site
+
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main 09fd77c,
+avant tout code) :
+
+- `GeneratorDialog.tsx` s’ouvre depuis `ItemDialog.tsx` (édition d’un
+  élément, `onGeneratePassword` de la fiche et des champs de l’édition)
+  avec la première URL de l’élément en prop `url` (connexions et comptes
+  bancaires), et depuis `VaultApp.tsx` en générateur autonome, sans URL.
+  La prop `url` sert aujourd’hui uniquement aux règles de mot de passe
+  du site (`passwordRulesForUrl`) et à l’hôte de l’historique chiffré
+  (`hostFromUrl`) : aucun modèle par site n’existe, les options
+  (longueur, classes, phrase de passe) sont les mêmes préférences globales
+  pour tous les contextes.
+- Ces préférences globales vivent dans `src/lib/generatorOptions.ts`
+  (`coffre:generator-options:v1`, sanitisées : longueur 8–64, mots 3–10,
+  séparateurs fermés), relues à chaque ouverture et réécrites à chaque
+  changement dans le dialogue. L’algorithme (`generator.ts`, réexport de
+  `password.ts`) ne change pas.
+- Les réglages applicatifs vivent dans `src/lib/settings.ts`
+  (`coffre:settings:v1`, schéma `AppSettings` de `types.ts` relu et
+  borné champ par champ, absent = valeur par défaut) : c’est là, et
+  jamais dans le format `.coffre`, que les modèles par site sont stockés
+  (ils ne contiennent aucun secret, seulement des options).
+- La normalisation de domaine existe : `normalizeHostname` et
+  `registrableDomain` (`src/lib/domains.ts`, suffixes publics PSL dans
+  `publicSuffix.ts`) donnent le domaine enregistré (`app.exemple.com`
+  → `exemple.com`, `foo.bar.co.uk` → `bar.co.uk`).
+
+**À faire**
+
+- Module pur `src/lib/siteGeneratorModels.ts` : domaine normalisé
+  validé (URL ou hôte saisi → domaine enregistré ; IP, bouclage, nom en
+  une étiquette, suffixe public seul, étiquettes invalides refusés),
+  sanification des modèles (options relues par les sanitisateurs de
+  `generatorOptions.ts`, déduplication par domaine normalisé, maximum
+  100 modèles), résolution domaine → modèle, ajout/remplacement et
+  suppression. Entrée invalide refusée nommément dans le dialogue
+  (domaine invalide, limite atteinte), jamais d’enregistrement silencieux.
+- `AppSettings.generatorSiteModels` (types + défaut `[]` + relecture
+  sanitisée dans `settings.ts` ; réglage absent = aucun modèle), aucun
+  changement du format `.coffre` ni de l’algorithme de génération.
+- `GeneratorDialog.tsx` : quand la prop `url` donne un domaine valide,
+  un modèle existant pour ce domaine pré-remplit les options à
+  l’ouverture (les préférences globales ne sont pas réécrites par ce
+  seul pré-remplissage) ; un champ « Site » pré-rempli avec ce domaine
+  (saisissable aussi en générateur autonome) et des actions explicites
+  « Enregistrer / Remplacer le modèle de ce site » et « Supprimer le
+  modèle » ; la liste des modèles enregistrés avec `Appliquer` et
+  `Supprimer` par domaine. Appliquer un modèle depuis la liste réécrit
+  les préférences globales du générateur (comportement historique du
+  dialogue) : le générateur autonome hérite alors des options appliquées.
+  Sans domaine ni modèle, comportement actuel
+  inchangé (préférences globales). Textes via `tt` + catalogue anglais
+  (`i18n-text-en.ts`), styles sur les jetons existants
+  (`src/styles/item.css`, section `.generator`).
+- `ItemDialog.tsx` / `VaultApp.tsx` : aucun câblage nouveau — la prop
+  `url` existante porte le contexte de site depuis la fiche, et
+  l’absence de prop reste le générateur autonome.
+
+**Fichiers** : `src/lib/siteGeneratorModels.ts` (nouveau : normalisation,
+bornes, résolution, ajout/suppression) et son test,
+`src/lib/types.ts` (champ), `src/lib/settings.ts` (migration +
+relecture) et son test, `src/components/GeneratorDialog.tsx` (section
+modèle par site), `src/lib/i18n-text-en.ts`, `src/styles/item.css`,
+`e2e/generator-site-models.spec.ts` (nouveau), `CHANGELOG.md`, cette
+fiche et la ligne du § 4.
+
+**Tests** : rouge d’abord (aucun modèle par site). Unitaires : migration
+(absent = aucun modèle), domaine invalide refusé, résolution par domaine
+normalisé (sous-domaine, `www.`, casse, suffixe public), remplacement et
+suppression, borne de nombre. E2E headless : générer pour un élément avec
+URL, changer la longueur, enregistrer le modèle, changer la longueur,
+rouvrir : options du modèle pré-remplies ; supprimer le modèle, rouvrir :
+options globales. `bun run typecheck`, `bun run lint`,
+`bun run version:check`.
+
+**Terminé quand** sauvegarder, appliquer (pré-remplissage à l’ouverture)
+et supprimer un modèle par site sont prouvés en unitaire et en e2e
+headless, sans changement de format `.coffre` ni de l’algorithme, et
+sans enregistrement silencieux.
 ### Piste R — Remplissage
 
 #### P16 — Menu de l’extension protégé du détournement de clic

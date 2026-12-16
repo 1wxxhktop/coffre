@@ -199,3 +199,60 @@ describe('alerte mot de passe + 2FA au même endroit (P21)', () => {
     expect(loadSettings().passwordTotpColocationAlert).toBe(false)
   })
 })
+
+describe('modèles de générateur par site (C12)', () => {
+  it('vaut aucun modèle quand le réglage est absent (migration)', () => {
+    stubSettings({})
+    expect(loadSettings().generatorSiteModels).toEqual([])
+  })
+
+  it('reprend un modèle valide et borne ses options', () => {
+    stubSettings({
+      generatorSiteModels: [
+        {
+          domain: 'app.Exemple.com',
+          preferences: {
+            mode: 'password',
+            password: {
+              length: 999,
+              lowercase: true,
+              uppercase: true,
+              digits: true,
+              symbols: false,
+              excludeAmbiguous: true,
+            },
+            passphrase: { words: 5, separator: '-', capitalize: true, includeNumber: true },
+          },
+        },
+        { domain: 'pas un domaine', preferences: {} },
+      ],
+    })
+    const models = loadSettings().generatorSiteModels
+    expect(models).toHaveLength(1)
+    expect(models[0].domain).toBe('exemple.com')
+    expect(models[0].preferences.password.length).toBe(64)
+  })
+
+  it('retombe sur aucun modèle pour une valeur non tableau', () => {
+    stubSettings({ generatorSiteModels: 'exemple.com' })
+    expect(loadSettings().generatorSiteModels).toEqual([])
+  })
+})
+
+describe('modèles de générateur par site sous repli PSL (audit C12)', () => {
+  it('conserve sch.uk légitime relu avant chargement de la liste complète', async () => {
+    vi.resetModules()
+    stubSettings({
+      generatorSiteModels: [
+        { domain: 'sch.uk', preferences: {} },
+        { domain: '-bad.com', preferences: {} },
+      ],
+    })
+    const fresh = await import('./settings')
+    const { isPublicSuffixListLoaded } = await import('./publicSuffix')
+    expect(isPublicSuffixListLoaded()).toBe(false)
+    expect(
+      fresh.loadSettings().generatorSiteModels.map((model) => model.domain),
+    ).toEqual(['sch.uk'])
+  })
+})
