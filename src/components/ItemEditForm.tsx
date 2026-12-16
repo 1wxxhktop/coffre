@@ -62,6 +62,7 @@ import {
   type CustomFieldPreset,
 } from '../lib/customFieldPresets'
 import { MAX_RECOVERY_CODES } from '../lib/recoveryCodes'
+import type { LocalItemTemplate } from '../lib/itemTemplates'
 import type { AutotypeSequenceIssue } from '../lib/autotypeSequence'
 import {
   CUSTOM_FIELD_TYPES,
@@ -96,6 +97,10 @@ interface ItemEditFormProps {
   hiddenTypes: ItemType[]
   onTypesKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void
   switchType: (type: ItemType) => void
+  factoryTemplates: readonly LocalItemTemplate[]
+  userTemplates: readonly LocalItemTemplate[]
+  selectedTemplateId: string
+  onApplyTemplate: (id: string) => void
   toggleExpiryReminder: (enabled: boolean) => void
   showPassword: boolean
   setShowPassword: Dispatch<SetStateAction<boolean>>
@@ -165,6 +170,10 @@ export function ItemEditForm({
   hiddenTypes,
   onTypesKeyDown,
   switchType,
+  factoryTemplates,
+  userTemplates,
+  selectedTemplateId,
+  onApplyTemplate,
   toggleExpiryReminder,
   showPassword,
   setShowPassword,
@@ -329,6 +338,43 @@ export function ItemEditForm({
             </Menu>
           )}
         </div>
+      )}
+
+      {!current && (
+        <label className="field field--full">
+          <span className="field__label">{tt('Modèle')}</span>
+          <select
+            className="input"
+            value={selectedTemplateId}
+            onChange={(event) => onApplyTemplate(event.target.value)}
+            aria-label={tt('Modèle')}
+          >
+            <option value="">{tt('Aucun modèle')}</option>
+            {factoryTemplates.length > 0 && (
+              <optgroup label={tt('Modèles livrés')}>
+                {factoryTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {tt(template.name)} — {itemTypeLabel(template.type)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {userTemplates.length > 0 && (
+              <optgroup label={tt('Mes modèles')}>
+                {userTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name} — {itemTypeLabel(template.type)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <span className="field__hint">
+            {tt(
+              'Le modèle pré-remplit la structure : type, étiquettes, champs et squelette de note. Aucune valeur n’est reprise.',
+            )}
+          </span>
+        </label>
       )}
 
       {draft.type !== 'login' && (

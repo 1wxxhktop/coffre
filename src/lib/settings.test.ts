@@ -256,3 +256,30 @@ describe('modèles de générateur par site sous repli PSL (audit C12)', () => {
     ).toEqual(['sch.uk'])
   })
 })
+
+describe('modèles d’éléments locaux (C03)', () => {
+  it('migration : absent = aucun modèle', () => {
+    stubSettings({})
+    expect(loadSettings().itemTemplates).toEqual([])
+  })
+
+  it('un modèle stocké avec des valeurs secrètes est reconstruit sans elles', () => {
+    stubSettings({
+      itemTemplates: [
+        {
+          id: 'lt_1',
+          name: 'Serveur',
+          type: 'login',
+          tags: ['infra'],
+          notesSkeleton: 'squelette',
+          password: 'NE-DOIT-PAS-RESTER',
+          customFields: [{ label: 'Clé', type: 'password', value: 'CLE-SECRETE' }],
+        },
+      ],
+    })
+    const stored = JSON.stringify(loadSettings().itemTemplates)
+    expect(stored).not.toContain('NE-DOIT-PAS-RESTER')
+    expect(stored).not.toContain('CLE-SECRETE')
+    expect(loadSettings().itemTemplates[0]).toMatchObject({ name: 'Serveur', type: 'login' })
+  })
+})
