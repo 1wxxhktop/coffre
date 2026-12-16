@@ -2,6 +2,21 @@
 
 ## Non publié
 
+- Étude P17 « prudence quand le navigateur est piloté » (documentation) :
+  nouvelle page `docs/P17-ETUDE-NAVIGATEUR-PILOTE.md` qui inventorie les
+  signaux réellement accessibles à une extension MV3 (`navigator.webdriver`,
+  traces CDP, artefacts Playwright/Puppeteer/Selenium,
+  `isTrusted`/`userActivation`, focus/visibilité, temps/empreinte,
+  signaux indisponibles par conception), dit lesquels se contournent et
+  leurs faux positifs (accessibilité, lecteurs d’écran, autres
+  gestionnaires), et rappelle les bornes déjà fournies par la
+  correspondance de domaine et WebAuthn. Recommandation **No-go** pour un
+  mécanisme d’accord conditionnel, avec les conditions exactes d’une
+  éventuelle réouverture (§5.2 de l’étude). Entrée au manifeste du site
+  (catégorie Projet et développement, comme A18/S16). Aucun code ne
+  change, format `.coffre` inchangé ; la ligne P17 reste « À faire » dans
+  `docs/TACHES.md`, seule la décision du mainteneur clôt la tâche.
+
 - Politique de sécurité publique (O06) : nouvelle page
   `docs/POLITIQUE-SECURITE.md` qui reprend, sans engagement nouveau, le canal
   déjà publié (avis de sécurité privés GitHub), les langues et l’expiration de
