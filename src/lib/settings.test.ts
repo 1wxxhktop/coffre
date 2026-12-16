@@ -238,3 +238,21 @@ describe('modèles de générateur par site (C12)', () => {
     expect(loadSettings().generatorSiteModels).toEqual([])
   })
 })
+
+describe('modèles de générateur par site sous repli PSL (audit C12)', () => {
+  it('conserve sch.uk légitime relu avant chargement de la liste complète', async () => {
+    vi.resetModules()
+    stubSettings({
+      generatorSiteModels: [
+        { domain: 'sch.uk', preferences: {} },
+        { domain: '-bad.com', preferences: {} },
+      ],
+    })
+    const fresh = await import('./settings')
+    const { isPublicSuffixListLoaded } = await import('./publicSuffix')
+    expect(isPublicSuffixListLoaded()).toBe(false)
+    expect(
+      fresh.loadSettings().generatorSiteModels.map((model) => model.domain),
+    ).toEqual(['sch.uk'])
+  })
+})

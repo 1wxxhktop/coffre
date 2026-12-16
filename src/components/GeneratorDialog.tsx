@@ -34,6 +34,7 @@ import {
 import { copySensitive } from '../lib/clipboard'
 import { generatePasswordForRules, passwordRulesForUrl, sitePasswordEntropy } from '../lib/passwordRules'
 import { hostFromUrl } from '../lib/extensionProtocol'
+import { ensurePublicSuffixListLoaded } from '../lib/publicSuffixList'
 import { nextTabIndex } from '../lib/rovingTabs'
 import { useI18n } from '../state/I18nProvider'
 import { useSettings } from '../state/SettingsProvider'
@@ -143,7 +144,21 @@ export function GeneratorDialog({
     setCopied(false)
   }
 
-  const saveAsSiteModel = () => {
+  const saveAsSiteModel = async () => {
+    // Jamais d’enregistrement sur le repli PSL réduit : la liste active
+    // ne connaît pas les suffixes publics par joker (par ex.
+    // `foo.sch.uk` passerait pour un domaine sous le repli). On attend
+    // la liste complète et on refuse nommément si elle est indisponible.
+    try {
+      await ensurePublicSuffixListLoaded()
+    } catch {
+      const message = tt(
+        'Liste complète des suffixes publics indisponible : modèle non enregistré',
+      )
+      setSiteError(message)
+      toast(message, 'error')
+      return
+    }
     const result = upsertGeneratorSiteModel(siteModels, siteInput, preferences)
     if (!result.ok) {
       const message =
@@ -342,7 +357,7 @@ export function GeneratorDialog({
             <button
               type="button"
               className="button button--secondary"
-              onClick={saveAsSiteModel}
+              onClick={() => void saveAsSiteModel()}
               disabled={!siteInput.trim()}
             >
               {enteredModel ? tt('Remplacer le modèle de ce site') : tt('Enregistrer comme modèle de ce site')}

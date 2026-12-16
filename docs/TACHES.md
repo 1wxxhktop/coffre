@@ -574,7 +574,10 @@ avant tout code) :
   (saisissable aussi en générateur autonome) et des actions explicites
   « Enregistrer / Remplacer le modèle de ce site » et « Supprimer le
   modèle » ; la liste des modèles enregistrés avec `Appliquer` et
-  `Supprimer` par domaine. Sans domaine ni modèle, comportement actuel
+  `Supprimer` par domaine. Appliquer un modèle depuis la liste réécrit
+  les préférences globales du générateur (comportement historique du
+  dialogue) : le générateur autonome hérite alors des options appliquées.
+  Sans domaine ni modèle, comportement actuel
   inchangé (préférences globales). Textes via `tt` + catalogue anglais
   (`i18n-text-en.ts`), styles sur les jetons existants
   (`src/styles/item.css`, section `.generator`).

@@ -19,6 +19,7 @@ import {
   normalizeHostname,
   registrableDomain,
 } from './domains'
+import { isPublicSuffixListLoaded } from './publicSuffix'
 import {
   sanitizePassphraseOptions,
   sanitizePasswordOptions,
@@ -42,11 +43,12 @@ export type UpsertGeneratorSiteModelResult =
 const LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 
 /**
- * Réduit une URL ou un hôte saisi au domaine enregistré validé, ou `null`
- * si l’entrée est invalide (vide, espaces, IP, bouclage, nom en une seule
- * étiquette, suffixe public seul, étiquette invalide). Aucun réseau.
+ * Hôte syntaxiquement valide d’une URL ou d’un hôte saisi (sans la
+ * résolution PSL) : vide, espaces, IP, bouclage, nom en une seule
+ * étiquette et étiquettes invalides sont écartés ici, indépendamment de
+ * la liste active. `null` si l’entrée est invalide. Aucun réseau.
  */
-export function normalizedSiteDomain(value: string): string | null {
+function syntacticSiteHost(value: string): string | null {
   const trimmed = value.trim()
   if (!trimmed || trimmed.length > 2048 || /\s/.test(trimmed)) return null
   const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
@@ -65,10 +67,38 @@ export function normalizedSiteDomain(value: string): string | null {
   if (labels.some((label) => label.length === 0 || label.length > 63 || !LABEL.test(label))) {
     return null
   }
+  return normalized
+}
+
+/**
+ * Réduit une URL ou un hôte saisi au domaine enregistré validé selon la
+ * liste active, ou `null` si l’entrée est invalide (syntaxe, suffixe
+ * public seul). Aucun réseau.
+ */
+export function normalizedSiteDomain(value: string): string | null {
+  const normalized = syntacticSiteHost(value)
+  if (!normalized) return null
   if (isPublicSuffix(normalized)) return null
   const registrable = registrableDomain(normalized)
   if (!registrable || isPublicSuffix(registrable)) return null
   return registrable
+}
+
+/**
+ * Fenêtre de repli PSL : tant que la liste complète n’est pas chargée,
+ * la liste active est le repli réduit, qui ne résout pas certains
+ * domaines pourtant légitimes (par ex. `sch.uk`, suffixe public normal
+ * du repli alors que la liste complète n’a que le joker `*.sch.uk`). Un
+ * domaine syntaxiquement valide mais non résolvable sous ce repli est
+ * conservé tel quel à la sanitisation — inerte tant que la liste
+ * complète ne le résout pas, résolu normalement après chargement —
+ * plutôt que jeté au chargement des réglages. Les domaines
+ * syntaxiquement invalides restent écartés, et une fois la liste
+ * complète chargée, un domaine non résolvable est écarté comme avant.
+ */
+function fallbackKeptDomain(value: string): string | null {
+  if (isPublicSuffixListLoaded()) return null
+  return syntacticSiteHost(value)
 }
 
 function sanitizePreferences(value: unknown): GeneratorPreferences {
@@ -81,11 +111,19 @@ function sanitizePreferences(value: unknown): GeneratorPreferences {
   }
 }
 
-/** Valide un modèle lu en stockage ; `null` si le domaine est invalide. */
+/**
+ * Valide un modèle lu en stockage ; `null` si le domaine est invalide.
+ * Sous le repli PSL (liste complète pas encore chargée), un domaine
+ * syntaxiquement valide mais momentanément non résolvable est conservé
+ * tel quel plutôt que jeté (voir `fallbackKeptDomain`).
+ */
 export function sanitizeGeneratorSiteModel(value: unknown): GeneratorSiteModel | null {
   if (!value || typeof value !== 'object') return null
   const source = value as { domain?: unknown; preferences?: unknown }
-  const domain = typeof source.domain === 'string' ? normalizedSiteDomain(source.domain) : null
+  const domainText = typeof source.domain === 'string' ? source.domain : null
+  const domain = domainText
+    ? (normalizedSiteDomain(domainText) ?? fallbackKeptDomain(domainText))
+    : null
   if (!domain) return null
   return { domain, preferences: sanitizePreferences(source.preferences) }
 }

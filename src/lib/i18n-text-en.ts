@@ -566,6 +566,8 @@ export const EN_TEXT: Record<string, string> = {
   'Supprimer le modèle': 'Delete model',
   'Appliquer le modèle de {domain}': 'Apply the model for {domain}',
   'Supprimer le modèle de {domain}': 'Delete the model for {domain}',
+  'Liste complète des suffixes publics indisponible : modèle non enregistré':
+    'Full public suffix list unavailable: model not saved',
   'Généré localement avec le générateur cryptographique du navigateur.':
     'Generated locally with the browser’s cryptographic generator.',
   'Copier la valeur générée': 'Copy the generated value',
