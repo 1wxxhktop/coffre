@@ -1004,6 +1004,80 @@ test permanent. Borner aussi la mémoire et la durée.
 **À faire** : dans Sécurité, lister les passkeys, leur site et les comptes qui
 pourraient en avoir une, avec des données embarquées. Aucun effet sur le score.
 
+#### P10 — Anti-hameçonnage v2 (signaux supplémentaires)
+
+**État des lieux v1** (vérifié dans `src/lib/phishing.ts`, `docs/SECURITY.md`
+§2.10.1 et `src/lib/phishing.test.ts` avant code) :
+
+- Signaux au remplissage forcé / à l'enregistrement, aucun réseau : `confusable`
+  (squelette TR39 réduit + NFKC + leetspeak, même hôte complet qu'un domaine du
+  coffre ou des listes populaires 458 Apple + 777 CrUX), `typo` (Damerau-
+  Levenshtein ≤ 2, marque ≥ 5 caractères, première lettre conservée ; 1 =
+  danger, 2 = avertissement ; marque identique = faute sur le seul TLD),
+  `brand-subdomain` (domaine connu ou sa marque comme libellé à gauche du
+  domaine enregistrable), `ip` / `http` / `port`, `unknown-domain` (à
+  l'enregistrement seulement). Équivalences légitimes embarquées
+  (`apple.com`/`icloud.com`, `github.com`/`githubusercontent.com`, …) et
+  même domaine enregistrable ne déclenchent rien.
+- `src/lib/security.ts` ne connaît aucun de ces signaux : une connexion déjà
+  enregistrée sur `paypa1.com`, `paypal.com.evil.io` ou une adresse piégeuse
+  n'apparaît ni dans le score, ni au tableau de bord, ni en fiche. Le contrôle
+  n'existe qu'au moment du remplissage/ de l'enregistrement (ponts extension).
+- Trous prouvables dans v1 : le punycode n'est comparé qu'en hôte complet
+  (même TLD), donc `xn--pypal-4ve.io` (pаypal en cyrillique) échappe ;
+  la marque collée par tirets au libellé enregistrable
+  (`paypal-secure.com`, `secure-paypal.evil.io`) échappe (ni libellé exact,
+  ni distance ≤ 2) ; les libellés `xn--` échappent à `typo` et à
+  `brand-subdomain` (comparés en ASCII brut) ; l'identifiant d'URL
+  (`https://paypal.com@evil.io/…`) n'est jamais regardé.
+
+**Signaux retenus** (chacun : vecteur positif ET négatif nommé) :
+
+1. **Punycode décodé confusable** — si un libellé `xn--` décodé donne, après
+   squelette, la marque d'un domaine connu (≥ 5 caractères, domaine
+   enregistrable différent, non équivalent), signal `confusable` (existant,
+   danger), quel que soit le TLD.
+2. **Marque en segment hyphené** — nouveau signal `brand-embedded` (danger)
+   quand un segment séparé par `-` du libellé enregistrable égale la marque
+   connue et que le libellé n'est pas la marque seule ; la même forme en
+   sous-domaine relève de `brand-subdomain` étendu aux segments et au
+   décodé. La concaténation sans tiret est **écartée** : `googleapis.com`,
+   `microsoftonline.com`, `githubusercontent.com` sont légitimes et déjà
+   des négatifs v1.
+3. **Typo sur libellé décodé** — `typo` existant appliqué au libellé décodé
+   (squelette) quand il est en punycode, garde-fous v1 inchangés (≥ 5,
+   première lettre du décodé). La suppression de la première lettre reste
+   écartée (collision `icloud`/`cloud` documentée en v1).
+4. **Identifiant piégeux dans l'URL** — nouveau signal `userinfo` (danger)
+   si le nom d'utilisateur de l'URL désigne un domaine/marque connu différent
+   de l'hôte réel, ou si un mot de passe est présent dans l'URL. Le chemin et
+   la requête ne sont pas retenus (trop bruyants : redirections légitimes) ;
+   l'IP littérale est déjà couverte en remplissage et n'est pas reprise dans
+   l'analyse (réseaux locaux légitimes).
+
+**Intégration à l'analyse de sécurité** : nouveau kind `phishing` dans
+`security.ts`, calculé contre l'index populaire seul (pas l'index du coffre,
+sinon l'adresse de l'élément se masque elle-même), pour les seuls signaux
+`danger` d'imitation (`confusable`, `typo`, `brand-subdomain`,
+`brand-embedded`, `userinfo`) ; `http` reste `noHttps`, `port` et
+`ip` ne sont pas repris pour ne pas recompter ni pénaliser les adresses
+locales. Pondération : **−20** au prorata des connexions concernées (entre
+`reused` 25 et `no2fa` 15), avec **plafond 60** dès qu'une connexion est
+concernée, comme les mots de passe compromis : un secret enregistré pour un
+site qui imite un service connu ne doit pas produire un score rassurant.
+Affichage réutilisé : catégorie du tableau de bord, plan d'action (priorité
+95, critique, après les fuites), bandeau de fiche ; pas de nouveau design, pas
+de badge de liste. Libellés FR/EN dans `i18n.ts` / `i18n-en.ts` (+ texte
+source du tableau de bord). Aucun réseau, aucune liste de marques nouvelle,
+format `.coffre` inchangé ; le score ne change que pour les éléments flaggés.
+
+**Négatifs nommés à garder verts** : vrai sous-domaine d'une marque
+(`accounts.google.com`), domaine international légitime
+(`xn--mnchen-3ya.de` face au même domaine au coffre), concaténations
+légitimes ci-dessus, `paypal.fr` / `paypal.com.br` (marque identique,
+TLD national), `notpaypal.com`, identifiant simple dans l'URL
+(`https://ada@example.com/…`).
+
 ### Piste N — Synchronisation et partage
 
 #### S01 — WebDAV phase 2
