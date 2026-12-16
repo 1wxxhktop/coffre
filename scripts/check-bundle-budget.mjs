@@ -98,6 +98,13 @@
  * 1 134 031 o bruts / 326 887 o gzip, principal 388 063 o / 109 353 o
  * gzip inchangé sous ses seuils) — totalBrut à 1108 Kio et totalGzip
  * à 320 Kio, au plus juste au-dessus des mesures.
+
+ * Correctif U12 du 16 décembre 2026 : densité et taille du texte
+ * (mesure locale après build : total brut 1 132 339 o, gzip 326 072 o ;
+ * principal 393 116 o / 110 780 o gzip, sous les seuils inchangés) —
+ * totalBrut relevé à 1107 Kio (1 133 568 o), au-dessus de la mesure
+ * locale avec la marge que la variance CI des correctifs C11/P22 a
+ * déjà montrée (un seuil à 1106 Kio ne laisserait que 205 o).
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -120,6 +127,9 @@ import { pathToFileURL } from 'node:url'
 export const BUDGETS_KIB = {
   totalBrut: 1108,
   totalGzip: 320,
+
+  totalBrut: 1107,
+  totalGzip: 319,
   principalBrut: 384,
   principalGzip: 109,
 }

@@ -41,6 +41,11 @@ export function loadSettings(): AppSettings {
         parsed.theme === 'light' || parsed.theme === 'system' || parsed.theme === 'dark'
           ? parsed.theme
           : DEFAULT_SETTINGS.theme,
+      density: parsed.density === 'compact' ? 'compact' : DEFAULT_SETTINGS.density,
+      textSize:
+        parsed.textSize === 'large' || parsed.textSize === 'xlarge'
+          ? parsed.textSize
+          : DEFAULT_SETTINGS.textSize,
       autoFormat:
         typeof parsed.autoFormat === 'boolean'
           ? parsed.autoFormat

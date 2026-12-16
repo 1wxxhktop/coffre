@@ -327,7 +327,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S | À faire | — |
 | U07 | Espagnol | P2 | 0.19 | M | À faire | — |
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
-| U12 | Thèmes/densité/typo | P2 | 0.19 | S | À faire | — |
+| U12 | Thèmes/densité/typo | P2 | 0.19 | S | Livré | #259 ; non publié. Deux densités de liste et trois tailles de texte, réglages locaux persistés, appliqués immédiatement ; la compacte garde le minimum de ligne à 44 px. Reste : recette visuelle du mainteneur (combinaisons extrêmes, bureau et 390 px) |
 | U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S | Livré | #237 ; non publié. Reste : recette mainteneur de recopie sur un autre appareil (§7) |
 | U28 | Analyse de sécurité hors de l’interface | P2 | 0.20 | M | Livré | #241 ; non publié. Mesure 10 000 éléments : 610 ms à froid en synchrone (médiane de 15, Apple M4, bun) → analyse découpée en tranches ≈ 8 ms dans l’interface, identité des résultats prouvée par test. Reste : recette mainteneur sur un gros coffre réel |
 | U06 | Tests lecteur d’écran | P1 | — | M | Bloqué | Essai humain nécessaire |
@@ -826,6 +826,9 @@ Tauri minimales et aucune copie durable du coffre. À livrer en deux PR.
 
 **À faire** : deux densités de liste et trois tailles de texte, avec les jetons
 existants. **Accord** : captures des combinaisons extrêmes d’abord.
+
+Les jetons d’affichage (--display-*) ne sont pas mis à l’échelle : seuls
+les textes courants (--text-*) grandissent.
 
 ### Piste A — Fiche, suite (après U17)
 
