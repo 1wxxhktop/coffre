@@ -1,6 +1,7 @@
 import { BACKUP_ERROR_CODES } from './backupErrors'
 import { DEFAULT_SETTINGS, type AppSettings } from './types'
 import { sanitizeGeneratorSiteModels } from './siteGeneratorModels'
+import { sanitizeItemTemplates } from './itemTemplates'
 
 const SETTINGS_KEY = 'coffre:settings:v1'
 const AUTO_LOCK_VALUES = [0, 1, 5, 15, 30, 60]
@@ -22,7 +23,7 @@ function optionalDate(value: unknown): string | null {
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    if (!raw) return { ...DEFAULT_SETTINGS, generatorSiteModels: [] }
+    if (!raw) return { ...DEFAULT_SETTINGS, generatorSiteModels: [], itemTemplates: [] }
     const parsed = JSON.parse(raw) as Partial<AppSettings>
     const autoLockMinutes = Number(parsed.autoLockMinutes)
     const clipboardClearSeconds = Number(parsed.clipboardClearSeconds)
@@ -92,6 +93,7 @@ export function loadSettings(): AppSettings {
         ? generatorHistoryRetentionDays
         : DEFAULT_SETTINGS.generatorHistoryRetentionDays,
       generatorSiteModels: sanitizeGeneratorSiteModels(parsed.generatorSiteModels),
+      itemTemplates: sanitizeItemTemplates(parsed.itemTemplates),
       keychainUnlock:
         typeof parsed.keychainUnlock === 'boolean'
           ? parsed.keychainUnlock
@@ -192,13 +194,19 @@ export function loadSettings(): AppSettings {
       updateLastCheckAt: optionalDate(parsed.updateLastCheckAt),
     }
   } catch {
-    return { ...DEFAULT_SETTINGS, generatorSiteModels: [] }
+    return { ...DEFAULT_SETTINGS, generatorSiteModels: [], itemTemplates: [] }
   }
 }
 
 export function saveSettings(settings: AppSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+    // La sauvegarde reconstruit aussi les modèles par liste blanche :
+    // aucune valeur lue hors du schéma ne peut y survivre (C03).
+    const clean = {
+      ...settings,
+      itemTemplates: sanitizeItemTemplates(settings.itemTemplates),
+    }
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(clean))
   } catch {
     // Le stockage des préférences peut être indisponible (mode privé).
   }

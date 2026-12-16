@@ -16,6 +16,7 @@ import {
   History,
   Keyboard,
   KeyRound,
+  LayoutTemplate,
   MoreHorizontal,
   Pencil,
   RotateCcw,
@@ -80,6 +81,13 @@ import {
   customFieldPresetForLabel,
   type CustomFieldPreset,
 } from '../lib/customFieldPresets'
+import {
+  createItemTemplateFromDraft,
+  draftFromItemTemplate,
+  FACTORY_ITEM_TEMPLATES,
+  MAX_ITEM_TEMPLATES,
+  resolveItemTemplate,
+} from '../lib/itemTemplates'
 import {
   createRecoveryCodeEntries,
   MAX_RECOVERY_CODES,
@@ -289,7 +297,7 @@ export function ItemDialog({
     recordGeneratedPassword,
     status: vaultStatus,
   } = useVault()
-  const { settings } = useSettings()
+  const { settings, updateSettings } = useSettings()
   const { tt } = useI18n()
   const { toast } = useToast()
 
@@ -332,6 +340,9 @@ export function ItemDialog({
   const { showHistory, openHistory, closeHistory } = useItemHistory()
   const [showShare, setShowShare] = useState(false)
   const [showAutoType, setShowAutoType] = useState(false)
+  const [selectedTemplateId, setSelectedTemplateId] = useState('')
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false)
+  const [templateName, setTemplateName] = useState('')
   const [showAlias, setShowAlias] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -744,6 +755,7 @@ export function ItemDialog({
 
   const switchType = (type: ItemType) => {
     if (current) return
+    setSelectedTemplateId('')
     setDraft((previous) => ({
       ...emptyDraft(type, previous.vaultId),
       title: previous.title,
@@ -757,6 +769,60 @@ export function ItemDialog({
     setError(null)
   }
 
+  // C03 : modèles locaux applicables dans le dialogue de création (les
+  // passkeys restent hors création manuelle, comme dans Réglages).
+  const factoryItemTemplates = FACTORY_ITEM_TEMPLATES.filter(
+    (template) => template.type !== 'passkey',
+  )
+  const userItemTemplates = settings.itemTemplates.filter(
+    (template) => template.type !== 'passkey',
+  )
+
+  const applyLocalTemplate = (id: string) => {
+    setSelectedTemplateId(id)
+    if (!id) return
+    const model =
+      resolveItemTemplate(factoryItemTemplates, id) ??
+      resolveItemTemplate(userItemTemplates, id)
+    if (!model) return
+    const next = draftFromItemTemplate(model, draft.vaultId)
+    setDraft(next)
+    setTagsInput(next.tags.join(', '))
+    titleTouchedRef.current = false
+    setError(null)
+  }
+
+  const openSaveTemplate = () => {
+    setTemplateName(draft.title.trim() || itemTypeLabel(draft.type))
+    setShowSaveTemplate(true)
+  }
+
+  const saveCurrentAsTemplate = () => {
+    const tags = tagsInput
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+    const result = createItemTemplateFromDraft(settings.itemTemplates, templateName, {
+      ...draft,
+      tags,
+    })
+    if (!result.ok) {
+      toast(
+        result.reason === 'unsupported-type'
+          ? tt('Les éléments passkey ne peuvent pas être enregistrés comme modèles locaux.')
+          : result.reason === 'limit'
+          ? tt(
+              'Limite de {max} modèles locaux atteinte : supprimez un modèle dans Réglages → Modèles avant d’enregistrer un autre',
+            ).replace('{max}', String(MAX_ITEM_TEMPLATES))
+          : tt('Nom du modèle invalide : saisissez un nom (80 caractères maximum)'),
+        'error',
+      )
+      return
+    }
+    updateSettings({ itemTemplates: result.templates })
+    setShowSaveTemplate(false)
+    toast(tt('Modèle enregistré sur cet appareil. Aucune valeur secrète n’a été reprise ; squelette, étiquettes et libellés sont conservés tels quels.'), 'success')
+  }
   const save = async () => {
     if (!draft.title.trim()) {
       setError('Le titre est obligatoire.')
@@ -1284,6 +1350,7 @@ export function ItemDialog({
       saveDisabled={busy || !draft.title.trim()}
       onCancel={cancelEditing}
       onSave={() => void save()}
+      onSaveAsTemplate={!current ? openSaveTemplate : undefined}
       label={label}
     />
   ) : trashed ? (
@@ -1415,6 +1482,10 @@ export function ItemDialog({
               hiddenTypes={hiddenTypes}
               onTypesKeyDown={onTypesKeyDown}
               switchType={switchType}
+              factoryTemplates={factoryItemTemplates}
+              userTemplates={userItemTemplates}
+              selectedTemplateId={selectedTemplateId}
+              onApplyTemplate={applyLocalTemplate}
               toggleExpiryReminder={toggleExpiryReminder}
               showPassword={showPassword}
               setShowPassword={setShowPassword}
@@ -1529,6 +1600,52 @@ export function ItemDialog({
       </DialogSurface>
 
 
+      {showSaveTemplate && (
+        <Modal
+          title={tt('Enregistrer comme modèle')}
+          description={tt(
+            'Structure seule : type, étiquettes, champs personnalisés et squelette de note. Les valeurs secrètes (mot de passe, TOTP, carte, valeurs de champs) ne sont pas reprises ; le nom, les étiquettes, les libellés et le squelette de note sont conservés tels quels dans les réglages locaux de cet appareil — n’y mettez aucun secret. Le modèle reste sur cet appareil, sans synchronisation.',
+          )}
+          onClose={() => setShowSaveTemplate(false)}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={() => setShowSaveTemplate(false)}
+              >
+                {tt('Annuler')}
+              </button>
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={saveCurrentAsTemplate}
+                disabled={!templateName.trim()}
+              >
+                <LayoutTemplate size={16} />
+                {tt('Enregistrer le modèle')}
+              </button>
+            </>
+          )}
+        >
+          <label className="field">
+            <span className="field__label">{tt('Nom du modèle')}</span>
+            <input
+              className="input"
+              value={templateName}
+              onChange={(event) => setTemplateName(event.target.value)}
+              maxLength={80}
+              autoFocus
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  saveCurrentAsTemplate()
+                }
+              }}
+            />
+          </label>
+        </Modal>
+      )}
       {generatorTarget && (
         <GeneratorDialog
           onClose={() => setGeneratorTarget(null)}

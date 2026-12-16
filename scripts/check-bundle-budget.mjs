@@ -93,6 +93,12 @@
  * (mesures CI run 49695539714 : total brut 1 129 884 o, principal
  * 392 824 o / 110 672 o gzip) — seuils à 1104/384/109 Kio au plus juste.
  *
+ * Correctif C03 du 16 décembre 2026 : modèles d’éléments locaux
+ * (mesures locales `bun run build` puis budget, zlib niveau 9 : totaux
+ * 1 134 031 o bruts / 326 887 o gzip, principal 388 063 o / 109 353 o
+ * gzip inchangé sous ses seuils) — totalBrut à 1108 Kio et totalGzip
+ * à 320 Kio, au plus juste au-dessus des mesures.
+
  * Correctif U12 du 16 décembre 2026 : densité et taille du texte
  * (mesure locale après build : total brut 1 132 339 o, gzip 326 072 o ;
  * principal 393 116 o / 110 780 o gzip, sous les seuils inchangés) —
@@ -119,8 +125,8 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1107,
-  totalGzip: 319,
+  totalBrut: 1109,
+  totalGzip: 320,
   principalBrut: 384,
   principalGzip: 109,
 }

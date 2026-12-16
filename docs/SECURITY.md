@@ -2623,6 +2623,23 @@ seule :
   existant ;
 - format `.coffre` inchangé, aucun appel réseau.
 
+### 2.36 Modèles d’éléments locaux (C03)
+
+Les modèles locaux vivent dans les préférences `coffre:settings:v1` de
+l’appareil, jamais dans le fichier `.coffre`, et ne sont pas synchronisés.
+Ils ne contiennent que des structures — nom, type, étiquettes, définitions
+de champs personnalisés (libellé et type) et squelette textuel de note —
+et **aucune valeur** : ni mot de passe, ni TOTP, ni numéro de carte, ni
+secret d’API ou de SSH, ni valeur d’aucun champ. Cette garantie est par
+construction : la création d’un modèle depuis le brouillon courant et le
+nettoyage du schéma à la lecture comme à l’écriture reconstruisent l’objet
+par liste blanche, sans recopier aucune propriété hors schéma. L’utilisateur
+doit néanmoins savoir que le texte du squelette de note (jusqu’à 4 000
+caractères), les étiquettes et les noms de modèles sont conservés en clair
+dans les préférences de l’appareil, comme les autres réglages non sensibles
+(§3.3) : un squelette ne doit donc pas contenir de secret. Format `.coffre`
+inchangé, aucun appel réseau.
+
 ### 2.35 Diagnostics locaux (O03, opt-in)
 
 Coffre ne collecte ni n’envoie aucune télémétrie, et cette politique reste
@@ -2653,7 +2670,6 @@ source bornée apparaît un jour, seuls un code d’erreur stable et son
 horodatage pourront y figurer, jamais le message ni le contexte.
 
 Format `.coffre` inchangé, aucune dépendance nouvelle.
-
 ## 3. Stockage local
 
 ### 3.1 Application desktop (Tauri)

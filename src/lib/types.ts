@@ -7,6 +7,7 @@
  */
 
 import type { GeneratorSiteModel } from './siteGeneratorModels'
+import type { LocalItemTemplate } from './itemTemplates'
 
 export const ITEM_TYPES = [
   'login',
@@ -812,6 +813,12 @@ export interface AppSettings {
    * absent dans un ancien réglage = aucun modèle. Aucun secret.
    */
   generatorSiteModels: GeneratorSiteModel[]
+  /**
+   * C03 : modèles d’éléments locaux (structure seule, aucune valeur).
+   * Réglage local de l’appareil, relu et borné dans settings.ts ; absent
+   * dans un ancien réglage = aucun modèle. Jamais synchronisés.
+   */
+  itemTemplates: LocalItemTemplate[]
   /** Desktop : mémoriser la clé maîtresse dans le trousseau du système. */
   keychainUnlock: boolean
   /** Desktop macOS/Windows : déverrouiller par biométrie (Touch ID ou Windows Hello). */
@@ -900,6 +907,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   trashRetentionDays: 30,
   generatorHistoryRetentionDays: 7,
   generatorSiteModels: [],
+  itemTemplates: [],
   keychainUnlock: false,
   biometricUnlock: false,
   androidAutofill: false,
