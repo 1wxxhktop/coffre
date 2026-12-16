@@ -2,6 +2,15 @@
 
 ## Non publié
 
+- Densité et taille du texte (U12) : deux réglages d'interface locaux, dans
+  Réglages > Général > Apparence — densité de la liste (confortable par
+  défaut, inchangée ; compacte réduit l'air vertical des lignes sans jamais
+  descendre sous le minimum tactile de 44 px) et taille du texte en trois pas
+  bornés (standard, grande, très grande) appliqués par variables CSS à la
+  racine. Les deux valeurs vivent dans les réglages applicatifs de l'appareil
+  (absent = affichage actuel, hors bornes = défaut), jamais dans le format
+  .coffre ; application immédiate sans rechargement, comme le thème.
+
 - Champs personnalisés supplémentaires (C02) : trois nouveaux types dans
   l’éditeur et la fiche — couleur (code hexadécimal normalisé `#rrggbb`,
   sélecteur de couleur et champ hex synchronisés, échantillon et code en

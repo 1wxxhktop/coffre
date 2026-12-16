@@ -239,6 +239,34 @@ describe('modèles de générateur par site (C12)', () => {
   })
 })
 
+describe('densité et taille du texte (U12)', () => {
+  it('vaut confortable et standard par défaut (absent = affichage actuel)', () => {
+    stubSettings({})
+    const settings = loadSettings()
+    expect(settings.density).toBe('comfortable')
+    expect(settings.textSize).toBe('standard')
+  })
+
+  it('reprend des valeurs valides explicites', () => {
+    stubSettings({ density: 'compact', textSize: 'xlarge' })
+    const settings = loadSettings()
+    expect(settings.density).toBe('compact')
+    expect(settings.textSize).toBe('xlarge')
+    stubSettings({ density: 'comfortable', textSize: 'large' })
+    expect(loadSettings().textSize).toBe('large')
+  })
+
+  it('retombe sur les défauts pour des valeurs hors bornes', () => {
+    stubSettings({ density: 'serree', textSize: 'geante' })
+    const settings = loadSettings()
+    expect(settings.density).toBe('comfortable')
+    expect(settings.textSize).toBe('standard')
+    stubSettings({ density: 42, textSize: null })
+    expect(loadSettings().density).toBe('comfortable')
+    expect(loadSettings().textSize).toBe('standard')
+  })
+})
+
 describe('modèles de générateur par site sous repli PSL (audit C12)', () => {
   it('conserve sch.uk légitime relu avant chargement de la liste complète', async () => {
     vi.resetModules()

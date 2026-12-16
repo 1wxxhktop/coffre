@@ -106,7 +106,13 @@ import {
   firstStepsHidden,
   setFirstStepsHidden,
 } from '../lib/firstSteps'
-import { itemTypeLabel, type ItemType, type ThemePreference } from '../lib/types'
+import {
+  itemTypeLabel,
+  type DensityPreference,
+  type ItemType,
+  type TextSizePreference,
+  type ThemePreference,
+} from '../lib/types'
 import type { VaultIntegrityReport } from '../lib/vault'
 
 interface SettingsDialogProps {
@@ -1336,7 +1342,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                     </span>
                     <div>
                       <h3>{tt("Apparence")}</h3>
-                      <p>{tt("Thème sombre, clair ou aligné sur le système.")}</p>
+                      <p>{tt("Thème, densité de la liste et taille du texte.")}</p>
                     </div>
                   </div>
                   <label className="field field--full">
@@ -1351,6 +1357,37 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                       <option value="dark">{tt("Sombre")}</option>
                       <option value="light">{tt("Clair")}</option>
                       <option value="system">{tt("Suivre le système")}</option>
+                    </select>
+                  </label>
+                  <label className="field field--full">
+                    <span className="field__label">{tt("Densité")}</span>
+                    <select
+                      className="input"
+                      value={settings.density}
+                      onChange={(event) =>
+                        updateSettings({
+                          density: event.target.value as DensityPreference,
+                        })
+                      }
+                    >
+                      <option value="comfortable">{tt("Confortable")}</option>
+                      <option value="compact">{tt("Compacte")}</option>
+                    </select>
+                  </label>
+                  <label className="field field--full">
+                    <span className="field__label">{tt("Taille du texte")}</span>
+                    <select
+                      className="input"
+                      value={settings.textSize}
+                      onChange={(event) =>
+                        updateSettings({
+                          textSize: event.target.value as TextSizePreference,
+                        })
+                      }
+                    >
+                      <option value="standard">{tt("Standard")}</option>
+                      <option value="large">{tt("Grande")}</option>
+                      <option value="xlarge">{tt("Très grande")}</option>
                     </select>
                   </label>
                 </section>
