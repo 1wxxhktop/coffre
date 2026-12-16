@@ -696,6 +696,29 @@ options globales. `bun run typecheck`, `bun run lint`,
 et supprimer un modèle par site sont prouvés en unitaire et en e2e
 headless, sans changement de format `.coffre` ni de l’algorithme, et
 sans enregistrement silencieux.
+#### C03 — Modèles d’éléments locaux réutilisables
+
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main f98564c, avant tout code) :
+
+- Il existe déjà des **modèles d’éléments chiffrés** (ItemTemplate, templateDraft.ts, Réglages → Modèles) : champs typés texte/secret/url/date/texte long, stockés dans le fichier .coffre et synchronisés avec lui. Leur création se fait dans les Réglages et « Créer un élément » y écrit directement l’élément, sans passer par le formulaire rempli. Ils ne portent ni étiquettes, ni squelette de note, ni valeurs non secrètes de référence.
+- Le flux **Nouveau** (VaultApp.tsx) est un bouton qui ouvre le dialogue de création (ItemDialog.tsx, formulaire ItemEditForm.tsx) avec un sélecteur de type (pastilles + menu « … ») ; aucun modèle n’y est proposé. Convertir ce bouton en menu déroulant casserait le contrat des parcours e2e existants (clic → dialogue immédiat) ; le point de choix avec les types est donc le sélecteur de type du dialogue.
+- Les **réglages applicatifs locaux** (settings.ts) portent déjà les modèles de générateur par site (C12, generatorSiteModels) : schéma validé à la lecture, absent = aucun modèle, bornes nommées, pattern que C03 réutilise. Aucun modèle d’élément local n’existe.
+
+**Portée** : modèles **locaux à l’appareil**, dans les réglages applicatifs, sans changement de format .coffre et sans synchronisation (donc utilisables aussi pour créer dans un coffre partagé en écriture : l’élément créé est un élément normal du coffre courant).
+
+1. **Créer depuis un modèle** dans le flux Nouveau : le sélecteur de type du dialogue de création propose, avec les types, les modèles livrés et les modèles de l’utilisateur ; le modèle choisi pré-remplit le formulaire (type, étiquettes, définitions de champs personnalisés aux valeurs vides, squelette de note).
+2. **Enregistrer le modèle courant** depuis le formulaire de création : nom + structure seulement (type, étiquettes, définitions de champs personnalisés, squelette textuel de note si présent). **Jamais** de mot de passe, TOTP, numéro de carte, secret d’API/SSH, valeur de champ secret — ni aucune valeur de champ — par construction à la sauvegarde (reconstruction par liste blanche) comme au nettoyage du schéma.
+3. **Gérer** les modèles de l’utilisateur (lister, supprimer) dans la page Réglages → Modèles, à côté des modèles chiffrés existants mais dans une section distincte et nommée « locaux ».
+4. **Persistance** dans AppSettings.itemTemplates : migration absent = aucun modèle, bornes au schéma (100 modèles, nom ≤ 80, étiquettes et champs bornés, squelette ≤ 4000 caractères). Modèles livrés par type dans le code (FACTORY_ITEM_TEMPLATES, trois modèles sobres), hors premier écran (dialogue paresseux), budget bundle mesuré.
+
+Hors portée : modifier les modèles chiffrés existants, synchroniser les modèles locaux entre appareils, modèles pour passkey (créées par WebAuthn, jamais à la main), tout changement de format ou de protocole.
+
+**Fichiers** : nouveau module pur itemTemplates.ts (+ test), types.ts et settings.ts (schéma/migration), ItemEditForm.tsx (sélecteur), ItemDialog.tsx (application + enregistrement du modèle courant), TemplateSettings.tsx (gestion locale), i18n-text-en.ts, CHANGELOG.md, cette fiche et la ligne du § 4.
+
+**Tests** : rouge d’abord (aucun modèle local). Unitaires : migration absente, secret tenté à la sauvegarde exclu de la sérialisation, bornes refusées nommément, application = brouillon attendu sans valeurs secrètes. E2E headless : créer depuis un modèle livré, enregistrer un modèle depuis le formulaire avec un mot de passe rempli, le retrouver, l’appliquer (mot de passe vide), le supprimer. bun run typecheck, lint, version:check, build + budget (modèles livrés statiques).
+
+**Terminé quand** créer-depuis-modèle, enregistrer et gérer sont prouvés en unitaire et en e2e headless, sans changement de format .coffre.
+
 ### Piste R — Remplissage
 
 #### P16 — Menu de l’extension protégé du détournement de clic
