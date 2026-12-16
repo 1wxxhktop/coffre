@@ -61,6 +61,9 @@ export const CUSTOM_FIELD_TYPES = [
   'card',
   'currency',
   'checkbox',
+  'color',
+  'reference',
+  'file',
 ] as const
 
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number]

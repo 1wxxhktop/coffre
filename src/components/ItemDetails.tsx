@@ -13,6 +13,7 @@ import {
   Info,
   KeyRound,
   Link2,
+  Paperclip,
   Pencil,
   Plus,
   ShieldAlert,
@@ -56,6 +57,8 @@ import {
   formatCustomMonth,
   isMonospaceFieldType,
   isSecretFieldType,
+  normalizeColorValue,
+  sameVaultReferenceTarget,
 } from '../lib/customFields'
 import { qrDataUrl } from '../lib/qr'
 import { wifiQrPayload } from '../lib/wifi'
@@ -153,6 +156,8 @@ interface ItemDetailsProps {
   hasPasskeyForItem: boolean
   passkeyAssociation: LoginPasskeyAssociation | null
   relatedItems: VaultItem[]
+  /** C02 : éléments résolvables pour les champs référence (même coffre). */
+  referenceItems?: VaultItem[]
   onAssociate?: () => void
   canAssociate?: boolean
   onGeneratePassword: () => void
@@ -200,6 +205,7 @@ export function ItemDetails({
   hasPasskeyForItem,
   passkeyAssociation,
   relatedItems,
+  referenceItems = [],
   onAssociate,
   canAssociate = false,
   onGeneratePassword,
@@ -1147,6 +1153,118 @@ export function ItemDetails({
                       <span className="is-empty">{tt('Clé TOTP invalide')}</span>
                     )}
                   </div>
+                </div>
+              )
+            }
+
+            if (field.type === 'color') {
+              const normalized = normalizeColorValue(field.value)
+              if (!normalized) {
+                // Valeur vide ou non normalisable : affichage neutre,
+                // jamais la valeur brute ni sa copie.
+                return <DetailRow key={field.id} label={field.label} value="" />
+              }
+              return (
+                <div className="detail-row" key={field.id}>
+                  <span className="detail-row__label">{field.label}</span>
+                  <span className="detail-row__value">
+                    <span
+                      className="color-swatch"
+                      style={{ backgroundColor: normalized }}
+                      aria-hidden="true"
+                    />
+                    <span className="detail-row__text mono">{normalized}</span>
+                    <span className="detail-row__actions">
+                      <button
+                        type="button"
+                        className="icon-button icon-button--sm"
+                        onClick={() => void copyWithToast(normalized, field.label)}
+                        aria-label={`Copier ${field.label}`}
+                      >
+                        {copied === field.label ? <Check size={15} /> : <Copy size={15} />}
+                      </button>
+                    </span>
+                  </span>
+                </div>
+              )
+            }
+
+            if (field.type === 'reference') {
+              const target = sameVaultReferenceTarget(
+                field.value,
+                referenceItems,
+                item.vaultId,
+                item.id,
+              )
+              if (!field.value.trim()) {
+                return <DetailRow key={field.id} label={field.label} value="" />
+              }
+              if (!target) {
+                return (
+                  <DetailRow
+                    key={field.id}
+                    label={field.label}
+                    value={tt('Référence introuvable')}
+                  />
+                )
+              }
+              return (
+                <div className="detail-row" key={field.id}>
+                  <span className="detail-row__label">{field.label}</span>
+                  <button
+                    type="button"
+                    className="related-list__item custom-reference__link"
+                    onClick={() => onOpenItem?.(target.id)}
+                    disabled={!onOpenItem}
+                  >
+                    <span className={`item-icon item-icon--${target.type}`}>
+                      <ItemIcon type={target.type} item={target} size={16} />
+                    </span>
+                    <span className="related-list__content">
+                      <span className="related-list__title">{target.title}</span>
+                      <span className="related-list__subtitle">
+                        {itemSubtitle(target)}
+                      </span>
+                    </span>
+                    <ChevronRight size={15} className="related-list__chevron" />
+                  </button>
+                </div>
+              )
+            }
+
+            if (field.type === 'file') {
+              const attachment = item.attachments.find(
+                (candidate) => candidate.id === field.value.trim(),
+              )
+              if (!field.value.trim()) {
+                return <DetailRow key={field.id} label={field.label} value="" />
+              }
+              if (!attachment) {
+                return (
+                  <DetailRow
+                    key={field.id}
+                    label={field.label}
+                    value={tt('Pièce jointe introuvable')}
+                  />
+                )
+              }
+              return (
+                <div className="detail-row" key={field.id}>
+                  <span className="detail-row__label">{field.label}</span>
+                  <button
+                    type="button"
+                    className="related-list__item custom-reference__link"
+                    onClick={() =>
+                      onPreviewAttachment
+                        ? void onPreviewAttachment(attachment)
+                        : void onDownloadAttachment(attachment.id)
+                    }
+                  >
+                    <Paperclip size={15} aria-hidden="true" />
+                    <span className="related-list__content">
+                      <span className="related-list__title">{attachment.name}</span>
+                    </span>
+                  </button>
                 </div>
               )
             }

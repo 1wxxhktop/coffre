@@ -2,6 +2,23 @@
 
 ## Non publié
 
+- Champs personnalisés supplémentaires (C02) : trois nouveaux types dans
+  l’éditeur et la fiche — couleur (code hexadécimal normalisé `#rrggbb`,
+  sélecteur de couleur et champ hex synchronisés, échantillon et code en
+  fiche ; un hex invalide devient une valeur vide au schéma comme à
+  l’enregistrement, jamais une couleur arbitraire stockée), référence
+  (identifiant d’un autre élément du même coffre, choisi par recherche
+  dans les titres ; en fiche, lien ouvrant l’élément comme les éléments
+  associés ; cible supprimée, en corbeille ou introuvable affichée
+  « Référence introuvable » sans exposer l’identifiant ; référence vers
+  un autre coffre refusée à la validation) et fichier (référence à une
+  pièce jointe du même élément, choisie parmi les siennes ; aperçu
+  existant en fiche, aucun contenu de fichier stocké par le champ).
+  Format .coffre v4 inchangé : un ancien binaire lit ces types comme du
+  texte en gardant la valeur. Dans le diff d’historique, la couleur
+  s’affiche en hex et la référence comme le fichier se comparent par
+  présence seulement — aucun identifiant d’élément n’y paraît.
+
 - Modèles de générateur par site (C12) : quand le générateur est ouvert pour un élément portant une URL, le domaine enregistré de cette URL (`app.exemple.com` → `exemple.com`) est proposé comme site ; les options courantes peuvent y être enregistrées explicitement comme modèle, remplacées ou supprimées depuis le générateur, et la liste des modèles enregistrés est gérable au même endroit (appliquer/supprimer par domaine ; domaine invalide et limite de 100 modèles refusés nommément). À la réouverture pour le même domaine, le modèle pré-remplit les options sans réécrire les préférences globales. Les modèles vivent dans les réglages applicatifs locaux de l’appareil (schéma étendu, absent = aucun modèle), jamais dans le format `.coffre` ; l’algorithme de génération est inchangé et, sans contexte de site, le comportement est celui d’avant.
 
 - Étude P17 « prudence quand le navigateur est piloté » (documentation) :

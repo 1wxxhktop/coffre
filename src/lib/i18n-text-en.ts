@@ -87,6 +87,21 @@ export const EN_TEXT: Record<string, string> = {
   'Exports chiffrés, exports CSV et imports depuis d’autres outils.':
     'Encrypted exports, CSV exports and imports from other tools.',
   Fichier: 'File',
+  Couleur: 'Color',
+  'Référence': 'Reference',
+  'Sélecteur de couleur': 'Color picker',
+  'Rechercher un élément…': 'Search for an item…',
+  'Rechercher un élément du coffre': 'Search for an item in this vault',
+  'Référence introuvable': 'Reference not found',
+  'Aucune pièce jointe': 'No attachment',
+  'Pièce jointe introuvable': 'Attachment not found',
+  'Couleur invalide : utilisez un code hexadécimal comme #336699.':
+    'Invalid color: use a hex code such as #336699.',
+  'Référence invalide : choisissez un élément du même coffre.':
+    'Invalid reference: choose an item from the same vault.',
+  'Pièce jointe introuvable dans cet élément.': 'Attachment not found in this item.',
+  'Ajoutez d’abord une pièce jointe à cet élément, puis choisissez-la ici.':
+    'First add an attachment to this item, then choose it here.',
   'Fichier de partage': 'Share file',
   'Format CSV': 'CSV format',
   Général: 'General',

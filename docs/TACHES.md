@@ -179,7 +179,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.19.0 | M | Livré | #244 ; non publié. 25 Mo par fichier, 50 Mo par élément, 64 Mo par coffre (inline), messages construits depuis les constantes types.ts, lecture par morceaux (File.stream / tranches) avec progression et annulation sans pièce partielle, refus sur File.size avant lecture. Reste : recette mainteneur en Tauri réel (File.stream selon WebView) ; mesure mémoire non instrumentée (le stockage inline borne le pic, voir la fiche) |
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M | À faire | Accord sur le format d’abord |
-| C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19 | M | À faire | — |
+| C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19.0 | M | Livré | #256 ; non publié. Couleur hex normalisée `#rrggbb` (invalide → vide au schéma et à l’enregistrement, sélecteur + hex synchronisés, échantillon en fiche), référence à un élément du même coffre (sélecteur avec recherche, lien en fiche via le pattern des éléments associés, brisée affichée sans id brut, inter-coffres signalée par un hint dans l’éditeur, jamais bloquée à l’enregistrement ni vidée au nettoyage : donnée tolérée affichée « Référence introuvable »), fichier = pièce jointe du même élément choisie parmi les siennes (aperçu existant, aucun contenu stocké par le champ). Format v4 inchangé : ancien binaire → texte avec valeur préservée. Diff d’historique : couleur en hex, référence et fichier par présence seulement (aucun uuid). Reste : recette visuelle du mainteneur (échantillon, sélecteurs) |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | Livré | #253 ; non publié. Diff visuel en lecture seule dans le dialogue d’historique : sélectionner une version montre ajoutés/retirés/modifiés par libellé de champ, valeurs non secrètes avant/après, secrets jamais en clair (masque, seul l’état compte), pièces jointes par nom/taille ; restauration confirmée inchangée, format inchangé. Reste : recette visuelle mainteneur |
@@ -524,11 +524,101 @@ le réordonnancement au clavier fonctionne, l’ordre survit au
 verrouillage / déverrouillage, et corbeille / éléments supprimés sont
 filtrés — sans changement de format au-delà du champ optionnel prouvé
 ci-dessus.
+#### C02 — Champs personnalisés supplémentaires (couleur, référence, fichier)
+
 
 #### C12 — Modèles de générateur par site
 
 **État des lieux** (vérifié le 16 décembre 2026 sur origin/main 09fd77c,
 avant tout code) :
+
+- 17 types dans `CUSTOM_FIELD_TYPES` (`src/lib/types.ts:44`) ; aucun type
+  couleur, référence ni fichier. Le schéma tolérant
+  (`customFieldSchema`, `src/lib/vault.ts:668`) lit un type inconnu
+  comme `text` en gardant la valeur, et le nettoyage à l’enregistrement
+  (`cleanDraft`, `src/lib/vault.ts:2583`) fait de même : c’est le
+  mécanisme de dégradation d’un ancien binaire devant un nouveau type,
+  déjà prouvé par le test « type inconnu » de `vault.test.ts`.
+- Éditeur : `CustomFieldInput` (`ItemEditForm.tsx`) rend un contrôle par
+  type et signale les valeurs inhabituelles sans bloquer l’enregistrement.
+- Fiche : `ItemDetails.tsx` rend une ligne par champ, avec copie et
+  masquage selon `isSecretFieldType` ; le pattern d’ouverture d’un
+  élément lié existe (`relatedItems`, `onOpenItem`).
+- Diff d’historique C10 (`historyDiff.ts`) : les champs personnalisés se
+  comparent par id, libellé et type inclus ; une valeur non secrète
+  s’affiche avant/après, une valeur secrète seulement en présence.
+- Pièces jointes : métadonnées par élément (`AttachmentMeta`, id/nom/
+  taille) dans le brouillon comme dans la fiche, aperçu et téléchargement
+  existants. Le modèle se prête donc à un champ « fichier » par
+  référence à une pièce jointe du même élément, sans stocker de contenu.
+
+**Choix**
+
+- `color` : valeur hex normalisée `#rrggbb` (3 ou 6 chiffres acceptés à
+  la saisie, `#` optionnel, sortie minuscule à 6 chiffres). Hex invalide
+  = valeur vide au nettoyage du schéma comme à l’enregistrement, refus
+  nommé dans l’éditeur ; jamais de couleur arbitraire stockée. Éditeur =
+  sélecteur de couleur + champ hex synchronisés ; fiche = échantillon
+  (swatch) et valeur hex lisible, copie du code normalisé.
+- `reference` : valeur = id d’un autre élément du **même coffre**, choisi
+  dans un sélecteur filtré par une recherche simple sur les titres du
+  coffre (hors corbeille, hors soi-même). Le sélecteur ne propose que le
+  même coffre : seul ce sélecteur empêche de créer une référence
+  inter-coffres. Une référence inter-coffres ou introuvable arrivée par
+  import (ou fabriquée) est seulement signalée par un hint dans
+  l’éditeur : jamais bloquée à l’enregistrement, et le nettoyage ne la
+  vide pas (seule la couleur invalide est vidée au nettoyage). Cette
+  donnée tolérée reste donc telle quelle — les imports qui référencent
+  des éléments importés dans le même lot restent ainsi valides — et
+  s’affiche en fiche « Référence introuvable », sans jamais exposer
+  l’id brut. Une auto-référence importée reçoit le même traitement
+  (exclue de la résolution côté fiche). En fiche, lien vers l’élément
+  via le pattern existant des éléments associés ; cible supprimée, en
+  corbeille ou introuvable = « Référence introuvable », jamais l’id
+  brut. Dans le diff d’historique, comparaison par présence seulement
+  (aucun uuid affiché).
+- `file` : valeur = id d’une pièce jointe **du même élément**, choisie
+  parmi les siennes dans l’éditeur (aucune pièce jointe sur un élément
+  neuf tant qu’il n’est pas enregistré, comme l’édition de pièces
+  jointes elle-même). En fiche, bouton au nom de la pièce jointe ouvrant
+  l’aperçu existant (repli téléchargement) ; pièce jointe retirée =
+  « Pièce jointe introuvable ». Diff : présence seulement, aucun id.
+  Aucun contenu de fichier n’est stocké par le champ.
+
+**Compatibilité** : format v4 inchangé, aucun champ obligatoire, aucune
+dépendance. Un ancien binaire lit les trois nouveaux types comme `text`
+avec la valeur préservée (même transform tolérant que le type
+`signature` du test existant) : une couleur reste un hex lisible, une
+référence montre un id technique en texte — perte bornée au rendu, pas
+aux données. La couleur s’affiche en hex dans le diff ; référence et
+fichier n’y exposent que leur présence.
+
+**Fichiers** : `src/lib/types.ts`, `src/lib/customFields.ts` (libellés,
+validation, normalisation, résolution même coffre et même élément),
+`src/lib/vault.ts` (schéma + nettoyage), `src/components/ItemEditForm.tsx`,
+`src/components/ItemDetails.tsx` (+ `referenceItems` passé par
+`ItemDialog.tsx`), `src/lib/historyDiff.ts`,
+`src/components/ConflictResolutionDialog.tsx` (masquage des ids de
+référence comme celui de l’historique), `src/lib/vaultSearch.ts` (les ids
+ne sont pas indexés), `src/lib/i18n-text-en.ts`, `src/styles/item.css`,
+tests unitaires et `e2e/c02-custom-fields.spec.ts`, `CHANGELOG.md`,
+cette fiche et la ligne du § 4.
+
+**Tests** : rouge d’abord (types absents). Unitaires : validation et
+normalisation couleur (hex invalide → vide), référence même coffre /
+inter-coffres / brisée, fichier parmi les pièces de l’élément, schéma
+(dégradation ancien type avec valeur préservée, nettoyage couleur),
+diff sans uuid (référence et fichier par présence, couleur en hex).
+E2E headless : créer un champ couleur et un champ référence, rouvrir la
+fiche, suivre la référence ; élément avec pièce jointe existante, champ
+fichier la sélectionnant, fiche rouverte, aperçu ouvert depuis le champ.
+
+**Terminé quand** les trois types se créent dans l’éditeur, s’affichent
+en fiche (swatch + hex ; lien ouvrant la cible ; pièce jointe du même
+élément), les références brisées s’affichent sans id brut, le diff
+n’expose aucun uuid, et un ancien schéma retombe en texte sans perdre
+les valeurs.
+
 
 - `GeneratorDialog.tsx` s’ouvre depuis `ItemDialog.tsx` (édition d’un
   élément, `onGeneratePassword` de la fiche et des champs de l’édition)

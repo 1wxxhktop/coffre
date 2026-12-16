@@ -120,7 +120,7 @@ describe('diffItemVersions (C10)', () => {
       }),
     )
     expect(diff).toContainEqual({
-      key: 'attachment:att-1',
+      key: 'attachment-modify-0',
       label: 'Pièces jointes',
       kind: 'modified',
       secret: false,
@@ -128,21 +128,26 @@ describe('diffItemVersions (C10)', () => {
       after: 'doc.pdf (2 Ko)',
     })
     expect(diff).toContainEqual({
-      key: 'attachment:att-2',
+      key: 'attachment-add-1',
       label: 'Pièces jointes',
       kind: 'added',
       secret: false,
       after: 'photo.png (3 o)',
     })
+    // Clés stables par index : aucun id de pièce jointe sérialisé.
+    const serialized = JSON.stringify(diff)
+    expect(serialized).not.toContain('att-1')
+    expect(serialized).not.toContain('att-2')
 
     const removed = diffItemVersions(login({ attachments: [attachment()] }), login())
     expect(removed).toContainEqual({
-      key: 'attachment:att-1',
+      key: 'attachment-remove-0',
       label: 'Pièces jointes',
       kind: 'removed',
       secret: false,
       before: 'doc.pdf (1 Ko)',
     })
+    expect(JSON.stringify(removed)).not.toContain('att-1')
   })
 
   it('champs personnalisés : texte visible, type secret masqué, ajout', () => {
@@ -183,6 +188,51 @@ describe('diffItemVersions (C10)', () => {
     })
     expect(JSON.stringify(diff)).not.toContain('1111')
     expect(JSON.stringify(diff)).not.toContain('2222')
+  })
+
+  it('C02 : la couleur se compare et s’affiche en hex dans le diff', () => {
+    const diff = diffItemVersions(
+      login({ customFields: [{ id: 'cf-1', label: 'Teinte', value: '#12ab34', type: 'color' }] }),
+      login({ customFields: [{ id: 'cf-1', label: 'Teinte', value: '#ff8800', type: 'color' }] }),
+    )
+    expect(diff).toContainEqual({
+      key: 'custom:cf-1',
+      label: 'Teinte',
+      kind: 'modified',
+      secret: false,
+      before: '#12ab34',
+      after: '#ff8800',
+    })
+  })
+
+  it('C02 : une référence se compare par présence, jamais d’uuid dans le diff', () => {
+    const cibleA = '11111111-2222-3333-4444-555555555555'
+    const cibleB = '66666666-7777-8888-9999-000000000000'
+    const diff = diffItemVersions(
+      login({ customFields: [{ id: 'cf-1', label: 'Compte lié', value: cibleA, type: 'reference' }] }),
+      login({ customFields: [{ id: 'cf-1', label: 'Compte lié', value: cibleB, type: 'reference' }] }),
+    )
+    expect(diff).toContainEqual({ key: 'custom:cf-1', label: 'Compte lié', kind: 'modified', secret: true })
+    const serialized = JSON.stringify(diff)
+    expect(serialized).not.toContain(cibleA)
+    expect(serialized).not.toContain(cibleB)
+    const added = diffItemVersions(
+      login({ customFields: [] }),
+      login({ customFields: [{ id: 'cf-2', label: 'Compte lié', value: cibleA, type: 'reference' }] }),
+    )
+    expect(added).toContainEqual({ key: 'custom:cf-2', label: 'Compte lié', kind: 'added', secret: true })
+    expect(JSON.stringify(added)).not.toContain(cibleA)
+  })
+
+  it('C02 : un fichier se compare par présence, jamais d’id de pièce jointe dans le diff', () => {
+    const diff = diffItemVersions(
+      login({ customFields: [{ id: 'cf-1', label: 'Justificatif', value: 'att_avant', type: 'file' }] }),
+      login({ customFields: [{ id: 'cf-1', label: 'Justificatif', value: 'att_apres', type: 'file' }] }),
+    )
+    expect(diff).toContainEqual({ key: 'custom:cf-1', label: 'Justificatif', kind: 'modified', secret: true })
+    const serialized = JSON.stringify(diff)
+    expect(serialized).not.toContain('att_avant')
+    expect(serialized).not.toContain('att_apres')
   })
 
   it('favori modifié : Oui/Non', () => {

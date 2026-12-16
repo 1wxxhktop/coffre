@@ -418,4 +418,31 @@ describe('ConflictResolutionDialog', () => {
     expect(text).not.toContain('urlfallback-actuel-XYZ')
     expect(text).toContain('example.com')
   })
+
+  it('C02 : le masquage d’un champ personnalisé est symétrique (type ou libellé sensible d’un côté masque les deux)', async () => {
+    const current = currentItem()
+    await renderWith(
+      {
+        ...current,
+        customFields: [
+          { id: 'cf-ref', label: 'Compte lié', type: 'text' as const, value: 'texte-clair-actuel-XYZ' },
+          { id: 'cf-lab', label: 'Note libre', type: 'text' as const, value: 'libre-clair-actuel-XYZ' },
+        ],
+      },
+      losingFor(current, {
+        customFields: [
+          { id: 'cf-ref', label: 'Compte lié', type: 'reference' as const, value: 'uuid-reference-perdant-XYZ' },
+          { id: 'cf-lab', label: 'Code secret', type: 'text' as const, value: 'libre-clair-perdant-XYZ' },
+        ],
+      }),
+    )
+    const text = document.body.textContent ?? ''
+    // Changement de type text -> reference : le côté texte ne s'affiche pas en clair.
+    expect(text).not.toContain('texte-clair-actuel-XYZ')
+    expect(text).not.toContain('uuid-reference-perdant-XYZ')
+    // Libellé sensible d'un seul côté : les deux valeurs restent masquées.
+    expect(text).not.toContain('libre-clair-actuel-XYZ')
+    expect(text).not.toContain('libre-clair-perdant-XYZ')
+    expect(text).toContain('••••••••')
+  })
 })

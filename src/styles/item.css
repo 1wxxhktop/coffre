@@ -583,6 +583,47 @@
   min-height: 38px;
 }
 
+/* C02 : couleur (sélecteur + hex) et sélecteurs référence / fichier. */
+.custom-field__color {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.custom-field__color .custom-field__value {
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-field__color-picker {
+  width: 44px;
+  min-height: 38px;
+  padding: 2px;
+  flex: none;
+}
+
+.custom-field__reference {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.color-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  vertical-align: middle;
+}
+
+.custom-reference__link {
+  min-width: 0;
+}
+
 .custom-field__tools .icon-button,
 .custom-field__secret .icon-button {
   margin-top: 3px;

@@ -26,9 +26,19 @@ export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   card: 'Numéro de carte',
   currency: 'Devise',
   checkbox: 'Oui / non',
+  color: 'Couleur',
+  reference: 'Référence',
+  file: 'Fichier',
 }
 
-/** Valeurs masquées à l’affichage, protégées à l’export et hors recherche. */
+/**
+ * Types dont la valeur est un secret : masquée en fiche, protégée à
+ * l’export KDBX et hors recherche. Les types 'reference' et 'file'
+ * n’en font pas partie : leurs identifiants ne sont jamais affichés
+ * (diff d’historique et dialogue de conflit par présence seulement,
+ * hors recherche, placeholder neutre à l’export KDBX), mais la fiche
+ * les rend comme un lien ou une action de pièce jointe.
+ */
 export function isSecretFieldType(type: CustomFieldType): boolean {
   return (
     type === 'hidden' ||
@@ -94,6 +104,11 @@ export function isCustomFieldValueValid(type: CustomFieldType, value: string): b
       return trimmed === 'true' || trimmed === 'false'
     case 'totp':
       return isTotpUri(normalizeTotpUri(trimmed, 'Coffre'))
+    case 'color':
+      return normalizeColorValue(trimmed) !== ''
+    case 'reference':
+    case 'file':
+      return /^\S{1,80}$/.test(trimmed)
     case 'url':
       return /^https?:\/\/\S+$/i.test(trimmed) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(trimmed)
     default:
@@ -101,6 +116,46 @@ export function isCustomFieldValueValid(type: CustomFieldType, value: string): b
   }
 }
 
+/**
+ * Couleur hexadécimale normalisée `#rrggbb` (minuscules), ou chaîne vide
+ * si la valeur n’est pas un hex valide (3 ou 6 chiffres, `#` optionnel).
+ * Une couleur invalide ne survit jamais : elle devient vide.
+ */
+export function normalizeColorValue(value: string): string {
+  const trimmed = (value ?? '').trim().replace(/^#/, '')
+  if (/^[0-9a-fA-F]{3}$/.test(trimmed)) {
+    return `#${[...trimmed].map((digit) => digit + digit).join('').toLowerCase()}`
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed.toLowerCase()}`
+  return ''
+}
+
+/** Forme minimale d’un élément pour résoudre une référence (C02). */
+export interface ReferenceCandidate {
+  id: string
+  vaultId: string
+  deletedAt?: string | null
+}
+
+/**
+ * Cible d’une référence si elle existe dans le même coffre et hors
+ * corbeille ; sinon `undefined` (référence brisée, inter-coffres ou
+ * soi-même quand 'excludeId' est l’élément courant — une auto-référence
+ * importée s’affiche alors « Référence introuvable »).
+ * L’identifiant brut ne doit jamais être affiché à sa place.
+ */
+export function sameVaultReferenceTarget<T extends ReferenceCandidate>(
+  value: string,
+  items: readonly T[],
+  vaultId: string,
+  excludeId?: string,
+): T | undefined {
+  const id = (value ?? '').trim()
+  if (!id || (excludeId !== undefined && id === excludeId)) return undefined
+  return items.find(
+    (candidate) => candidate.id === id && candidate.vaultId === vaultId && !candidate.deletedAt,
+  )
+}
 /**
  * Valeur enregistrée : une clé TOTP devient un lien otpauth://, une case à
  * cocher vaut `true` ou `false`. Les autres valeurs sont conservées telles
@@ -127,6 +182,8 @@ export function normalizeCustomFieldValue(
       .trim()
   }
   if (type === 'currency') return raw.trim().toUpperCase().slice(0, 8)
+  if (type === 'color') return normalizeColorValue(raw)
+  if (type === 'reference' || type === 'file') return raw.trim().slice(0, 80)
   return raw
 }
 
