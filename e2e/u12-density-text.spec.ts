@@ -50,6 +50,13 @@ test('U12 bascule densité compacte et très grande taille, persiste, puis revie
   // Très grande taille : texte réellement plus grand.
   expect(compact.titleSize).toBeGreaterThan(comfortable.titleSize)
 
+  // Aucun débordement horizontal pendant que le dialogue Réglages est
+  // encore ouvert en très grande taille.
+  const dialogOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(dialogOverflow).toBeLessThanOrEqual(0)
+
   await closeDialog(page)
   // Aucun débordement horizontal aux tailles extrêmes.
   const overflow = await page.evaluate(

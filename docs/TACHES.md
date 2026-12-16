@@ -804,6 +804,9 @@ Tauri minimales et aucune copie durable du coffre. À livrer en deux PR.
 **À faire** : deux densités de liste et trois tailles de texte, avec les jetons
 existants. **Accord** : captures des combinaisons extrêmes d’abord.
 
+Les jetons d’affichage (--display-*) ne sont pas mis à l’échelle : seuls
+les textes courants (--text-*) grandissent.
+
 ### Piste A — Fiche, suite (après U17)
 
 #### U24 — Ajouter la 2FA depuis une image de QR code
