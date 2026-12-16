@@ -285,6 +285,7 @@ describe('modèles de générateur par site sous repli PSL (audit C12)', () => {
   })
 })
 
+
 describe('modèles d’éléments locaux (C03)', () => {
   it('migration : absent = aucun modèle', () => {
     stubSettings({})
@@ -309,5 +310,22 @@ describe('modèles d’éléments locaux (C03)', () => {
     expect(stored).not.toContain('NE-DOIT-PAS-RESTER')
     expect(stored).not.toContain('CLE-SECRETE')
     expect(loadSettings().itemTemplates[0]).toMatchObject({ name: 'Serveur', type: 'login' })
+  })
+})
+
+describe('diagnostics locaux (O03)', () => {
+  it('sont désactivés par défaut (ancien réglage absent)', () => {
+    stubSettings({})
+    expect(loadSettings().diagnosticsEnabled).toBe(false)
+  })
+
+  it('reprennent une activation explicite', () => {
+    stubSettings({ diagnosticsEnabled: true })
+    expect(loadSettings().diagnosticsEnabled).toBe(true)
+  })
+
+  it('retombent sur désactivé pour une valeur non booléenne', () => {
+    stubSettings({ diagnosticsEnabled: 'oui' })
+    expect(loadSettings().diagnosticsEnabled).toBe(false)
   })
 })

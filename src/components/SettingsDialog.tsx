@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   AlertTriangle,
   Archive,
   ArrowLeft,
@@ -93,6 +94,10 @@ import {
   decryptBitwardenPasswordExport,
 } from '../lib/bitwarden'
 import { downloadFile, formatBytes, formatDateTime, pluralize } from '../lib/settings'
+import {
+  buildDiagnosticsSnapshot,
+  diagnosticsPlatformFromUserAgent,
+} from '../lib/diagnostics'
 import { exportCsv, type CsvExportFormat } from '../lib/export'
 import { openOfflineShare } from '../lib/offlineShare'
 import {
@@ -529,6 +534,50 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     }
   }
 
+  // O03 : collecte mince aux seuls compteurs autorisés, génération à la
+  // demande et téléchargement local. Aucun envoi réseau, aucun journal
+  // d’erreurs à alimenter (aucune source bornée n’existe dans le code).
+  const generateDiagnosticsSnapshot = () => {
+    let attachmentCount = 0
+    let attachmentTotalBytes = 0
+    for (const item of items) {
+      for (const attachment of item.attachments) {
+        attachmentCount += 1
+        if (Number.isFinite(attachment.size) && attachment.size > 0) {
+          attachmentTotalBytes += attachment.size
+        }
+      }
+    }
+    const snapshot = buildDiagnosticsSnapshot({
+      diagnosticsEnabled: settings.diagnosticsEnabled,
+      appVersion: __APP_VERSION__,
+      platform: diagnosticsPlatformFromUserAgent(
+        typeof navigator === 'undefined' ? '' : navigator.userAgent,
+        isTauriRuntime(),
+      ),
+      generatedAt: new Date().toISOString(),
+      formatVersion: file?.version ?? null,
+      counts: {
+        vaults: vaults.length,
+        items: items.length,
+        trashedItems: items.filter((item) => item.deletedAt).length,
+        attachments: attachmentCount,
+        attachmentTotalBytes,
+      },
+      features: {
+        recoveryEnvelope: Boolean(file?.recovery),
+        prfEnrolled: Boolean(file?.prf),
+        integrityPresent: Boolean(file?.integrity),
+      },
+      recentErrors: [],
+    })
+    downloadFile(
+      JSON.stringify(snapshot, null, 2),
+      'coffre-diagnostics-' + new Date().toISOString().slice(0, 10) + '.json',
+      'application/json',
+    )
+    toast(tt('Instantané de diagnostic téléchargé'), 'success')
+  }
   const toggleAutostart = async (enabled: boolean) => {
     setAutostartBusy(true)
     try {
@@ -1966,6 +2015,55 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                   <p className="field__hint">
                     {tt(
                       'Désactivé par défaut. Aucun signalement n’est affiché tant que l’option est éteinte.',
+                    )}
+                  </p>
+                </section>
+
+                <section className="settings-section">
+                  <div className="settings-section__head">
+                    <span className="settings-section__icon">
+                      <Activity size={18} />
+                    </span>
+                    <div>
+                      <h3>{tt('Diagnostics locaux')}</h3>
+                      <p>
+                        {tt(
+                          'Instantané local à la demande, sans aucun envoi.',
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.diagnosticsEnabled}
+                      onChange={(event) =>
+                        updateSettings({ diagnosticsEnabled: event.target.checked })
+                      }
+                    />
+                    <span>{tt('Activer les diagnostics locaux')}</span>
+                  </label>
+                  <details className="settings-help">
+                    <summary>{tt('En savoir plus')}</summary>
+                    <p>
+                      {tt(
+                        'Quand cette option est activée, le bouton ci-dessous génère un fichier JSON téléchargé localement sur votre appareil. Il ne contient qu’une liste fixe de champs non sensibles : version de l’application, plateforme, version du format du coffre ouvert, nombre de coffres, d’éléments, d’éléments en corbeille et de pièces jointes avec leur taille totale, et la seule présence de la phrase de récupération, de la clé de sécurité et de l’intégrité du fichier. Jamais de titres, d’identifiants, d’URL, de noms de fichiers, de chemins, de mots de passe ni de messages d’erreur. Aucun journal d’erreurs n’est joint : l’application n’en conserve pas en mémoire. Rien n’est envoyé sur le réseau, dans aucun cas.',
+                      )}
+                    </p>
+                  </details>
+                  {settings.diagnosticsEnabled && (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={generateDiagnosticsSnapshot}
+                    >
+                      {tt('Générer l’instantané')}
+                    </button>
+                  )}
+                  <p className="field__hint">
+                    {tt(
+                      'Désactivé par défaut. L’instantané n’est généré que lorsque vous cliquez sur le bouton, et il n’est jamais envoyé.',
                     )}
                   </p>
                 </section>

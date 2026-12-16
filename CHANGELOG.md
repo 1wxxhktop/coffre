@@ -2,6 +2,7 @@
 
 ## Non publié
 
+<<<<<<< HEAD
 - Modèles d’éléments locaux (C03) : dans le dialogue de création, un
   sélecteur « Modèle » propose avec les types trois modèles livrés (note de
   réunion, compte de développement, abonnement logiciel) et les modèles de
@@ -18,6 +19,19 @@
   modèle ; 100 modèles, nom ≤ 80 caractères), ne sont jamais synchronisés
   et ne changent pas le format .coffre : l’élément créé est un élément
   normal du coffre courant, y compris partagé en écriture.
+=======
+- Diagnostics opt-in (O03) : nouvelle bascule « Activer les diagnostics
+  locaux » dans la section Sécurité des réglages, désactivée par défaut
+  (réglage applicatif local, jamais dans le fichier `.coffre`). Activée, elle
+  affiche un bouton « Générer l’instantané » qui télécharge localement un
+  JSON construit par un builder pur à allowlist stricte : version,
+  plateforme, version de format, compteurs (coffres, éléments, corbeille,
+  pièces jointes et taille totale) et présence de la récupération, de la clé
+  de sécurité et de l’intégrité — jamais de titres, secrets, URL, noms de
+  fichiers, chemins ni messages d’erreur. Aucun envoi réseau dans aucun cas ;
+  aucun journal d’erreurs n’existe en mémoire et aucun n’est joint. Format
+  `.coffre` inchangé.
+>>>>>>> origin/main
 
 - Densité et taille du texte (U12) : deux réglages d'interface locaux, dans
   Réglages > Général > Apparence — densité de la liste (confortable par

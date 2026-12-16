@@ -850,6 +850,13 @@ export interface AppSettings {
    * sans effet sur le score de sécurité ni sur le format du fichier.
    */
   passwordTotpColocationAlert: boolean
+  /**
+   * O03 : diagnostics locaux opt-in. Désactivé par défaut ; quand il est
+   * actif, l’utilisateur peut générer à la demande un instantané JSON
+   * allowlisté, téléchargé localement. Aucun envoi réseau dans aucun cas,
+   * rien n’est écrit dans le fichier `.coffre`.
+   */
+  diagnosticsEnabled: boolean
   /** Sauvegardes planifiées : désactivées, quotidiennes ou hebdomadaires. */
   backupFrequency: 'off' | 'daily' | 'weekly'
   /** Dossier cible des sauvegardes sur desktop. */
@@ -909,6 +916,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   expiryNotifications: false,
   breachCheck: false,
   passwordTotpColocationAlert: false,
+  diagnosticsEnabled: false,
   backupFrequency: 'off',
   backupFolder: '',
   backupRetentionDaily: 7,

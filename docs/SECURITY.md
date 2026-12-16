@@ -2623,7 +2623,7 @@ seule :
   existant ;
 - format `.coffre` inchangé, aucun appel réseau.
 
-### 2.35 Modèles d’éléments locaux (C03)
+### 2.36 Modèles d’éléments locaux (C03)
 
 Les modèles locaux vivent dans les préférences `coffre:settings:v1` de
 l’appareil, jamais dans le fichier `.coffre`, et ne sont pas synchronisés.
@@ -2639,6 +2639,37 @@ caractères), les étiquettes et les noms de modèles sont conservés en clair
 dans les préférences de l’appareil, comme les autres réglages non sensibles
 (§3.3) : un squelette ne doit donc pas contenir de secret. Format `.coffre`
 inchangé, aucun appel réseau.
+
+### 2.35 Diagnostics locaux (O03, opt-in)
+
+Coffre ne collecte ni n’envoie aucune télémétrie, et cette politique reste
+vraie par défaut. Une bascule explicite « Activer les diagnostics locaux »
+(section Sécurité des réglages, désactivée par défaut, persistée dans les
+réglages applicatifs de l’appareil et jamais dans le fichier `.coffre`) peut
+être activée par l’utilisateur : elle ne déclenche alors aucun envoi et
+aucune collecte automatique. Seul un clic explicite sur « Générer
+l’instantané » produit un fichier JSON, téléchargé localement sur
+l’appareil ; aucun réseau n’est utilisé dans aucun cas.
+
+L’instantané est construit par un builder pur (`buildDiagnosticsSnapshot`)
+qui ne recopie que des champs allowlistés et bornés : version de
+l’application, plateforme déduite de l’agent utilisateur (texte jamais
+conservé), horodatage de génération, version du format du coffre ouvert,
+nombre de coffres, d’éléments, d’éléments en corbeille et de pièces
+jointes avec leur taille totale, et la seule présence de l’enveloppe de
+récupération, de l’enrôlement PRF et du MAC d’intégrité. Il ne contient
+jamais de titres, d’identifiants, d’URL, de noms de fichiers, de chemins,
+de secrets ni de messages d’erreur bruts — par construction, tout champ
+hors allowlist présent dans les entrées est impossible à retrouver dans la
+sortie (testé avec des fixtures piégées).
+
+Aucun journal d’erreurs récentes n’existe en mémoire dans le code : la
+partie correspondante de l’instantané reste donc vide (`recentErrors: []`)
+et aucun journal global n’a été construit pour cette fonction. Si une
+source bornée apparaît un jour, seuls un code d’erreur stable et son
+horodatage pourront y figurer, jamais le message ni le contexte.
+
+Format `.coffre` inchangé, aucune dépendance nouvelle.
 ## 3. Stockage local
 
 ### 3.1 Application desktop (Tauri)

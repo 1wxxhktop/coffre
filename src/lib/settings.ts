@@ -126,6 +126,10 @@ export function loadSettings(): AppSettings {
         typeof parsed.passwordTotpColocationAlert === 'boolean'
           ? parsed.passwordTotpColocationAlert
           : DEFAULT_SETTINGS.passwordTotpColocationAlert,
+      diagnosticsEnabled:
+        typeof parsed.diagnosticsEnabled === 'boolean'
+          ? parsed.diagnosticsEnabled
+          : DEFAULT_SETTINGS.diagnosticsEnabled,
       backupFrequency: BACKUP_FREQUENCIES.includes(
         parsed.backupFrequency as (typeof BACKUP_FREQUENCIES)[number],
       )
