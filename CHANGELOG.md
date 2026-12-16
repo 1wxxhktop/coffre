@@ -19,6 +19,8 @@
   s’affiche en hex et la référence comme le fichier se comparent par
   présence seulement — aucun identifiant d’élément n’y paraît.
 
+- Modèles de générateur par site (C12) : quand le générateur est ouvert pour un élément portant une URL, le domaine enregistré de cette URL (`app.exemple.com` → `exemple.com`) est proposé comme site ; les options courantes peuvent y être enregistrées explicitement comme modèle, remplacées ou supprimées depuis le générateur, et la liste des modèles enregistrés est gérable au même endroit (appliquer/supprimer par domaine ; domaine invalide et limite de 100 modèles refusés nommément). À la réouverture pour le même domaine, le modèle pré-remplit les options sans réécrire les préférences globales. Les modèles vivent dans les réglages applicatifs locaux de l’appareil (schéma étendu, absent = aucun modèle), jamais dans le format `.coffre` ; l’algorithme de génération est inchangé et, sans contexte de site, le comportement est celui d’avant.
+
 - Étude P17 « prudence quand le navigateur est piloté » (documentation) :
   nouvelle page `docs/P17-ETUDE-NAVIGATEUR-PILOTE.md` qui inventorie les
   signaux réellement accessibles à une extension MV3 (`navigator.webdriver`,

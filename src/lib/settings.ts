@@ -1,5 +1,6 @@
 import { BACKUP_ERROR_CODES } from './backupErrors'
 import { DEFAULT_SETTINGS, type AppSettings } from './types'
+import { sanitizeGeneratorSiteModels } from './siteGeneratorModels'
 
 const SETTINGS_KEY = 'coffre:settings:v1'
 const AUTO_LOCK_VALUES = [0, 1, 5, 15, 30, 60]
@@ -21,7 +22,7 @@ function optionalDate(value: unknown): string | null {
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    if (!raw) return { ...DEFAULT_SETTINGS }
+    if (!raw) return { ...DEFAULT_SETTINGS, generatorSiteModels: [] }
     const parsed = JSON.parse(raw) as Partial<AppSettings>
     const autoLockMinutes = Number(parsed.autoLockMinutes)
     const clipboardClearSeconds = Number(parsed.clipboardClearSeconds)
@@ -85,6 +86,7 @@ export function loadSettings(): AppSettings {
       )
         ? generatorHistoryRetentionDays
         : DEFAULT_SETTINGS.generatorHistoryRetentionDays,
+      generatorSiteModels: sanitizeGeneratorSiteModels(parsed.generatorSiteModels),
       keychainUnlock:
         typeof parsed.keychainUnlock === 'boolean'
           ? parsed.keychainUnlock
@@ -181,7 +183,7 @@ export function loadSettings(): AppSettings {
       updateLastCheckAt: optionalDate(parsed.updateLastCheckAt),
     }
   } catch {
-    return { ...DEFAULT_SETTINGS }
+    return { ...DEFAULT_SETTINGS, generatorSiteModels: [] }
   }
 }
 

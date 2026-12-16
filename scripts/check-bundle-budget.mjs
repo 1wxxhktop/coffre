@@ -88,6 +88,10 @@
  * Correctif C02 du 16 décembre 2026 : champs couleur/référence/fichier
  * (mesures CI run 49695429433 : totaux 1 128 013 o / 325 682 o) —
  * totalBrut à 1102 Kio et totalGzip à 319 Kio, au plus juste.
+
+ * Correctif C12 du 16 décembre 2026 : modèles de générateur par site
+ * (mesures CI run 49695539714 : total brut 1 129 884 o, principal
+ * 392 824 o / 110 672 o gzip) — seuils à 1104/384/109 Kio au plus juste.
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -108,10 +112,10 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1102,
+  totalBrut: 1104,
   totalGzip: 319,
-  principalBrut: 377,
-  principalGzip: 106,
+  principalBrut: 384,
+  principalGzip: 109,
 }
 
 const KIB = 1024
