@@ -6,6 +6,8 @@
  * sections personnalisées. Le format de fichier, lui, est propre à Coffre.
  */
 
+import type { GeneratorSiteModel } from './siteGeneratorModels'
+
 export const ITEM_TYPES = [
   'login',
   'note',
@@ -782,6 +784,12 @@ export interface AppSettings {
   trashRetentionDays: number
   /** Durée de conservation de l’historique du générateur ; 0 = désactivé. */
   generatorHistoryRetentionDays: number
+  /**
+   * C12 : modèles de générateur par site (domaine enregistré → options).
+   * Réglage local de l’appareil, relu et borné dans `settings.ts` ;
+   * absent dans un ancien réglage = aucun modèle. Aucun secret.
+   */
+  generatorSiteModels: GeneratorSiteModel[]
   /** Desktop : mémoriser la clé maîtresse dans le trousseau du système. */
   keychainUnlock: boolean
   /** Desktop macOS/Windows : déverrouiller par biométrie (Touch ID ou Windows Hello). */
@@ -860,6 +868,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   launchAtLogin: false,
   trashRetentionDays: 30,
   generatorHistoryRetentionDays: 7,
+  generatorSiteModels: [],
   keychainUnlock: false,
   biometricUnlock: false,
   androidAutofill: false,

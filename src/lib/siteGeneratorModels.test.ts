@@ -120,7 +120,7 @@ describe('ajout, remplacement, suppression et borne', () => {
   it('refuse au-delà du nombre maximal sans perdre les modèles', () => {
     let models: GeneratorSiteModel[] = []
     for (let i = 0; i < MAX_GENERATOR_SITE_MODELS; i++) {
-      const added = upsertGeneratorSiteModel(models, `site[object Object].com`, prefs(20))
+      const added = upsertGeneratorSiteModel(models, 'site' + i + '.com', prefs(20))
       expect(added.ok).toBe(true)
       if (added.ok) models = added.models
     }

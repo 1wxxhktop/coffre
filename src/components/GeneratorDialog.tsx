@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   Check,
   Copy,
@@ -23,6 +23,14 @@ import {
   saveGeneratorPreferences,
   type GeneratorPreferences,
 } from '../lib/generatorOptions'
+import {
+  MAX_GENERATOR_SITE_MODELS,
+  normalizedSiteDomain,
+  removeGeneratorSiteModel,
+  resolveGeneratorSiteModel,
+  upsertGeneratorSiteModel,
+  type GeneratorSiteModel,
+} from '../lib/siteGeneratorModels'
 import { copySensitive } from '../lib/clipboard'
 import { generatePasswordForRules, passwordRulesForUrl, sitePasswordEntropy } from '../lib/passwordRules'
 import { hostFromUrl } from '../lib/extensionProtocol'
@@ -52,12 +60,20 @@ export function GeneratorDialog({
   url,
   onRecord,
 }: GeneratorDialogProps) {
-  const { settings } = useSettings()
+  const { settings, updateSettings } = useSettings()
   const { tt } = useI18n()
   const { toast } = useToast()
-  const [preferences, setPreferences] = useState<GeneratorPreferences>(
-    loadGeneratorPreferences,
+  const siteModels = settings.generatorSiteModels
+  const [initialSiteModel] = useState(() =>
+    resolveGeneratorSiteModel(siteModels, url ?? ''),
   )
+  const [initialPreferences] = useState<GeneratorPreferences>(
+    () => initialSiteModel?.preferences ?? loadGeneratorPreferences(),
+  )
+  const [preferences, setPreferences] = useState<GeneratorPreferences>(initialPreferences)
+  // Un modèle pré-rempli ne réécrit pas les préférences globales tant que
+  // l’utilisateur ne change pas les options (double montage compris).
+  const savedPreferencesKey = useRef(JSON.stringify(initialPreferences))
   const {
     mode,
     password: passwordOptions,
@@ -65,8 +81,17 @@ export function GeneratorDialog({
   } = preferences
   const [copied, setCopied] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [siteInput, setSiteInput] = useState(() => normalizedSiteDomain(url ?? '') ?? '')
+  const [siteError, setSiteError] = useState<string | null>(null)
+  const enteredDomain = normalizedSiteDomain(siteInput)
+  const enteredModel = enteredDomain
+    ? (siteModels.find((model) => model.domain === enteredDomain) ?? null)
+    : null
 
   useEffect(() => {
+    const key = JSON.stringify(preferences)
+    if (key === savedPreferencesKey.current) return
+    savedPreferencesKey.current = key
     saveGeneratorPreferences(preferences)
   }, [preferences])
 
@@ -118,6 +143,39 @@ export function GeneratorDialog({
     setCopied(false)
   }
 
+  const saveAsSiteModel = () => {
+    const result = upsertGeneratorSiteModel(siteModels, siteInput, preferences)
+    if (!result.ok) {
+      const message =
+        result.reason === 'invalid-domain'
+          ? tt('Domaine invalide : saisissez un domaine valide, par exemple exemple.com')
+          : tt('Limite de {max} modèles atteinte : supprimez un modèle avant d’enregistrer un autre').replace('{max}', String(MAX_GENERATOR_SITE_MODELS))
+      setSiteError(message)
+      toast(message, 'error')
+      return
+    }
+    setSiteError(null)
+    updateSettings({ generatorSiteModels: result.models })
+    setSiteInput(result.model.domain)
+    toast(tt('Modèle enregistré pour {domain}').replace('{domain}', result.model.domain), 'success')
+  }
+
+  const deleteSiteModel = (domain: string) => {
+    updateSettings({ generatorSiteModels: removeGeneratorSiteModel(siteModels, domain) })
+    if (enteredDomain === domain) setSiteError(null)
+    toast(tt('Modèle supprimé pour {domain}').replace('{domain}', domain), 'success')
+  }
+
+  const applySiteModel = (model: GeneratorSiteModel) => {
+    setPreferences({
+      mode: model.preferences.mode,
+      password: { ...model.preferences.password },
+      passphrase: { ...model.preferences.passphrase },
+    })
+    setSiteInput(model.domain)
+    setSiteError(null)
+    setCopied(false)
+  }
   const record = (secret: string) => {
     if (!secret) return
     void onRecord?.({ password: secret, host: domain || undefined })
@@ -258,6 +316,71 @@ export function GeneratorDialog({
           {tt('Historique')}
         </button>
 
+        <section className="generator__site-model" aria-label={tt('Modèle par site')}>
+          <label className="field">
+            <span className="field__label">{tt('Site (domaine)')}</span>
+            <input
+              className="input"
+              value={siteInput}
+              onChange={(event) => {
+                setSiteInput(event.target.value)
+                setSiteError(null)
+              }}
+              inputMode="url"
+              autoComplete="off"
+            />
+          </label>
+          {enteredDomain && enteredModel && (
+            <p className="generator__site-model-status">
+              {tt('Modèle enregistré pour {domain}').replace('{domain}', enteredDomain)}
+            </p>
+          )}
+          {siteError && (
+            <p className="generator__site-model-error" role="alert">{siteError}</p>
+          )}
+          <div className="generator__site-model-actions">
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={saveAsSiteModel}
+              disabled={!siteInput.trim()}
+            >
+              {enteredModel ? tt('Remplacer le modèle de ce site') : tt('Enregistrer comme modèle de ce site')}
+            </button>
+            {enteredDomain && enteredModel && (
+              <button type="button" className="button button--ghost" onClick={() => deleteSiteModel(enteredDomain)}>
+                {tt('Supprimer le modèle')}
+              </button>
+            )}
+          </div>
+          {siteModels.length > 0 && (
+            <ul className="generator__site-models">
+              {siteModels.map((model) => (
+                <li key={model.domain}>
+                  <span>{model.domain}</span>
+                  <span className="generator__site-models-actions">
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      aria-label={tt('Appliquer le modèle de {domain}').replace('{domain}', model.domain)}
+                      onClick={() => applySiteModel(model)}
+                    >
+                      {tt('Appliquer')}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      aria-label={tt('Supprimer le modèle de {domain}').replace('{domain}', model.domain)}
+                      onClick={() => deleteSiteModel(model.domain)}
+                    >
+                      {tt('Supprimer')}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
         <div className="generator__output">
           <code>{value}</code>
           <button
