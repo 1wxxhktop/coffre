@@ -543,6 +543,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
       }
     }
     const snapshot = buildDiagnosticsSnapshot({
+      diagnosticsEnabled: settings.diagnosticsEnabled,
       appVersion: __APP_VERSION__,
       platform: diagnosticsPlatformFromUserAgent(
         typeof navigator === 'undefined' ? '' : navigator.userAgent,

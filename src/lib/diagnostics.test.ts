@@ -19,6 +19,7 @@ const TRAPS = {
 function baseInput(): DiagnosticsInput {
   return {
     appVersion: '0.18.0',
+    diagnosticsEnabled: true,
     platform: 'web',
     generatedAt: '2026-12-16T10:00:00.000Z',
     formatVersion: 4,

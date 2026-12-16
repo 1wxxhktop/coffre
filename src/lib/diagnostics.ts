@@ -40,13 +40,15 @@ export interface DiagnosticsInput {
    * contexte. Aucune source de ce type n’existe aujourd’hui (O03) : la
    * collecte passe une liste vide.
    */
+  /** Diagnostics activés dans les réglages au moment de la génération. */
+  diagnosticsEnabled?: boolean
   recentErrors?: Array<{ code: string; at: string }>
 }
 
 export interface DiagnosticsSnapshot {
   appVersion: string
-  /** Vrai par construction : l’instantané n’existe que sur demande explicite. */
-  diagnosticsEnabled: true
+  /** Recopie la bascule des réglages au moment de la génération. */
+  diagnosticsEnabled: boolean
   platform: DiagnosticsPlatform
   generatedAt: string | null
   formatVersion: number | null
@@ -84,7 +86,12 @@ function sanitizeRecentErrors(
     const code = typeof entry.code === 'string' ? entry.code.toLowerCase() : ''
     const at = isoOrNull(entry.at)
     if (!ERROR_CODE_PATTERN.test(code) || !at) continue
-    sanitized.push({ code, at })
+    const safeCode = /(secret|password|passwd|motdepasse|token|api[-_]?key|access[-_]?key|private|credential)/.test(
+      code,
+    )
+      ? 'error'
+      : code
+    sanitized.push({ code: safeCode, at })
     if (sanitized.length >= MAX_RECENT_ERRORS) break
   }
   return sanitized
@@ -105,7 +112,7 @@ export function buildDiagnosticsSnapshot(input: DiagnosticsInput): DiagnosticsSn
       typeof source.appVersion === 'string' && VERSION_PATTERN.test(source.appVersion)
         ? source.appVersion
         : 'unknown',
-    diagnosticsEnabled: true,
+    diagnosticsEnabled: source.diagnosticsEnabled === true,
     platform: PLATFORMS.has(source.platform) ? source.platform : 'unknown',
     generatedAt: isoOrNull(source.generatedAt),
     formatVersion,
