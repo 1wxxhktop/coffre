@@ -2,6 +2,18 @@
 
 ## Non publié
 
+- Diagnostics opt-in (O03) : nouvelle bascule « Activer les diagnostics
+  locaux » dans la section Sécurité des réglages, désactivée par défaut
+  (réglage applicatif local, jamais dans le fichier `.coffre`). Activée, elle
+  affiche un bouton « Générer l’instantané » qui télécharge localement un
+  JSON construit par un builder pur à allowlist stricte : version,
+  plateforme, version de format, compteurs (coffres, éléments, corbeille,
+  pièces jointes et taille totale) et présence de la récupération, de la clé
+  de sécurité et de l’intégrité — jamais de titres, secrets, URL, noms de
+  fichiers, chemins ni messages d’erreur. Aucun envoi réseau dans aucun cas ;
+  aucun journal d’erreurs n’existe en mémoire et aucun n’est joint. Format
+  `.coffre` inchangé.
+
 - Champs personnalisés supplémentaires (C02) : trois nouveaux types dans
   l’éditeur et la fiche — couleur (code hexadécimal normalisé `#rrggbb`,
   sélecteur de couleur et champ hex synchronisés, échantillon et code en

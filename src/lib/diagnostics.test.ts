@@ -98,7 +98,7 @@ describe('instantané de diagnostic (O03) — allowlist stricte', () => {
     const snapshot = buildDiagnosticsSnapshot({
       ...baseInput(),
       appVersion: TRAPS.password,
-      platform: TRAPS.url,
+      platform: TRAPS.url as unknown as DiagnosticsInput['platform'],
       formatVersion: 99,
       counts: {
         vaults: -1,

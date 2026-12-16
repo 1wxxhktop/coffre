@@ -368,7 +368,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | Livré | #251 ; page `docs/POLITIQUE-SECURITE.md` publiée dans le dépôt, entrée au manifeste du site (O01, catégorie Sécurité) ; la publication GitHub Pages reste l’accord séparé O01 déjà noté |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | Livré | #228, #229, #233, #236 ; tranches 1 lecture, 2 édition, 3 écriture des pièces jointes et 4 historique (refactors mécaniques sans changement visible) ; reste : aucun, ItemDialog réduit à l’orchestration des quatre blocs extraits (les autres dialogues inline subsistent) |
-| O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
+| O03 | Diagnostics opt-in | P2 | 0.19 | M | Livré | #260 ; non publié. Bascule « Activer les diagnostics locaux » désactivée par défaut (réglage applicatif local, migration absent = off), instantané JSON généré à la demande par un builder pur à allowlist stricte (version, plateforme, format, compteurs bornés, présences récupération/PRF/intégrité) et téléchargé localement, aucun réseau ; aucun journal d’erreurs borné n’existe en mémoire, `recentErrors` reste donc vide et nommé absent dans la fiche. Reste : recette visuelle mainteneur (section Sécurité des réglages) |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |
 | O04 | Déploiement progressif | P2 | — | M | Plus tard | — |
