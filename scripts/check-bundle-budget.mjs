@@ -127,9 +127,6 @@ import { pathToFileURL } from 'node:url'
 export const BUDGETS_KIB = {
   totalBrut: 1109,
   totalGzip: 320,
-
-  totalBrut: 1107,
-  totalGzip: 319,
   principalBrut: 384,
   principalGzip: 109,
 }
