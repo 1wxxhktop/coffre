@@ -112,6 +112,10 @@ la création du document est **non vérifié** ici.
   exacte de cette propriété pour un content script n’a **pas été vérifiée**
   ici ; la lecture fiable supposerait un script en monde `MAIN` à
   `document_start` qui capture la valeur et la remonte au content script.
+  Le canal par défaut des content scripts de Coffre est le monde isolé,
+  où un script de page en monde `MAIN` ne peut pas réécrire le getter vu
+  par le content script ; cette visibilité reste néanmoins **non
+  vérifiée** ici (§6), et le signal demeure absent en mode attachement.
 - **Contournement :** c’est le signal le plus fragile du lot, pour trois
   raisons indépendantes. (1) Un pilote qui **s’attache** à un navigateur déjà
   lancé (profil réel de l’utilisateur, extension Coffre déjà installée —
@@ -337,7 +341,7 @@ indépendamment du soin apporté :
 
 | Signal | Lisible par l’extension ? | Arrête le profil B ? | Faux positifs majeurs | Retenu ? |
 | --- | --- | --- | --- | --- |
-| `navigator.webdriver` | Parfois (monde `MAIN`, course non vérifiée) | Non : attachement, stealth, redéfinition | Tests WebDriver légitimes de l’utilisateur | Non |
+| `navigator.webdriver` | Parfois (monde `MAIN`, course non vérifiée ; monde isolé non vérifié) | Non : attachement, stealth, redéfinition | Tests WebDriver légitimes de l’utilisateur | Non |
 | Artefacts CDP / globaux injectés (§2.2–2.3) | Résiduel, version-dépendant | Non : effaçables, mondes isolés | DevTools, autres extensions | Non |
 | `isTrusted` / `userActivation` | Oui | Non : CDP passe le canal | (inversés : assistance légitime) | Non (profil A seul) |
 | Allure du geste (pointeur, délais) | Oui, statistique | Non : rejouable, clavier seul | Clavier seul, lecteurs d’écran, contrôle vocal/commutateur, bureau distant | Non |
