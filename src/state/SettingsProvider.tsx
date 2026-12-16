@@ -40,6 +40,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener('change', apply)
   }, [settings.theme])
 
+  // U12 : densité et taille du texte, appliquées immédiatement à la racine
+  // (même pattern que le thème) ; les valeurs vivent dans les réglages locaux.
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.density = settings.density
+    root.dataset.textSize = settings.textSize
+  }, [settings.density, settings.textSize])
+
   const updateSettings = useCallback((partial: Partial<AppSettings>) => {
     setSettings((previous) => {
       const next = { ...previous, ...partial }

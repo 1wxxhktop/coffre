@@ -93,6 +93,13 @@
  * (mesures CI run 49695539714 : total brut 1 129 884 o, principal
  * 392 824 o / 110 672 o gzip) — seuils à 1104/384/109 Kio au plus juste.
  *
+ * Correctif U12 du 16 décembre 2026 : densité et taille du texte
+ * (mesure locale après build : total brut 1 132 339 o, gzip 326 072 o ;
+ * principal 393 116 o / 110 780 o gzip, sous les seuils inchangés) —
+ * totalBrut relevé à 1107 Kio (1 133 568 o), au-dessus de la mesure
+ * locale avec la marge que la variance CI des correctifs C11/P22 a
+ * déjà montrée (un seuil à 1106 Kio ne laisserait que 205 o).
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -112,7 +119,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1105,
+  totalBrut: 1107,
   totalGzip: 319,
   principalBrut: 384,
   principalGzip: 109,

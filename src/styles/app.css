@@ -822,7 +822,7 @@ body:has(.app-shell) {
 .item-list__flat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--density-list-gap);
 }
 
 .item-group + .item-group {
@@ -837,7 +837,7 @@ body:has(.app-shell) {
   /* Pas de sticky : sous un en-tête collant, la première ligne du groupe
      passe dessous et peut laisser un vide pendant le défilement. Le libellé
      reste dans le flux, avec les éléments qu’il décrit. */
-  padding: var(--space-1) var(--space-2);
+  padding: var(--density-group-title-pad-y) var(--space-2);
   background: var(--surface-1);
   color: var(--text-3);
   font-size: var(--text-xs);
@@ -859,7 +859,8 @@ body:has(.app-shell) {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2);
+  min-height: var(--density-row-min-height);
+  padding: var(--density-row-pad-y) var(--density-row-pad-x);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   text-align: left;
@@ -884,8 +885,8 @@ body:has(.app-shell) {
 
 .item-row .item-icon {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--density-row-icon-size);
+  height: var(--density-row-icon-size);
   border-radius: var(--radius-md);
 }
 

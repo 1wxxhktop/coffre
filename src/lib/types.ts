@@ -758,10 +758,29 @@ export type VaultStatus = 'loading' | 'empty' | 'locked' | 'unlocked' | 'error'
 
 export type ThemePreference = 'dark' | 'light' | 'system'
 
+/**
+ * U12 : densité d'affichage de la liste. Réglage d'interface local à
+ * l'appareil (jamais dans le format .coffre) ; « comfortable » est
+ * l'affichage historique, « compact » ne passe jamais sous les minima
+ * tactiles existants (44 px sur la ligne).
+ */
+export type DensityPreference = 'comfortable' | 'compact'
+
+/**
+ * U12 : taille du texte de l'interface, trois pas bornés appliqués par
+ * variable CSS à la racine. Réglage local ; « standard » est l'affichage
+ * historique.
+ */
+export type TextSizePreference = 'standard' | 'large' | 'xlarge'
+
 export interface AppSettings {
   /** Langue de l’interface et des dates. */
   language: 'fr' | 'en'
   theme: ThemePreference
+  /** U12 : densité de la liste (locale, sans effet sur le format). */
+  density: DensityPreference
+  /** U12 : taille du texte (locale, sans effet sur le format). */
+  textSize: TextSizePreference
   /** Ajouter les séparateurs des IBAN, cartes, téléphones et codes de routage. */
   autoFormat: boolean
   autoLockMinutes: number
@@ -859,6 +878,8 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'fr',
   theme: 'light',
+  density: 'comfortable',
+  textSize: 'standard',
   autoFormat: true,
   autoLockMinutes: 5,
   clipboardClearSeconds: 30,
