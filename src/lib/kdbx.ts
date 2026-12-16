@@ -958,7 +958,14 @@ function buildEntry(
   add('Notes', item.notes)
   for (const field of item.customFields) {
     if (!field.label.trim()) continue
-    add(field.label, field.value, isSecretFieldType(field.type))
+    // C02 : une référence (uuid) ou un fichier (id de pièce jointe)
+    // n’a pas de sens dans KeePass et ne doit jamais partir tel quel
+    // dans l’export : placeholder neutre à la place de l’identifiant.
+    const value =
+      field.type === 'reference' || field.type === 'file'
+        ? '(valeur non exportée)'
+        : field.value
+    add(field.label, value, isSecretFieldType(field.type))
   }
 
   return {

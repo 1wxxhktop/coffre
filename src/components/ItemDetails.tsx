@@ -1159,20 +1159,10 @@ export function ItemDetails({
 
             if (field.type === 'color') {
               const normalized = normalizeColorValue(field.value)
-              if (!field.value) {
-                return <DetailRow key={field.id} label={field.label} value="" />
-              }
               if (!normalized) {
-                return (
-                  <DetailRow
-                    key={field.id}
-                    label={field.label}
-                    value={field.value}
-                    onCopy={() => void copyValue(field.value, field.label)}
-                    copied={copied === field.label}
-                    mono
-                  />
-                )
+                // Valeur vide ou non normalisable : affichage neutre,
+                // jamais la valeur brute ni sa copie.
+                return <DetailRow key={field.id} label={field.label} value="" />
               }
               return (
                 <div className="detail-row" key={field.id}>
@@ -1204,6 +1194,7 @@ export function ItemDetails({
                 field.value,
                 referenceItems,
                 item.vaultId,
+                item.id,
               )
               if (!field.value.trim()) {
                 return <DetailRow key={field.id} label={field.label} value="" />

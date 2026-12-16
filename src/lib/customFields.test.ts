@@ -128,6 +128,16 @@ describe('types de champs personnalisés', () => {
     expect(sameVaultReferenceTarget('', items, 'v1')).toBeUndefined()
   })
 
+  it('C02 : une auto-référence ne se résout pas côté fiche (soi-même = introuvable)', () => {
+    const items = [
+      { id: 'item_self', vaultId: 'v1', deletedAt: null, title: 'Soi-même' },
+      { id: 'item_autre', vaultId: 'v1', deletedAt: null, title: 'Autre' },
+    ]
+    expect(sameVaultReferenceTarget('item_self', items, 'v1', 'item_self')).toBeUndefined()
+    expect(sameVaultReferenceTarget('item_self', items, 'v1', 'item_autre')?.id).toBe('item_self')
+    expect(sameVaultReferenceTarget('item_self', items, 'v1')?.id).toBe('item_self')
+  })
+
   it('affiche les dates et les mois dans la langue choisie, sans décalage', () => {
     expect(formatCustomDate('2027-01-01', 'fr-FR')).toBe('1 janvier 2027')
     expect(formatCustomMonth('2027-03', 'fr-FR')).toBe('mars 2027')

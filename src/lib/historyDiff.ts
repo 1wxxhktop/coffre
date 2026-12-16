@@ -357,11 +357,13 @@ function diffAttachments(
   const after = attachmentSnapshots(current)
   const afterById = new Map(after.map((entry) => [entry.id, entry]))
   const beforeIds = new Set(before.map((entry) => entry.id))
-  for (const entry of before) {
+  // Clés par index stable uniquement (même convention que les étiquettes) :
+  // jamais l’id de pièce jointe, sérialisé tel quel dans le diff sinon.
+  before.forEach((entry, index) => {
     const currentEntry = afterById.get(entry.id)
     if (!currentEntry) {
       out.push({
-        key: `attachment:${entry.id}`,
+        key: `attachment-remove-${index}`,
         label: 'Pièces jointes',
         kind: 'removed',
         secret: false,
@@ -369,7 +371,7 @@ function diffAttachments(
       })
     } else if (currentEntry.name !== entry.name || currentEntry.size !== entry.size) {
       out.push({
-        key: `attachment:${entry.id}`,
+        key: `attachment-modify-${index}`,
         label: 'Pièces jointes',
         kind: 'modified',
         secret: false,
@@ -377,18 +379,18 @@ function diffAttachments(
         after: attachmentDisplay(currentEntry),
       })
     }
-  }
-  for (const entry of after) {
+  })
+  after.forEach((entry, index) => {
     if (!beforeIds.has(entry.id)) {
       out.push({
-        key: `attachment:${entry.id}`,
+        key: `attachment-add-${index}`,
         label: 'Pièces jointes',
         kind: 'added',
         secret: false,
         after: attachmentDisplay(entry),
       })
     }
-  }
+  })
 }
 
 function diffCustomFields(

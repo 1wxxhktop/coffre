@@ -179,7 +179,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | C06 | Limites de pièces jointes augmentées + streaming UI | P1 | 0.19.0 | M | Livré | #244 ; non publié. 25 Mo par fichier, 50 Mo par élément, 64 Mo par coffre (inline), messages construits depuis les constantes types.ts, lecture par morceaux (File.stream / tranches) avec progression et annulation sans pièce partielle, refus sur File.size avant lecture. Reste : recette mainteneur en Tauri réel (File.stream selon WebView) ; mesure mémoire non instrumentée (le stockage inline borne le pic, voir la fiche) |
 | C01 | Dossiers imbriqués et collections | P2 | 0.19 | M | À faire | Accord sur le format d’abord |
-| C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19.0 | M | Livré | #256 ; non publié. Couleur hex normalisée `#rrggbb` (invalide → vide au schéma et à l’enregistrement, sélecteur + hex synchronisés, échantillon en fiche), référence à un élément du même coffre (sélecteur avec recherche, lien en fiche via le pattern des éléments associés, brisée affichée sans id brut, inter-coffres refusée à la validation), fichier = pièce jointe du même élément choisie parmi les siennes (aperçu existant, aucun contenu stocké par le champ). Format v4 inchangé : ancien binaire → texte avec valeur préservée. Diff d’historique : couleur en hex, référence et fichier par présence seulement (aucun uuid). Reste : recette visuelle du mainteneur (échantillon, sélecteurs) |
+| C02 | Champs personnalisés supplémentaires (fichier, référence, couleur) | P2 | 0.19.0 | M | Livré | #256 ; non publié. Couleur hex normalisée `#rrggbb` (invalide → vide au schéma et à l’enregistrement, sélecteur + hex synchronisés, échantillon en fiche), référence à un élément du même coffre (sélecteur avec recherche, lien en fiche via le pattern des éléments associés, brisée affichée sans id brut, inter-coffres signalée par un hint dans l’éditeur, jamais bloquée à l’enregistrement ni vidée au nettoyage : donnée tolérée affichée « Référence introuvable »), fichier = pièce jointe du même élément choisie parmi les siennes (aperçu existant, aucun contenu stocké par le champ). Format v4 inchangé : ancien binaire → texte avec valeur préservée. Diff d’historique : couleur en hex, référence et fichier par présence seulement (aucun uuid). Reste : recette visuelle du mainteneur (échantillon, sélecteurs) |
 | C03 | Modèles de notes et d’éléments partagés | P2 | 0.20 | M | À faire | — |
 | C09 | Archivage et corbeille par coffre | P2 | 0.19 | S | À faire | #248 ; corbeille filtrable par coffre dans la PR (sélecteur avec compteurs, vidage borné au coffre affiché). Reste : archives — aucun champ ni vue aujourd’hui, décision de format requise (C13), voir la fiche |
 | C10 | Historique de versions avec diff visuel | P2 | 0.20 | M | Livré | #253 ; non publié. Diff visuel en lecture seule dans le dialogue d’historique : sélectionner une version montre ajoutés/retirés/modifiés par libellé de champ, valeurs non secrètes avant/après, secrets jamais en clair (masque, seul l’état compte), pièces jointes par nom/taille ; restauration confirmée inchangée, format inchangé. Reste : recette visuelle mainteneur |
@@ -560,12 +560,20 @@ avant tout code) :
 - `reference` : valeur = id d’un autre élément du **même coffre**, choisi
   dans un sélecteur filtré par une recherche simple sur les titres du
   coffre (hors corbeille, hors soi-même). Le sélecteur ne propose que le
-  même coffre : une référence inter-coffres ne peut pas être saisie et
-  est signalée nommément si elle arrive d’un import. En fiche, lien vers
-  l’élément via le pattern existant des éléments associés ; cible
-  supprimée, en corbeille ou introuvable = « Référence introuvable »,
-  jamais l’id brut. Dans le diff d’historique, comparaison par présence
-  seulement (aucun uuid affiché).
+  même coffre : seul ce sélecteur empêche de créer une référence
+  inter-coffres. Une référence inter-coffres ou introuvable arrivée par
+  import (ou fabriquée) est seulement signalée par un hint dans
+  l’éditeur : jamais bloquée à l’enregistrement, et le nettoyage ne la
+  vide pas (seule la couleur invalide est vidée au nettoyage). Cette
+  donnée tolérée reste donc telle quelle — les imports qui référencent
+  des éléments importés dans le même lot restent ainsi valides — et
+  s’affiche en fiche « Référence introuvable », sans jamais exposer
+  l’id brut. Une auto-référence importée reçoit le même traitement
+  (exclue de la résolution côté fiche). En fiche, lien vers l’élément
+  via le pattern existant des éléments associés ; cible supprimée, en
+  corbeille ou introuvable = « Référence introuvable », jamais l’id
+  brut. Dans le diff d’historique, comparaison par présence seulement
+  (aucun uuid affiché).
 - `file` : valeur = id d’une pièce jointe **du même élément**, choisie
   parmi les siennes dans l’éditeur (aucune pièce jointe sur un élément
   neuf tant qu’il n’est pas enregistré, comme l’édition de pièces
@@ -599,7 +607,8 @@ inter-coffres / brisée, fichier parmi les pièces de l’élément, schéma
 (dégradation ancien type avec valeur préservée, nettoyage couleur),
 diff sans uuid (référence et fichier par présence, couleur en hex).
 E2E headless : créer un champ couleur et un champ référence, rouvrir la
-fiche, suivre la référence.
+fiche, suivre la référence ; élément avec pièce jointe existante, champ
+fichier la sélectionnant, fiche rouverte, aperçu ouvert depuis le champ.
 
 **Terminé quand** les trois types se créent dans l’éditeur, s’affichent
 en fiche (swatch + hex ; lien ouvrant la cible ; pièce jointe du même

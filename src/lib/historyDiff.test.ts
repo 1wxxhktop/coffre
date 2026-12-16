@@ -120,7 +120,7 @@ describe('diffItemVersions (C10)', () => {
       }),
     )
     expect(diff).toContainEqual({
-      key: 'attachment:att-1',
+      key: 'attachment-modify-0',
       label: 'Pièces jointes',
       kind: 'modified',
       secret: false,
@@ -128,21 +128,26 @@ describe('diffItemVersions (C10)', () => {
       after: 'doc.pdf (2 Ko)',
     })
     expect(diff).toContainEqual({
-      key: 'attachment:att-2',
+      key: 'attachment-add-1',
       label: 'Pièces jointes',
       kind: 'added',
       secret: false,
       after: 'photo.png (3 o)',
     })
+    // Clés stables par index : aucun id de pièce jointe sérialisé.
+    const serialized = JSON.stringify(diff)
+    expect(serialized).not.toContain('att-1')
+    expect(serialized).not.toContain('att-2')
 
     const removed = diffItemVersions(login({ attachments: [attachment()] }), login())
     expect(removed).toContainEqual({
-      key: 'attachment:att-1',
+      key: 'attachment-remove-0',
       label: 'Pièces jointes',
       kind: 'removed',
       secret: false,
       before: 'doc.pdf (1 Ko)',
     })
+    expect(JSON.stringify(removed)).not.toContain('att-1')
   })
 
   it('champs personnalisés : texte visible, type secret masqué, ajout', () => {

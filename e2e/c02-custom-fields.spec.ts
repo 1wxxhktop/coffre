@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addLogin, createVault, expandMoreOptions, newItemButton } from './helpers'
+import { addLogin, createVault, expandMoreOptions, newItemButton, showItems } from './helpers'
 
 /**
  * C02 — champs personnalisés supplémentaires : créer un champ couleur
@@ -62,4 +62,59 @@ test('couleur et référence : création, fiche et lien suivi', async ({ page })
   await expect(
     page.locator('.item-panel').getByRole('heading', { name: 'Compte cible' }),
   ).toBeVisible()
+})
+const PNG_PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=',
+  'base64',
+)
+
+/**
+ * C02 — champ fichier : pièce jointe existante de l’élément, champ
+ * fichier la sélectionnant dans l’éditeur, fiche rouverte, action du
+ * champ (aperçu) exercée avec succès.
+ */
+test('fichier : pièce existante choisie dans l’éditeur, aperçu depuis la fiche', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await createVault(page)
+
+  // Élément avec une pièce jointe existante (ajout puis enregistrement).
+  const panel = await addLogin(page, 'Élément avec pièce')
+  await panel.getByRole('button', { name: 'Modifier' }).click()
+  await expandMoreOptions(panel)
+  await panel.locator('input[type="file"].file-input-hidden').setInputFiles({
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: PNG_PIXEL,
+  })
+  await expect(panel.getByText('pixel.png')).toBeVisible()
+  await panel.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(panel.getByRole('button', { name: 'Aperçu de pixel.png' })).toBeVisible()
+
+  // Réédition : création du champ fichier sélectionnant cette pièce.
+  await panel.getByRole('button', { name: 'Modifier' }).click()
+  await expandMoreOptions(panel)
+  await panel.getByRole('button', { name: 'Ajouter un champ' }).click()
+  const fileField = panel.locator('.custom-field').first()
+  await fileField.getByLabel('Nom du champ personnalisé').fill('Justificatif')
+  await fileField.getByLabel('Type du champ personnalisé').selectOption('file')
+  await fileField.getByLabel('Valeur de Justificatif').selectOption({ label: 'pixel.png' })
+  await panel.getByRole('button', { name: 'Enregistrer' }).click()
+
+  // Réouverture de la fiche depuis la liste (accueil puis retour aux éléments).
+  await page.getByRole('button', { name: 'Tableau de bord' }).click()
+  await expect(page.locator('.item-panel')).toHaveCount(0)
+  await showItems(page)
+  await page.locator('.item-row').filter({ hasText: 'Élément avec pièce' }).first().click()
+  const reopened = page.locator('.item-panel')
+  await expect(reopened.getByRole('heading', { name: 'Élément avec pièce' })).toBeVisible()
+
+  // Action du champ fichier : bouton au nom de la pièce, aperçu ouvert.
+  const fileAction = reopened.getByRole('button', { name: 'pixel.png', exact: true })
+  await expect(fileAction).toBeVisible()
+  await fileAction.click()
+  const preview = page.getByRole('dialog', { name: 'pixel.png' })
+  await expect(preview).toBeVisible()
+  await expect(preview.locator('img.blob-preview')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
 })

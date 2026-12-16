@@ -129,6 +129,33 @@ describe('KDBX 4', () => {
     })
   })
 
+  it('C02 : à l’export KDBX, référence et fichier deviennent un placeholder, jamais l’id', async () => {
+    const bytes = await writeKdbx({
+      password: 'mot de passe KDBX',
+      items: [
+        login({
+          customFields: [
+            { id: 'f-ref', label: 'Compte lié', value: 'uuid-reference-secret-XYZ', type: 'reference' },
+            { id: 'f-file', label: 'Justificatif', value: 'att-secret-XYZ', type: 'file' },
+            { id: 'f-txt', label: 'Ville', value: 'Lyon', type: 'text' },
+          ],
+        }),
+      ],
+      vaultNames: new Map([['v1', 'Personnel']]),
+      databaseName: 'Test Coffre',
+      kdf: FAST_KDF,
+    })
+    const result = await readKdbx(bytes, 'mot de passe KDBX', 'v_import')
+    const imported = result.items[0]
+    const byLabel = (label: string) =>
+      imported.customFields.find((field) => field.label === label)
+    expect(byLabel('Compte lié')?.value).toBe('(valeur non exportée)')
+    expect(byLabel('Justificatif')?.value).toBe('(valeur non exportée)')
+    expect(byLabel('Ville')?.value).toBe('Lyon')
+    expect(JSON.stringify(imported.customFields)).not.toContain('uuid-reference-secret-XYZ')
+    expect(JSON.stringify(imported.customFields)).not.toContain('att-secret-XYZ')
+  })
+
   it('lit un fichier KeePassXC réel (KDBX 4, AES-KDF)', async () => {
     const bytes = Uint8Array.from(atob(fixtureBase64.trim()), (char) =>
       char.charCodeAt(0),

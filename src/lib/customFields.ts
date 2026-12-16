@@ -31,7 +31,14 @@ export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   file: 'Fichier',
 }
 
-/** Valeurs masquées à l’affichage, protégées à l’export et hors recherche. */
+/**
+ * Types dont la valeur est un secret : masquée en fiche, protégée à
+ * l’export KDBX et hors recherche. Les types 'reference' et 'file'
+ * n’en font pas partie : leurs identifiants ne sont jamais affichés
+ * (diff d’historique et dialogue de conflit par présence seulement,
+ * hors recherche, placeholder neutre à l’export KDBX), mais la fiche
+ * les rend comme un lien ou une action de pièce jointe.
+ */
 export function isSecretFieldType(type: CustomFieldType): boolean {
   return (
     type === 'hidden' ||
@@ -132,16 +139,19 @@ export interface ReferenceCandidate {
 
 /**
  * Cible d’une référence si elle existe dans le même coffre et hors
- * corbeille ; sinon `undefined` (référence brisée ou inter-coffres).
+ * corbeille ; sinon `undefined` (référence brisée, inter-coffres ou
+ * soi-même quand 'excludeId' est l’élément courant — une auto-référence
+ * importée s’affiche alors « Référence introuvable »).
  * L’identifiant brut ne doit jamais être affiché à sa place.
  */
 export function sameVaultReferenceTarget<T extends ReferenceCandidate>(
   value: string,
   items: readonly T[],
   vaultId: string,
+  excludeId?: string,
 ): T | undefined {
   const id = (value ?? '').trim()
-  if (!id) return undefined
+  if (!id || (excludeId !== undefined && id === excludeId)) return undefined
   return items.find(
     (candidate) => candidate.id === id && candidate.vaultId === vaultId && !candidate.deletedAt,
   )
