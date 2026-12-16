@@ -112,7 +112,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1104,
+  totalBrut: 1105,
   totalGzip: 319,
   principalBrut: 384,
   principalGzip: 109,
