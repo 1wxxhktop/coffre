@@ -808,7 +808,9 @@ export function ItemDialog({
     })
     if (!result.ok) {
       toast(
-        result.reason === 'limit'
+        result.reason === 'unsupported-type'
+          ? tt('Les éléments passkey ne peuvent pas être enregistrés comme modèles locaux.')
+          : result.reason === 'limit'
           ? tt(
               'Limite de {max} modèles locaux atteinte : supprimez un modèle dans Réglages → Modèles avant d’enregistrer un autre',
             ).replace('{max}', String(MAX_ITEM_TEMPLATES))
@@ -819,7 +821,7 @@ export function ItemDialog({
     }
     updateSettings({ itemTemplates: result.templates })
     setShowSaveTemplate(false)
-    toast(tt('Modèle enregistré sur cet appareil. Aucune valeur n’a été reprise.'), 'success')
+    toast(tt('Modèle enregistré sur cet appareil. Aucune valeur secrète n’a été reprise ; squelette, étiquettes et libellés sont conservés tels quels.'), 'success')
   }
   const save = async () => {
     if (!draft.title.trim()) {
@@ -1602,7 +1604,7 @@ export function ItemDialog({
         <Modal
           title={tt('Enregistrer comme modèle')}
           description={tt(
-            'Structure seule : type, étiquettes, champs personnalisés et squelette de note. Aucune valeur (mot de passe, TOTP, carte, champ) n’est reprise. Le modèle reste sur cet appareil, sans synchronisation.',
+            'Structure seule : type, étiquettes, champs personnalisés et squelette de note. Les valeurs secrètes (mot de passe, TOTP, carte, valeurs de champs) ne sont pas reprises ; le nom, les étiquettes, les libellés et le squelette de note sont conservés tels quels dans les réglages locaux de cet appareil — n’y mettez aucun secret. Le modèle reste sur cet appareil, sans synchronisation.',
           )}
           onClose={() => setShowSaveTemplate(false)}
           footer={(

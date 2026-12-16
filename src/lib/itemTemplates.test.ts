@@ -150,4 +150,12 @@ describe('modèles d’éléments locaux (C03)', () => {
     }
     expect(sanitizeItemTemplates(FACTORY_ITEM_TEMPLATES)).toEqual(FACTORY_ITEM_TEMPLATES)
   })
+
+  it('refuse un brouillon passkey comme modèle local', () => {
+    const draft = emptyDraft('passkey', 'v1')
+    expect(createItemTemplateFromDraft([], 'Passkey', draft, () => 'lt_pk')).toEqual({
+      ok: false,
+      reason: 'unsupported-type',
+    })
+  })
 })

@@ -52,7 +52,7 @@ export interface LocalItemTemplate {
 
 export type CreateItemTemplateResult =
   | { ok: true; template: LocalItemTemplate; templates: LocalItemTemplate[] }
-  | { ok: false; reason: 'invalid-name' | 'limit' }
+  | { ok: false; reason: 'invalid-name' | 'limit' | 'unsupported-type' }
 
 function cleanTags(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -141,6 +141,7 @@ export function createItemTemplateFromDraft(
 ): CreateItemTemplateResult {
   const cleanName = name.trim().slice(0, MAX_ITEM_TEMPLATE_NAME_LENGTH)
   if (!cleanName) return { ok: false, reason: 'invalid-name' }
+  if (draft.type === 'passkey') return { ok: false, reason: 'unsupported-type' }
   const current = sanitizeItemTemplates(models)
   if (current.length >= MAX_ITEM_TEMPLATES) return { ok: false, reason: 'limit' }
   const template: LocalItemTemplate = {
@@ -178,7 +179,16 @@ export function draftFromItemTemplate(
   template: LocalItemTemplate,
   vaultId: string,
 ): ItemDraft {
-  const clean = sanitizeItemTemplate(template) ?? template
+  const clean =
+    sanitizeItemTemplate(template) ??
+    ({
+      id: template.id,
+      name: 'Modèle',
+      type: isItemType(template.type) ? template.type : 'login',
+      tags: [],
+      customFields: [],
+      notesSkeleton: '',
+    } satisfies LocalItemTemplate)
   return {
     ...emptyDraft(clean.type, vaultId),
     tags: [...clean.tags],
