@@ -2362,7 +2362,8 @@ Le canal de signalement est public dans
 
 - **Contact** : avis de sécurité privés GitHub
   (`https://github.com/1wxxhktop/coffre/security/advisories/new`) ;
-- **Policy** : ce document ;
+- **Policy** : ce document ; page publique dédiée :
+  [POLITIQUE-SECURITE.md](POLITIQUE-SECURITE.md) ;
 - **Preferred-Languages** : français, anglais ;
 - **Expires** : 9 novembre 2027.
 

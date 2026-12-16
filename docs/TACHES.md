@@ -366,7 +366,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | O11 | Budgets de poids et de vitesse | P0 | 0.19.0 | S | Livré | #198 ; non publié. Temps mesurés en CI sans seuil bloquant |
 | O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
-| O06 | Politique de sécurité publique | P1 | 0.19 | S | À faire | — |
+| O06 | Politique de sécurité publique | P1 | 0.19 | S | Livré | #251 ; page `docs/POLITIQUE-SECURITE.md` publiée dans le dépôt, entrée au manifeste du site (O01, catégorie Sécurité) ; la publication GitHub Pages reste l’accord séparé O01 déjà noté |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | Livré | #228, #229, #233, #236 ; tranches 1 lecture, 2 édition, 3 écriture des pièces jointes et 4 historique (refactors mécaniques sans changement visible) ; reste : aucun, ItemDialog réduit à l’orchestration des quatre blocs extraits (les autres dialogues inline subsistent) |
 | O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
@@ -823,6 +823,61 @@ abandon sont testés.
 secrets que nécessaire dans le cache ; suggestions dans le clavier.
 
 ### Qualité et documentation
+
+#### O06 — Politique de sécurité publique
+
+**État des lieux** (vérifié le 15 décembre 2026 sur origin/main `635e4d5`, avant tout code) :
+
+- Aucune page publique dédiée n’existe : `docs/POLITIQUE-SECURITE.md` est absent et
+  le nom n’apparaît ni dans `docs/SECURITY.md`, ni dans `README.md`, ni dans
+  `site/site.json`, ni dans `CHANGELOG.md` (rouge ciblé : `docs:build` passe
+  sans la page, `site/dist/politique-securite.html` absent).
+- `docs/SECURITY.md` § 2.28 « Divulgation responsable » publie déjà tout le fond :
+  contact par avis de sécurité privés GitHub
+  (`https://github.com/1wxxhktop/coffre/security/advisories/new`), **Policy** : ce
+  document, **Preferred-Languages** : français, anglais, **Expires** : 9 novembre
+  2027, aucune prime financière proposée « encore », signalement avec version,
+  plateforme, étapes de reproduction et preuve de concept minimale « sans secret
+  réel ni donnée personnelle », échanges privés jusqu’à la publication d’un
+  correctif, fichier validé par `bun run lint`.
+- `public/.well-known/security.txt` dit la même chose en format machine
+  (`Expires: 2027-11-09T00:00:00Z`, `Preferred-Languages: fr, en`, Policy vers
+  `docs/SECURITY.md`) ; il est validé par `scripts/check-security-txt.mjs` via le lint.
+- `docs/VERSIONING.md` (version de référence 0.18.0) : une seule version produit
+  pour l’application web/PWA, la coque Tauri, l’extension, le CLI, l’agent SSH, le
+  FFI et les crates Rust (§ 1) ; la version mineure précédente « reste supportée
+  pour la lecture pendant au moins une release mineure » (§ 7). Aucun support de
+  correctif au-delà n’est écrit : la page ne doit pas en inventer.
+- `site/site.json` (O01) a déjà une catégorie « Sécurité » (`security-policy`,
+  `security`, `privacy`) et son générateur exige que tout document de `docs/`
+  soit inscrit au manifeste, sinon `bun run docs:build` échoue.
+- `README.md` a une section « Sécurité en bref » qui renvoie déjà à
+  `docs/SECURITY.md` : un lien y est donc possible sans créer de section.
+
+**À faire** : créer `docs/POLITIQUE-SECURITE.md` en réutilisant ces formulations
+sans en ajouter : portée (composants et versions selon `VERSIONING.md`), canal
+de signalement existant (aucun nouveau contact, adresse ou délai), langues et
+expiration reprises de `security.txt`, contenu d’un signalement utile (version,
+plateforme, reproduction, preuve de concept minimale, sans données réelles ni
+accès non autorisé à des systèmes tiers), absence de prime à ce jour, échanges
+privés jusqu’à la publication d’un correctif, renvois vers `SECURITY.md` (détail
+technique) et `security.txt`. Liens croisés : la page depuis `SECURITY.md` § 2.28
+(comme sa page publique dédiée) et depuis « Sécurité en bref » du `README.md` ;
+entrée au manifeste du site dans la catégorie Sécurité existante. `security.txt`
+n’est pas modifié (hors zone) : son champ Policy continue de pointer vers
+`docs/SECURITY.md`, le détail technique.
+
+**Fichiers** : `docs/POLITIQUE-SECURITE.md` (nouveau), `docs/SECURITY.md` (renvoi
+seulement), `site/site.json`, `README.md` (section Sécurité existante seulement),
+`CHANGELOG.md` (Non publié), cette fiche et la ligne § 4.
+
+**Terminé quand** `bun run docs:build` est vert (page présente dans le `dist`,
+liens et ancres vérifiés), `bun run lint` est vert, et chaque fait daté ou
+chiffré de la page se retrouve dans `SECURITY.md`, `VERSIONING.md` ou
+`security.txt`. En cas de doute, la formulation existante la plus sobre gagne
+et cette fiche le note : aucun engagement nouveau (délais, contacts, périmètre
+légal) au-delà des textes déjà publiés. La publication GitHub Pages reste
+l’accord séparé déjà noté sur la ligne O01.
 
 #### O13 — Découper `VaultProvider.tsx` et `background.ts`
 

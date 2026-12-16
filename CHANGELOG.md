@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Politique de sécurité publique (O06) : nouvelle page
+  `docs/POLITIQUE-SECURITE.md` qui reprend, sans engagement nouveau, le canal
+  déjà publié (avis de sécurité privés GitHub), les langues et l’expiration de
+  `public/.well-known/security.txt` (9 novembre 2027), l’absence de prime
+  financière à ce jour et les échanges privés jusqu’à la publication d’un
+  correctif ; portée et versions selon `docs/VERSIONING.md`. Renvois croisés
+  depuis `docs/SECURITY.md` (§ 2.28) et « Sécurité en bref » du `README.md`,
+  entrée au manifeste du site dans la catégorie Sécurité existante
+  (`security.txt` inchangé). Aucun changement de format.
+
 - Diff visuel dans l’historique des versions (C10) : sélectionner une
   version dans le dialogue d’historique affiche ses différences avec
   l’élément actuel — champs ajoutés, retirés et modifiés, regroupés par
@@ -18,6 +28,7 @@
   la seule porte d’écriture. Logique pure séparée de l’interface
   (`src/lib/historyDiff.ts`, testée en unitaire) ; format .coffre
   inchangé, les versions existent déjà.
+
 
 
 - Import direct Dashlane (E07) : l’export JSON déchiffré Dashlane est lu de

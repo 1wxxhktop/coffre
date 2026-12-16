@@ -23,6 +23,7 @@
     { "slug": "extension-audit-2026-11-15", "source": "docs/EXTENSION-AUDIT-2026-11-15.md" },
     { "slug": "fastmail-alias-etude", "source": "docs/FASTMAIL-ALIAS-ETUDE.md" },
     { "slug": "macos-autofill", "source": "docs/MACOS-AUTOFILL.md" },
+    { "slug": "politique-securite", "source": "docs/POLITIQUE-SECURITE.md", "label": "Politique de sécurité publique" },
     { "slug": "privacy", "source": "docs/PRIVACY.md", "label": "Confidentialité" },
     { "slug": "proton-pass", "source": "docs/PROTON-PASS.md" },
     { "slug": "qa-final", "source": "docs/QA-FINAL.md" },
@@ -38,7 +39,7 @@
   ],
   "categories": [
     { "label": "Prise en main", "pages": ["readme", "android", "stores"] },
-    { "label": "Sécurité", "pages": ["security-policy", "security", "privacy"] },
+    { "label": "Sécurité", "pages": ["politique-securite", "security-policy", "security", "privacy"] },
     { "label": "Accessibilité", "pages": ["accessibility", "accessibility-manual"] },
     { "label": "Versions", "pages": ["changelog", "versioning"] },
     {

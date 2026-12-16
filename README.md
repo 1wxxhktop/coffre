@@ -1707,7 +1707,8 @@ Le format complet et les garanties sont documentés dans
 - **Le projet n’a pas fait l’objet d’un audit de sécurité indépendant.**
 
 Le modèle de menace, les limites et les recommandations de déploiement sont
-détaillés dans [docs/SECURITY.md](docs/SECURITY.md).
+détaillés dans [docs/SECURITY.md](docs/SECURITY.md). La page publique de
+divulgation responsable est [docs/POLITIQUE-SECURITE.md](docs/POLITIQUE-SECURITE.md).
 
 ---
 
