@@ -152,7 +152,15 @@ export const EN_TEXT: Record<string, string> = {
     '3 rotating local backups · AES-256-GCM',
   'Suivre le système': 'Follow system',
   Sécurité: 'Security',
-  'Thème sombre, clair ou aligné sur le système.': 'Dark, light or system theme.',
+  'Thème, densité de la liste et taille du texte.':
+    'Theme, list density and text size.',
+  Densité: 'Density',
+  Confortable: 'Comfortable',
+  Compacte: 'Compact',
+  'Taille du texte': 'Text size',
+  Standard: 'Standard',
+  Grande: 'Large',
+  'Très grande': 'Extra large',
   'Trousseau du système': 'System keychain',
   'Déverrouillage rapide': 'Quick unlock',
   'Empreinte digitale ou biométrie de l’appareil.':

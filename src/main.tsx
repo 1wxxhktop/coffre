@@ -34,6 +34,9 @@ const initialTheme =
     : initialSettings.theme
 document.documentElement.dataset.theme = initialTheme
 document.documentElement.style.colorScheme = initialTheme
+// U12 : densité et taille du texte dès le premier rendu, comme le thème.
+document.documentElement.dataset.density = initialSettings.density
+document.documentElement.dataset.textSize = initialSettings.textSize
 
 // U26 : quand la langue enregistrée est l'anglais, son catalogue (chunk
 // séparé, précaché hors ligne par le service worker) est chargé avant le

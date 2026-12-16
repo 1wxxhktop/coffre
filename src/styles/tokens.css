@@ -14,14 +14,17 @@
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
 
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
-  --text-lg: 16px;
-  --text-xl: 20px;
-  --text-2xl: 28px;
+  /* U12 : échelle de texte bornée (1 / 1,125 / 1,25), appliquée aux
+     jetons ci-dessous ; 1 conserve exactement les tailles historiques. */
+  --text-scale: 1;
+  --text-xs: calc(12px * var(--text-scale));
+  --text-sm: calc(13px * var(--text-scale));
+  --text-md: calc(14px * var(--text-scale));
+  --text-lg: calc(16px * var(--text-scale));
+  --text-xl: calc(20px * var(--text-scale));
+  --text-2xl: calc(28px * var(--text-scale));
   /* Seule exception au plancher de 12 px : les surtitres en capitales. */
-  --text-overline: 11px;
+  --text-overline: calc(11px * var(--text-scale));
 
   --display-sm: clamp(22px, 2.4vw, 28px);
   --display-md: clamp(28px, 3.4vw, 38px);
@@ -42,6 +45,17 @@
   --space-8: 40px;
   --space-9: 48px;
   --space-10: 64px;
+
+  /* Densité de la liste (U12) ---------------------------------------- */
+  /* Valeurs confortables = affichage historique. Le minimum de ligne
+     reste à 44 px dans les deux densités : la compacte ne passe jamais
+     sous les minima tactiles garantis. */
+  --density-row-pad-y: var(--space-2);
+  --density-row-pad-x: var(--space-2);
+  --density-row-min-height: 44px;
+  --density-row-icon-size: 34px;
+  --density-list-gap: 2px;
+  --density-group-title-pad-y: var(--space-1);
 
   /* Rayons ----------------------------------------------------------- */
   --radius-sm: 6px;
@@ -227,4 +241,25 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Densité compacte (U12) : moins d'air vertical dans la liste seule.
+   Les contrôles (boutons, champs) gardent leurs minima actuels : seuls
+   l'espacement des lignes, leur écart et l'icône de ligne changent, et
+   la hauteur minimale de ligne reste à 44 px. */
+:root[data-density='compact'] {
+  --density-row-pad-y: var(--space-1);
+  --density-row-icon-size: 30px;
+  --density-list-gap: 0px;
+  --density-group-title-pad-y: 0px;
+}
+
+/* Tailles de texte (U12) : trois pas bornés, jamais de débordement
+   forcé — les listes tronquent ou enveloppent déjà (min-width: 0). */
+:root[data-text-size='large'] {
+  --text-scale: 1.125;
+}
+
+:root[data-text-size='xlarge'] {
+  --text-scale: 1.25;
 }
