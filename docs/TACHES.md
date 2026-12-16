@@ -249,7 +249,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | P22 | Liste complète des suffixes publics | P1 | 0.19.0 | S | Livré | #250 ; non publié. PSL complète datée embarquée (10 600 règles, générée le 2026-12-15, MPL-2.0 NOTICE §12) + algorithme normal/joker/exception identique TS/Rust et extension ESM, vecteurs communs ; chunk paresseux chargé dans l'app, le service worker, le popup et les options, repli réduit synchrone (57 règles) réservé à l'affichage avant chargement et au content script IIFE (revérifié par le service worker) ; validations RP-ID et clés d'exclusion persistées dépendantes de la liste complète (refus nommé si le chargement échoue). Reste : régénérer le jeu à chaque release (scripts/update-public-suffix-list.mjs) ; recette mainteneur extension réelle non vérifiée ici (headless uniquement) |
 | P06 | Santé des passkeys | P2 | 0.19 | S | À faire | « Passkey disponible » livré ; reste la liste des passkeys |
 | P13 | Journal d’audit à chaîne de hachage | P2 | 0.20 | M | À faire | — |
-| P17 | Prudence quand le navigateur est piloté | P2 | 0.20 | M | À faire | — |
+| P17 | Prudence quand le navigateur est piloté | P2 | 0.20 | M | À faire | Étude livrée par #257 (`docs/P17-ETUDE-NAVIGATEUR-PILOTE.md`), recommandation No-go (abandon du mécanisme conditionnel) ; reste : décision du mainteneur (seule elle clôt la tâche) |
 | P21 | Alerte « code 2FA et mot de passe au même endroit » | P2 | 0.20 | S | Livré | #242 ; non publié. Option désactivée par défaut, bandeau dans la fiche, déplacement du seul code 2FA vers un autre coffre du même fichier (confirmation source/cible sans le secret, retrait réversible par l’historique source) ; l’extension retrouve le code déplacé par domaine. Reste : remplissage combiné mot de passe + code depuis deux éléments en une seule action |
 | P01 | CXP import/export | P0 | — | L | Bloqué | Spécification instable |
 | P07 | Audit externe | P0 | — | XL | Bloqué | Périmètre prêt (#111) ; budget à décider |
@@ -642,6 +642,22 @@ dire honnêtement lesquels se contournent ; si le pilotage est détecté, exiger
 accord dans l’application avant tout remplissage.
 
 **Accord** : étude courte d’abord. Abandonner si les signaux ne valent rien.
+
+**Étude livrée par #257.** [P17-ETUDE-NAVIGATEUR-PILOTE.md](P17-ETUDE-NAVIGATEUR-PILOTE.md) :
+inventaire honnête des signaux accessibles à une extension MV3
+(`navigator.webdriver`, traces CDP côté page et côté extension,
+artefacts d’injection Playwright/Puppeteer/Selenium, `isTrusted` et
+`userActivation`, focus/visibilité, temps/réactivité et empreinte
+d’exécution, signaux indisponibles par conception), chacun classé
+détectable ou non, contournable comment, avec ses faux positifs
+(accessibilité, lecteurs d’écran, autres gestionnaires) ; bornes déjà
+fournies par la correspondance de domaine et par WebAuthn (§3 de l’étude).
+**Recommandation : No-go** — abandonner le mécanisme « accord dans
+l’application avant remplissage si pilotage détecté », aucun signal fort
+n’étant disponible (§5.1 de l’étude, conditions exactes de réouverture
+au §5.2). La ligne §4 reste **À faire** avec pour reste exact la décision
+du mainteneur : seule cette décision clôt la tâche — l’étude ne passe pas
+la ligne à « Livré ».
 
 ### Piste C — Vitesse des gestes
 
