@@ -524,6 +524,89 @@ le réordonnancement au clavier fonctionne, l’ordre survit au
 verrouillage / déverrouillage, et corbeille / éléments supprimés sont
 filtrés — sans changement de format au-delà du champ optionnel prouvé
 ci-dessus.
+#### C02 — Champs personnalisés supplémentaires (couleur, référence, fichier)
+
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main 09fd77c,
+avant tout code) :
+
+- 17 types dans `CUSTOM_FIELD_TYPES` (`src/lib/types.ts:44`) ; aucun type
+  couleur, référence ni fichier. Le schéma tolérant
+  (`customFieldSchema`, `src/lib/vault.ts:668`) lit un type inconnu
+  comme `text` en gardant la valeur, et le nettoyage à l’enregistrement
+  (`cleanDraft`, `src/lib/vault.ts:2583`) fait de même : c’est le
+  mécanisme de dégradation d’un ancien binaire devant un nouveau type,
+  déjà prouvé par le test « type inconnu » de `vault.test.ts`.
+- Éditeur : `CustomFieldInput` (`ItemEditForm.tsx`) rend un contrôle par
+  type et signale les valeurs inhabituelles sans bloquer l’enregistrement.
+- Fiche : `ItemDetails.tsx` rend une ligne par champ, avec copie et
+  masquage selon `isSecretFieldType` ; le pattern d’ouverture d’un
+  élément lié existe (`relatedItems`, `onOpenItem`).
+- Diff d’historique C10 (`historyDiff.ts`) : les champs personnalisés se
+  comparent par id, libellé et type inclus ; une valeur non secrète
+  s’affiche avant/après, une valeur secrète seulement en présence.
+- Pièces jointes : métadonnées par élément (`AttachmentMeta`, id/nom/
+  taille) dans le brouillon comme dans la fiche, aperçu et téléchargement
+  existants. Le modèle se prête donc à un champ « fichier » par
+  référence à une pièce jointe du même élément, sans stocker de contenu.
+
+**Choix**
+
+- `color` : valeur hex normalisée `#rrggbb` (3 ou 6 chiffres acceptés à
+  la saisie, `#` optionnel, sortie minuscule à 6 chiffres). Hex invalide
+  = valeur vide au nettoyage du schéma comme à l’enregistrement, refus
+  nommé dans l’éditeur ; jamais de couleur arbitraire stockée. Éditeur =
+  sélecteur de couleur + champ hex synchronisés ; fiche = échantillon
+  (swatch) et valeur hex lisible, copie du code normalisé.
+- `reference` : valeur = id d’un autre élément du **même coffre**, choisi
+  dans un sélecteur filtré par une recherche simple sur les titres du
+  coffre (hors corbeille, hors soi-même). Le sélecteur ne propose que le
+  même coffre : une référence inter-coffres ne peut pas être saisie et
+  est signalée nommément si elle arrive d’un import. En fiche, lien vers
+  l’élément via le pattern existant des éléments associés ; cible
+  supprimée, en corbeille ou introuvable = « Référence introuvable »,
+  jamais l’id brut. Dans le diff d’historique, comparaison par présence
+  seulement (aucun uuid affiché).
+- `file` : valeur = id d’une pièce jointe **du même élément**, choisie
+  parmi les siennes dans l’éditeur (aucune pièce jointe sur un élément
+  neuf tant qu’il n’est pas enregistré, comme l’édition de pièces
+  jointes elle-même). En fiche, bouton au nom de la pièce jointe ouvrant
+  l’aperçu existant (repli téléchargement) ; pièce jointe retirée =
+  « Pièce jointe introuvable ». Diff : présence seulement, aucun id.
+  Aucun contenu de fichier n’est stocké par le champ.
+
+**Compatibilité** : format v4 inchangé, aucun champ obligatoire, aucune
+dépendance. Un ancien binaire lit les trois nouveaux types comme `text`
+avec la valeur préservée (même transform tolérant que le type
+`signature` du test existant) : une couleur reste un hex lisible, une
+référence montre un id technique en texte — perte bornée au rendu, pas
+aux données. La couleur s’affiche en hex dans le diff ; référence et
+fichier n’y exposent que leur présence.
+
+**Fichiers** : `src/lib/types.ts`, `src/lib/customFields.ts` (libellés,
+validation, normalisation, résolution même coffre et même élément),
+`src/lib/vault.ts` (schéma + nettoyage), `src/components/ItemEditForm.tsx`,
+`src/components/ItemDetails.tsx` (+ `referenceItems` passé par
+`ItemDialog.tsx`), `src/lib/historyDiff.ts`,
+`src/components/ConflictResolutionDialog.tsx` (masquage des ids de
+référence comme celui de l’historique), `src/lib/vaultSearch.ts` (les ids
+ne sont pas indexés), `src/lib/i18n-text-en.ts`, `src/styles/item.css`,
+tests unitaires et `e2e/c02-custom-fields.spec.ts`, `CHANGELOG.md`,
+cette fiche et la ligne du § 4.
+
+**Tests** : rouge d’abord (types absents). Unitaires : validation et
+normalisation couleur (hex invalide → vide), référence même coffre /
+inter-coffres / brisée, fichier parmi les pièces de l’élément, schéma
+(dégradation ancien type avec valeur préservée, nettoyage couleur),
+diff sans uuid (référence et fichier par présence, couleur en hex).
+E2E headless : créer un champ couleur et un champ référence, rouvrir la
+fiche, suivre la référence.
+
+**Terminé quand** les trois types se créent dans l’éditeur, s’affichent
+en fiche (swatch + hex ; lien ouvrant la cible ; pièce jointe du même
+élément), les références brisées s’affichent sans id brut, le diff
+n’expose aucun uuid, et un ancien schéma retombe en texte sans perdre
+les valeurs.
+
 ### Piste R — Remplissage
 
 #### P16 — Menu de l’extension protégé du détournement de clic

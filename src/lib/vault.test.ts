@@ -501,6 +501,52 @@ describe('champs personnalisés', () => {
       { id: 'f_x', label: 'Signature', value: 'abc', type: 'text' },
     ])
   })
+
+  it('C02 : les types couleur, référence et fichier sont lus par le schéma', () => {
+    const { vaultId: _vaultId, ...content } = emptyDraft('login', 'v_test')
+    const parsed = parseItemContent({
+      ...content,
+      title: 'Nouveaux types',
+      customFields: [
+        { id: 'f_col', label: 'Teinte', value: '#12AB34', type: 'color' },
+        { id: 'f_ref', label: 'Compte lié', value: ' item_cible ', type: 'reference' },
+        { id: 'f_file', label: 'Justificatif', value: ' att_piece ', type: 'file' },
+      ],
+    })
+    expect(parsed.customFields).toEqual([
+      { id: 'f_col', label: 'Teinte', value: '#12ab34', type: 'color' },
+      { id: 'f_ref', label: 'Compte lié', value: 'item_cible', type: 'reference' },
+      { id: 'f_file', label: 'Justificatif', value: 'att_piece', type: 'file' },
+    ])
+  })
+
+  it('C02 : un hex invalide est vidé par le schéma, jamais stocké tel quel', () => {
+    const { vaultId: _vaultId, ...content } = emptyDraft('login', 'v_test')
+    for (const bad of ['rouge', '#12345', '#gggggg', 'rgb(1,2,3)']) {
+      const parsed = parseItemContent({
+        ...content,
+        title: 'Couleur invalide',
+        customFields: [{ id: 'f_col', label: 'Teinte', value: bad, type: 'color' }],
+      })
+      expect(parsed.customFields).toEqual([
+        { id: 'f_col', label: 'Teinte', value: '', type: 'color' },
+      ])
+    }
+  })
+
+  it('C02 : un type futur inconnu retombe en texte en gardant la valeur', () => {
+    const { vaultId: _vaultId, ...content } = emptyDraft('login', 'v_test')
+    const parsed = parseItemContent({
+      ...content,
+      title: 'Lu par un ancien binaire',
+      customFields: [
+        { id: 'f_future', label: 'Teinte', value: '#12ab34', type: 'future-type' },
+      ],
+    })
+    expect(parsed.customFields).toEqual([
+      { id: 'f_future', label: 'Teinte', value: '#12ab34', type: 'text' },
+    ])
+  })
 })
 
 describe('pièces jointes', () => {
