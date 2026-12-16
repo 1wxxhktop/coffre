@@ -132,6 +132,7 @@ function isSensitiveCustomField(field: {
   // L'IBAN est masqué comme le champ iban d'un compte bancaire, même s'il
   // n'est pas dans isSecretFieldType ; une URL à identifiants non plus.
   if (type === 'iban') return true
+  if (type === 'reference' || type === 'file') return true
   return typeof field.value === 'string' && hasUrlCredentials(field.value)
 }
 

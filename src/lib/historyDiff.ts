@@ -314,6 +314,8 @@ function isSecretCustomField(field: CustomField): boolean {
   // recoveryCode… restent masqués même en type texte).
   return (
     isSecretFieldType(field.type) ||
+    field.type === 'reference' ||
+    field.type === 'file' ||
     field.type === 'iban' ||
     (typeof field.label === 'string' && SENSITIVE_KEY.test(field.label))
   )

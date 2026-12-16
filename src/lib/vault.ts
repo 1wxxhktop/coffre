@@ -19,7 +19,7 @@
  * jamais les éléments.
  */
 
-import { normalizeCustomFieldValue } from './customFields'
+import { normalizeCustomFieldValue, normalizeColorValue } from './customFields'
 import {
   CryptoError,
   deriveMasterKey,
@@ -668,6 +668,16 @@ const customFieldSchema = z.object({
     .transform((type): CustomFieldType => (isCustomFieldType(type) ? type : 'text')),
   expiresAt: z.string().max(40).optional(),
 })
+  // C02 : nettoyage au schéma des nouveaux types. Une couleur invalide
+  // devient vide (jamais de couleur arbitraire stockée) ; référence et
+  // fichier sont des identifiants sobres. Les autres types sont inchangés.
+  .transform((field) => {
+    if (field.type === 'color') return { ...field, value: normalizeColorValue(field.value) }
+    if (field.type === 'reference' || field.type === 'file') {
+      return { ...field, value: field.value.trim().slice(0, 80) }
+    }
+    return field
+  })
 
 const attachmentMetaSchema = z.object({
   id: z.string().min(1).max(80),

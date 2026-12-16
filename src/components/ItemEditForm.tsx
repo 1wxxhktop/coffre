@@ -52,6 +52,9 @@ import {
   isCustomFieldValueValid,
   isMonospaceFieldType,
   isSecretFieldType,
+  normalizeColorValue,
+  sameVaultReferenceTarget,
+  type ReferenceCandidate,
 } from '../lib/customFields'
 import {
   CUSTOM_FIELD_PRESET_GROUPS,
@@ -208,6 +211,13 @@ export function ItemEditForm({
 }: ItemEditFormProps) {
   const { tt } = useI18n()
   const { settings } = useSettings()
+  // C02 : candidats d’une référence — même coffre, hors corbeille, hors soi-même.
+  const referenceCandidates = items.filter(
+    (candidate) =>
+      candidate.vaultId === draft.vaultId &&
+      !candidate.deletedAt &&
+      candidate.id !== draft.id,
+  )
 
   const titleField = (
     <label className="field field--full">
@@ -1573,6 +1583,9 @@ export function ItemEditForm({
                 </select>
                 <CustomFieldInput
                   field={field}
+                  vaultId={draft.vaultId}
+                  referenceItems={referenceCandidates}
+                  attachments={draft.attachments ?? []}
                   onChange={(value) => updateCustomField(field.id, { value })}
                   onGeneratePassword={
                     field.type === 'password'
@@ -1745,18 +1758,47 @@ export function ItemEditForm({
 /** Saisie d’une valeur de champ personnalisé, adaptée à son type. */
 function CustomFieldInput({
   field,
+  vaultId,
+  referenceItems,
+  attachments,
   onChange,
   onGeneratePassword,
 }: {
   field: CustomField
+  /** Coffre de l’élément édité (C02 : références limitées à ce coffre). */
+  vaultId: string
+  referenceItems: Array<ReferenceCandidate & { title: string }>
+  attachments: AttachmentMeta[]
   onChange: (value: string) => void
   onGeneratePassword?: () => void
 }) {
   const { tt } = useI18n()
   const { settings } = useSettings()
   const [visible, setVisible] = useState(false)
+  const [referenceSearch, setReferenceSearch] = useState('')
   const label = `${tt('Valeur de')} ${field.label || tt('champ')}`
-  const invalid = !isCustomFieldValueValid(field.type, field.value)
+  const referenceTarget =
+    field.type === 'reference'
+      ? sameVaultReferenceTarget(field.value, referenceItems, vaultId)
+      : undefined
+  const invalid =
+    field.type === 'reference'
+      ? Boolean(field.value.trim()) && !referenceTarget
+      : field.type === 'file'
+        ? Boolean(field.value.trim()) &&
+          !attachments.some((attachment) => attachment.id === field.value.trim())
+        : !isCustomFieldValueValid(field.type, field.value)
+  const invalidMessage =
+    field.type === 'color'
+      ? tt('Couleur invalide : utilisez un code hexadécimal comme #336699.')
+      : field.type === 'reference'
+        ? tt('Référence invalide : choisissez un élément du même coffre.')
+        : field.type === 'file'
+          ? tt('Pièce jointe introuvable dans cet élément.')
+          : tt('Valeur inhabituelle pour ce type de champ.')
+  const filteredReferences = referenceItems.filter((candidate) =>
+    candidate.title.toLowerCase().includes(referenceSearch.trim().toLowerCase()),
+  )
 
   const formatValue = (value: string): string => {
     if (field.type === 'iban') {
@@ -1777,7 +1819,88 @@ function CustomFieldInput({
   }
 
   let control: ReactNode
-  if (field.type === 'multiline') {
+  if (field.type === 'color') {
+    const normalized = normalizeColorValue(field.value)
+    control = (
+      <span className="custom-field__color">
+        <input
+          type="color"
+          className="input custom-field__color-picker"
+          value={normalized || '#000000'}
+          onChange={(event) => onChange(event.target.value)}
+          aria-label={`${tt('Sélecteur de couleur')} — ${field.label || tt('champ')}`}
+        />
+        <input
+          className="input input--mono custom-field__value"
+          type="text"
+          value={field.value}
+          onChange={(event) => onChange(event.target.value)}
+          maxLength={7}
+          placeholder="#336699"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={label}
+        />
+      </span>
+    )
+  } else if (field.type === 'reference') {
+    control = (
+      <span className="custom-field__reference">
+        <input
+          className="input custom-field__value"
+          type="search"
+          value={referenceSearch}
+          onChange={(event) => setReferenceSearch(event.target.value)}
+          placeholder={tt('Rechercher un élément…')}
+          autoComplete="off"
+          aria-label={tt('Rechercher un élément du coffre')}
+        />
+        <select
+          className="input custom-field__value"
+          value={field.value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-label={label}
+        >
+          <option value="">{tt('Aucun élément')}</option>
+          {field.value && !referenceTarget && (
+            <option value={field.value}>{tt('Référence introuvable')}</option>
+          )}
+          {filteredReferences.map((candidate) => (
+            <option key={candidate.id} value={candidate.id}>
+              {candidate.title}
+            </option>
+          ))}
+        </select>
+      </span>
+    )
+  } else if (field.type === 'file') {
+    control = (
+      <span className="custom-field__reference">
+        <select
+          className="input custom-field__value"
+          value={field.value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-label={label}
+        >
+          <option value="">{tt('Aucune pièce jointe')}</option>
+          {field.value &&
+            !attachments.some((attachment) => attachment.id === field.value.trim()) && (
+              <option value={field.value}>{tt('Pièce jointe introuvable')}</option>
+            )}
+          {attachments.map((attachment) => (
+            <option key={attachment.id} value={attachment.id}>
+              {attachment.name}
+            </option>
+          ))}
+        </select>
+        {attachments.length === 0 && (
+          <span className="field__hint">
+            {tt('Ajoutez d’abord une pièce jointe à cet élément, puis choisissez-la ici.')}
+          </span>
+        )}
+      </span>
+    )
+  } else if (field.type === 'multiline') {
     control = (
       <textarea
         className="input textarea custom-field__value"
@@ -1897,9 +2020,7 @@ function CustomFieldInput({
     <span className="custom-field__input">
       {control}
       {invalid && (
-        <span className="field__hint field__hint--error">
-          {tt('Valeur inhabituelle pour ce type de champ.')}
-        </span>
+        <span className="field__hint field__hint--error">{invalidMessage}</span>
       )}
     </span>
   )

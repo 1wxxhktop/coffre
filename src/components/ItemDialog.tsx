@@ -1503,6 +1503,7 @@ export function ItemDialog({
                 hasPasskeyForItem={hasPasskeyForItem}
                 passkeyAssociation={passkeyAssociation}
                 relatedItems={relatedItems}
+                referenceItems={items}
                 onAssociate={() => openRelatedPicker('detail')}
                 canAssociate={!trashed && vault?.role !== 'read'}
                 onGeneratePassword={() => setGeneratorTarget('item')}
