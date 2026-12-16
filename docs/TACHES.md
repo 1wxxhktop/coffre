@@ -368,7 +368,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O01 | Site docs | P1 | 0.19 | M | Livré | #234 ; site statique généré depuis docs/ (`bun run docs:build`, sans dépendance), publication GitHub Pages (workflow manuel) en attente d’accord du mainteneur |
 | O06 | Politique de sécurité publique | P1 | 0.19 | S | Livré | #251 ; page `docs/POLITIQUE-SECURITE.md` publiée dans le dépôt, entrée au manifeste du site (O01, catégorie Sécurité) ; la publication GitHub Pages reste l’accord séparé O01 déjà noté |
 | O12 | Découper `ItemDialog.tsx` | P1 | 0.20 | L | Livré | #228, #229, #233, #236 ; tranches 1 lecture, 2 édition, 3 écriture des pièces jointes et 4 historique (refactors mécaniques sans changement visible) ; reste : aucun, ItemDialog réduit à l’orchestration des quatre blocs extraits (les autres dialogues inline subsistent) |
-| O03 | Diagnostics opt-in | P2 | 0.19 | M | À faire | — |
+| O03 | Diagnostics opt-in | P2 | 0.19 | M | Livré | #260 ; non publié. Bascule « Activer les diagnostics locaux » désactivée par défaut (réglage applicatif local, migration absent = off), instantané JSON généré à la demande par un builder pur à allowlist stricte (version, plateforme, format, compteurs bornés, présences récupération/PRF/intégrité) et téléchargé localement, aucun réseau ; aucun journal d’erreurs borné n’existe en mémoire, `recentErrors` reste donc vide et nommé absent dans la fiche. Reste : recette visuelle mainteneur (section Sécurité des réglages) |
 | O13 | Découper `VaultProvider.tsx` et `background.ts` | P2 | 0.20 | L | À faire | — |
 | O02 | Page statut | P2 | — | S | Plus tard | — |
 | O04 | Déploiement progressif | P2 | — | M | Plus tard | — |
@@ -1070,6 +1070,50 @@ et cette fiche le note : aucun engagement nouveau (délais, contacts, périmètr
 légal) au-delà des textes déjà publiés. La publication GitHub Pages reste
 l’accord séparé déjà noté sur la ligne O01.
 
+#### O03 — Diagnostics opt-in locaux
+
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main `f98564c`, avant tout code) :
+
+- Aucun diagnostic n’existe : `grep -ri diagnostic src e2e` ne renvoie rien,
+  aucun réglage `diagnosticsEnabled` dans `src/lib/types.ts`/`settings.ts` et
+  aucun instantané exportable (rouge ciblé : tests unitaires O03 en échec —
+  module `src/lib/diagnostics.ts` absent, réglage relu `undefined`).
+- Politique actuelle : aucune télémétrie, aucun envoi du contenu du coffre
+  (`docs/SECURITY.md` § 1 et § 2.13 : « aucune télémétrie ») ; les réglages
+  applicatifs vivent dans `localStorage` (`coffre:settings:v1`, schéma relu et
+  borné dans `src/lib/settings.ts`), jamais dans le fichier `.coffre`.
+- Aucun journal d’erreurs récentes borné n’existe en mémoire : seuls des
+  états d’erreur locaux par composant (`useState<string | null>`) existent.
+  `recentErrors` est donc absent de la collecte (le builder sait borner
+  code + horodatage si une source bornée apparaît, mais rien ne l’alimente).
+- Disponibles sans secret au moment de l’export : version d’application
+  (`__APP_VERSION__`), plateforme déduite de l’agent utilisateur, version de
+  format du fichier ouvert, compteurs (coffres, éléments, corbeille, pièces
+  jointes et taille totale des pièces jointes) et présence de l’enveloppe de
+  récupération, de l’enrôlement PRF et de l’intégrité — jamais de titres,
+  d’identifiants, d’URL, de noms de fichiers, de chemins ni de messages.
+
+**À faire** : bascule explicite « Activer les diagnostics locaux » (désactivée
+par défaut, persistée dans les réglages applicatifs seulement) dans la section
+Sécurité des réglages ; quand elle est active, bouton « Générer l’instantané »
+qui télécharge un JSON local construit par un builder pur à allowlist stricte
+(`src/lib/diagnostics.ts`) alimenté par une collecte mince et explicite.
+Aucun envoi réseau dans aucun cas, aucun changement de format `.coffre`,
+aucune dépendance nouvelle. `SECURITY.md` documente la sous-section
+diagnostics en gardant la politique « aucune télémétrie » vraie par défaut.
+
+**Fichiers** : `src/lib/diagnostics.ts` (+ test de non-fuite),
+`src/lib/settings.ts`, `src/lib/types.ts`, `src/components/SettingsDialog.tsx`
+(section Sécurité existante ; aucune modification de `VaultApp.tsx`, le
+dialogue lit déjà coffres/éléments/fichier via `useVault()`),
+`src/lib/i18n-text-en.ts`, `docs/SECURITY.md`, `CHANGELOG.md`, `e2e/diagnostics.spec.ts`,
+cette fiche et la ligne § 4.
+
+**Terminé quand** la bascule vaut `false` par défaut (migration d’un ancien
+réglage absent) et l’instantané généré depuis des fixtures piégées (titres,
+secrets, URL, noms de fichiers, chemins, messages dans les entrées) ne
+contient aucun d’eux en `JSON.stringify`, prouvé en unitaire et en e2e
+headless (téléchargement parsé et asserté).
 #### O13 — Découper `VaultProvider.tsx` et `background.ts`
 
 **À faire** : séparer par domaine, sans changement de comportement. Ces fichiers

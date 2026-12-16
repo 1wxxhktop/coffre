@@ -951,6 +951,16 @@ export const EN_TEXT: Record<string, string> = {
     'When this option is on, the detail view of a login carrying both a password and a TOTP secret shows an explicit warning and offers to move only the 2FA code to another vault in the same file. The move is confirmed before it runs, never shows the secret, and removing it from the source stays reversible from the source item history. The security score calculation does not change.',
   'Désactivé par défaut. Aucun signalement n’est affiché tant que l’option est éteinte.':
     'Off by default. Nothing is flagged while the option is off.',
+  'Diagnostics locaux': 'Local diagnostics',
+  'Instantané local à la demande, sans aucun envoi.':
+    'On-demand local snapshot, never sent anywhere.',
+  'Activer les diagnostics locaux': 'Enable local diagnostics',
+  'Quand cette option est activée, le bouton ci-dessous génère un fichier JSON téléchargé localement sur votre appareil. Il ne contient qu’une liste fixe de champs non sensibles : version de l’application, plateforme, version du format du coffre ouvert, nombre de coffres, d’éléments, d’éléments en corbeille et de pièces jointes avec leur taille totale, et la seule présence de la phrase de récupération, de la clé de sécurité et de l’intégrité du fichier. Jamais de titres, d’identifiants, d’URL, de noms de fichiers, de chemins, de mots de passe ni de messages d’erreur. Aucun journal d’erreurs n’est joint : l’application n’en conserve pas en mémoire. Rien n’est envoyé sur le réseau, dans aucun cas.':
+    'When this option is on, the button below generates a JSON file downloaded locally on your device. It contains only a fixed list of non-sensitive fields: application version, platform, vault format version of the open vault, counts of vaults, items, trashed items and attachments with their total size, and only the presence of the recovery phrase, the security key and file integrity. Never titles, usernames, URLs, file names, paths, passwords or error messages. No error log is attached: the application keeps none in memory. Nothing is sent over the network, in any case.',
+  'Générer l’instantané': 'Generate snapshot',
+  'Désactivé par défaut. L’instantané n’est généré que lorsque vous cliquez sur le bouton, et il n’est jamais envoyé.':
+    'Off by default. The snapshot is generated only when you click the button, and it is never sent.',
+  'Instantané de diagnostic téléchargé': 'Diagnostics snapshot downloaded',
   'Cette connexion conserve son mot de passe et le secret de son code 2FA dans le même élément : qui obtient ce coffre obtient les deux facteurs.':
     'This login keeps its password and its 2FA code secret in the same item: whoever gets this vault gets both factors.',
   'Déplacer le code 2FA vers un autre coffre': 'Move the 2FA code to another vault',
