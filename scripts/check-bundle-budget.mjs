@@ -85,6 +85,9 @@
  * Correctif C10 du 15 décembre 2026 : diff visuel d’historique (total
  * premier écran brut mesuré 1 126 764 o en CI run 49550270748) —
  * totalBrut relevé à 1101 Kio (1 127 424 o) au plus juste au-dessus.
+ * Correctif C12 du 16 décembre 2026 : modèles de générateur par site
+ * (mesures CI run 49695539714 : total brut 1 129 884 o, principal
+ * 392 824 o / 110 672 o gzip) — seuils à 1104/384/109 Kio au plus juste.
  *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
@@ -105,10 +108,10 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1101,
+  totalBrut: 1104,
   totalGzip: 318,
-  principalBrut: 377,
-  principalGzip: 106,
+  principalBrut: 384,
+  principalGzip: 109,
 }
 
 const KIB = 1024
