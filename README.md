@@ -731,6 +731,14 @@ avec ses champs structurés et ses champs personnalisés, et conserve la référ
 `templateId`. Les champs marqués `fillable` sont proposés dans l’onglet
 **Modèles** du menu de l’extension et remplis par rapprochement de libellé.
 
+À côté des modèles personnalisés chiffrés, des **modèles locaux** servent à
+pré-remplir le formulaire de création : le sélecteur « Modèle » du dialogue
+Nouvel élément propose trois modèles livrés et les vôtres. « Créer un modèle
+local » y enregistre la structure courante (type, étiquettes, définitions de
+champs personnalisés, squelette de note) — jamais aucune valeur. Les modèles
+locaux vivent dans les réglages de l’appareil, ne sont pas synchronisés et
+se gèrent dans **Réglages → Modèles** (section « Modèles locaux de cet
+appareil »).
 ### Coffre de fichiers chiffrés en flux
 
 Les documents volumineux sont stockés hors du fichier `.coffre`, dans

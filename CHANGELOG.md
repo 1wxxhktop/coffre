@@ -2,6 +2,22 @@
 
 ## Non publié
 
+- Modèles d’éléments locaux (C03) : dans le dialogue de création, un
+  sélecteur « Modèle » propose avec les types trois modèles livrés (note de
+  réunion, compte de développement, abonnement logiciel) et les modèles de
+  l’utilisateur ; le modèle choisi pré-remplit le formulaire (type,
+  étiquettes, définitions de champs personnalisés aux valeurs vides,
+  squelette de note). Depuis ce même formulaire, « Créer un modèle local »
+  enregistre la structure courante sous un nom : type, étiquettes,
+  définitions de champs et squelette de note seulement — aucune valeur
+  n’est reprise (ni mot de passe, ni TOTP, ni numéro de carte, ni valeur de
+  champ), par construction à la sauvegarde comme au nettoyage du schéma.
+  Les modèles se gèrent (lister, supprimer) dans Réglages → Modèles, dans
+  une section « locaux » distincte des modèles chiffrés. Ils vivent dans
+  les réglages applicatifs de l’appareil (schéma étendu, absent = aucun
+  modèle ; 100 modèles, nom ≤ 80 caractères), ne sont jamais synchronisés
+  et ne changent pas le format .coffre : l’élément créé est un élément
+  normal du coffre courant, y compris partagé en écriture.
 - Champs personnalisés supplémentaires (C02) : trois nouveaux types dans
   l’éditeur et la fiche — couleur (code hexadécimal normalisé `#rrggbb`,
   sélecteur de couleur et champ hex synchronisés, échantillon et code en
