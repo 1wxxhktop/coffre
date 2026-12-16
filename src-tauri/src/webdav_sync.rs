@@ -202,6 +202,31 @@ pub async fn webdav_put(
         .map(|value| value.to_string()))
 }
 
+/// Provisionne la collection distante du coffre : MKCOL Coffre/ puis
+/// Coffre/<file_id>/ (dans cet ordre, le parent doit exister pour
+/// l'enfant sur les serveurs stricts comme Nextcloud/SabreDAV).
+/// Réutilise ensure_collection : 405 (déjà là) est un succès, tout
+/// autre échec est nommé par status_error, sans jamais journaliser
+/// les identifiants. Aucun PUT n'est tenté tant que cette commande
+/// n'a pas réussi, donc aucun manifeste n'atterrit dans un dossier
+/// absent (409) ni n'écrase quoi que ce soit.
+#[tauri::command]
+pub async fn webdav_prepare(
+    url: String,
+    username: String,
+    password: String,
+    file_id: String,
+) -> Result<(), String> {
+    crate::sync_store::validate_file_id(&file_id)?;
+    let base = validate_url(&url)?;
+    let auth = auth_header(&username, &password);
+    let client = client()?;
+    let base_str = base.as_str().trim_end_matches('/');
+    ensure_collection(&client, &format!("{base_str}/Coffre/"), &auth).await?;
+    ensure_collection(&client, &format!("{base_str}/Coffre/{file_id}/"), &auth).await?;
+    Ok(())
+}
+
 const MAX_BLOB_BYTES: usize = 100 * 1024 * 1024;
 
 #[derive(Debug, Default, Serialize)]
@@ -1234,6 +1259,137 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(lu.contents, "{\"v\":2}");
+        });
+    }
+
+    #[test]
+    fn prepare_refuse_identifiant_et_url_invalides_avant_reseau() {
+        tauri::async_runtime::block_on(async {
+            // Identifiant de coffre hors schéma : refus avant toute requête.
+            let erreur = webdav_prepare(
+                "http://127.0.0.1:9/remote.php/dav/files/alice".into(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "../evasion".into(),
+            )
+            .await
+            .unwrap_err();
+            assert!(erreur.contains("Identifiant de coffre"), "{erreur}");
+            assert!(!erreur.contains(TEST_PASSWORD), "{erreur}");
+            // HTTP distant et identifiants dans l'URL : refus avant réseau.
+            assert!(
+                webdav_prepare(
+                    "http://cloud.example.com/remote.php/dav/files/alice".into(),
+                    "alice".into(),
+                    TEST_PASSWORD.into(),
+                    "vf_nc".into(),
+                )
+                .await
+                .is_err()
+            );
+            assert!(
+                webdav_prepare(
+                    "https://alice:pw@cloud.example.com/remote.php/dav/files/alice".into(),
+                    "alice".into(),
+                    TEST_PASSWORD.into(),
+                    "vf_nc".into(),
+                )
+                .await
+                .is_err()
+            );
+        });
+    }
+
+    #[test]
+    fn reel_serveur_prepare_nextcloud_like_et_echange() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("nextcloud");
+            // Racine « fichiers » du compte, comme celle que Nextcloud
+            // expose sous /remote.php/dav/files/<identifiant>/ : elle
+            // existe déjà côté serveur, Coffre y crée Coffre/<id>/.
+            let files_root = server.root.join("remote.php/dav/files/alice");
+            std::fs::create_dir_all(&files_root).unwrap();
+            let base = format!("{}/remote.php/dav/files/alice", server.base_url);
+
+            webdav_prepare(
+                base.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "vf_nc".into(),
+            )
+            .await
+            .unwrap();
+            assert!(files_root.join("Coffre/vf_nc").is_dir());
+            // Idempotent : une seconde préparation (405) reste un succès.
+            webdav_prepare(
+                base.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "vf_nc".into(),
+            )
+            .await
+            .unwrap();
+
+            let manifest_url = format!("{base}/Coffre/vf_nc/w_appareil_a.coffre");
+            webdav_put(
+                manifest_url.clone(),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"v\":1}".into(),
+                None,
+            )
+            .await
+            .unwrap();
+            // Second appareil simulé au niveau transport : même serveur,
+            // même collection, autre fichier d'appareil écrit puis relu.
+            webdav_put(
+                format!("{base}/Coffre/vf_nc/w_appareil_b.coffre"),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+                "{\"v\":2}".into(),
+                None,
+            )
+            .await
+            .unwrap();
+            let lu = webdav_get(manifest_url, "alice".into(), TEST_PASSWORD.into())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(lu.contents, "{\"v\":1}");
+            let hrefs = webdav_propfind(
+                format!("{base}/Coffre/vf_nc/"),
+                "alice".into(),
+                TEST_PASSWORD.into(),
+            )
+            .await
+            .unwrap();
+            assert!(
+                hrefs
+                    .iter()
+                    .any(|href| href.ends_with("w_appareil_a.coffre")),
+                "{hrefs:?}"
+            );
+            assert!(
+                hrefs
+                    .iter()
+                    .any(|href| href.ends_with("w_appareil_b.coffre")),
+                "{hrefs:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn reel_serveur_prepare_parent_absent_erreur_nommee_sans_secret() {
+        tauri::async_runtime::block_on(async {
+            let server = spawn_real_webdav("nc-parent-absent");
+            // Aucun dossier remote.php/... sur disque : MKCOL Coffre/ y
+            // échoue (409, parent absent) — erreur nommée, sans secret.
+            let base = format!("{}/remote.php/dav/files/alice", server.base_url);
+            let erreur = webdav_prepare(base, "alice".into(), TEST_PASSWORD.into(), "vf_nc".into())
+                .await
+                .unwrap_err();
+            assert!(erreur.contains("409"), "{erreur}");
+            assert!(!erreur.contains(TEST_PASSWORD), "{erreur}");
         });
     }
 
