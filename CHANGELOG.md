@@ -2,7 +2,18 @@
 
 ## Non publié
 
-<<<<<<< HEAD
+- Synchronisation Nextcloud (S03) : dans Réglages → Synchronisation, une
+  section « Serveur Nextcloud » propose l’URL du serveur, l’identifiant et
+  un mot de passe d’application Nextcloud. Coffre dérive l’URL WebDAV
+  Nextcloud (`/remote.php/dav/files/<identifiant>/`) et réutilise le même
+  moteur que le WebDAV générique (même dossier distant `Coffre/<id>/`,
+  mêmes fichiers chiffrés, même résolution de conflits et mêmes blobs) :
+  aucun format distant nouveau ni client Nextcloud parallèle. Les
+  identifiants sont scellés dans le sidecar chiffré existant du coffre,
+  jamais en clair ; la synchronisation reste désactivée par défaut et
+  aucun appel réseau n’a lieu sans test ou activation explicite. Le
+  provisionnement du dossier distant (MKCOL) échoue nommément, sans
+  secret, s’il n’est pas créable. Format `.coffre` inchangé.
 - Modèles d’éléments locaux (C03) : dans le dialogue de création, un
   sélecteur « Modèle » propose avec les types trois modèles livrés (note de
   réunion, compte de développement, abonnement logiciel) et les modèles de
@@ -19,7 +30,6 @@
   modèle ; 100 modèles, nom ≤ 80 caractères), ne sont jamais synchronisés
   et ne changent pas le format .coffre : l’élément créé est un élément
   normal du coffre courant, y compris partagé en écriture.
-=======
 - Diagnostics opt-in (O03) : nouvelle bascule « Activer les diagnostics
   locaux » dans la section Sécurité des réglages, désactivée par défaut
   (réglage applicatif local, jamais dans le fichier `.coffre`). Activée, elle
@@ -31,7 +41,6 @@
   fichiers, chemins ni messages d’erreur. Aucun envoi réseau dans aucun cas ;
   aucun journal d’erreurs n’existe en mémoire et aucun n’est joint. Format
   `.coffre` inchangé.
->>>>>>> origin/main
 
 - Densité et taille du texte (U12) : deux réglages d'interface locaux, dans
   Réglages > Général > Apparence — densité de la liste (confortable par
