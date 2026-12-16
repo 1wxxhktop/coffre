@@ -60,6 +60,7 @@ const ACTION_TEXT: Record<
   duplicates: { label: 'security.duplicates', hint: 'security.duplicates.hint' },
   incomplete: { label: 'security.incomplete', hint: 'security.incomplete.hint' },
   passkey: { label: 'security.passkey', hint: 'security.passkey.hint' },
+  phishing: { label: 'security.phishing', hint: 'security.phishing.hint' },
 }
 
 const ACTION_ICON: Record<SecurityCategory, typeof KeyRound> = {
@@ -73,6 +74,7 @@ const ACTION_ICON: Record<SecurityCategory, typeof KeyRound> = {
   duplicates: Link2,
   incomplete: CircleHelp,
   passkey: Fingerprint,
+  phishing: ShieldAlert,
 }
 
 export function SecurityDialog({

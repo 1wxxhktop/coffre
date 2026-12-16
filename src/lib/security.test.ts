@@ -533,6 +533,7 @@ describe('analyse de sécurité asynchrone (U28)', () => {
       })),
       incomplete: ids(report.incomplete),
       breached: ids(report.breached),
+      phishing: ids(report.phishing),
       strongCount: report.strongCount,
       mediumCount: report.mediumCount,
       affected: report.affected,
@@ -592,4 +593,81 @@ describe('analyse de sécurité asynchrone (U28)', () => {
     },
     20_000,
   )
+})
+
+describe('kind phishing de l’analyse (P10)', () => {
+  const strong = 'Très-long-mot-de-passe-aléatoire-42!'
+
+  it('signale une connexion enregistrée sur un domaine qui imite une marque', () => {
+    const item = login({
+      id: 'piege',
+      password: strong,
+      urls: ['https://paypa1.com/login'],
+    })
+    const report = analyzeSecurity([item], NOW_MS, new Set(), () => null)
+    const safe = analyzeSecurity(
+      [login({ id: 'sain', password: strong, urls: ['https://paypal.com/login'] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.phishing.map((candidate) => candidate.id)).toEqual(['piege'])
+    expect(safe.phishing).toEqual([])
+    expect(safe.score).toBe(100)
+    expect(report.score).toBeLessThan(safe.score)
+    expect(report.score).toBeLessThanOrEqual(60)
+    expect(report.score).toBe(60)
+    expect(report.affected).toBe(1)
+    expect(report.issueIds).toContain('piege')
+    expect(securityCategoryItems(report, 'phishing').map((candidate) => candidate.id)).toEqual([
+      'piege',
+    ])
+    expect(itemSecurityIssue(item, report)).toMatchObject({
+      category: 'phishing',
+      label: 'Site trompeur',
+    })
+  })
+
+  it.each([
+    'https://paypal-secure.com/login',
+    'https://xn--pypal-4ve.io/login',
+    'https://paypal.com@evil.io/login',
+    'https://secure-paypal.evil.io/login',
+  ])('signale %s dans le kind phishing', (url) => {
+    const report = analyzeSecurity(
+      [login({ id: 'piege', password: strong, urls: [url] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.phishing.map((candidate) => candidate.id)).toEqual(['piege'])
+  })
+
+  it.each([
+    'https://accounts.google.com/login',
+    'https://paypal.fr/login',
+    'https://googleapis.com/login',
+    'https://githubusercontent.com/login',
+    'https://xn--mnchen-3ya.de/anmeldung',
+    'https://gitlab.com/login',
+  ])('ne signale pas %s (légitime ou simple avertissement v1)', (url) => {
+    const report = analyzeSecurity(
+      [login({ id: 'sain', password: strong, urls: [url] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.phishing).toEqual([])
+  })
+
+  it('ne recompte pas le HTTP dans le kind phishing', () => {
+    const report = analyzeSecurity(
+      [login({ id: 'http', password: strong, urls: ['http://example.com/login'] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.noHttps.map((candidate) => candidate.id)).toEqual(['http'])
+    expect(report.phishing).toEqual([])
+  })
 })

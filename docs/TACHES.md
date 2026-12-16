@@ -243,7 +243,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | P03 | Passkey unlock (PRF) | P1 | 0.19 | M | À faire | Clé matérielle (PRF) livrée ; reste le déverrouillage entre appareils |
 | P04 | Transfert de passkey par QR | P1 | 0.19 | M | À faire | — |
 | P09 | Secure Enclave / Windows Hello / Keystore | P1 | 0.18.0 | L | Livré | Windows Hello et Keystore Android ; Secure Enclave exclu (compte Apple) |
-| P10 | Anti-hameçonnage v2 | P1 | 0.19 | M | À faire | Première version livrée ; signaux supplémentaires |
+| P10 | Anti-hameçonnage v2 | P1 | 0.19.0 | M | Livré | #263 ; non publié. Signaux v2 locaux : marque punycode décodée confusable quel que soit le TLD, marque en segment hyphené du libellé enregistrable (`brand-embedded`) ou en sous-domaine, typo sur libellé décodé, identifiant piégeux dans l'URL (`userinfo`) — chacun avec vecteurs positif et négatif nommé. Nouveau kind `phishing` (« Sites trompeurs ») dans l'analyse de sécurité contre l'index populaire seul, danger uniquement : −20 au prorata, plafond 60 ; tableau de bord, plan d'action et fiche réutilisent l'affichage existant. Écartés après état des lieux : concaténation sans tiret (faux positifs légitimes), suppression de première lettre, chemin/requête d'URL. Aucun réseau, aucune liste nouvelle, format inchangé. Reste : recette mainteneur extension réelle (bandeau des nouveaux codes) et visuelle du kind dans le tableau de bord |
 | P14 | Fuzzing des parseurs | P1 | 0.19.0 | M | Livré | #223 ; non publié. Corpus seedé de fichiers valides mutés (KDBX, CXF, .1pux, XML), erreurs typées seules, bornes mesurées ; pas de fuzzing longue durée |
 | P18 | Revue d’attaque interne avant l’audit | P1 | 0.19.0 | M | Livré | #222 ; non publié. Rapport docs/AUDIT-P18-2026-12-13.md ; aucun constat grave ; expiration du partage hors ligne non authentifiée signalée (format v2) |
 | P22 | Liste complète des suffixes publics | P1 | 0.19.0 | S | Livré | #250 ; non publié. PSL complète datée embarquée (10 600 règles, générée le 2026-12-15, MPL-2.0 NOTICE §12) + algorithme normal/joker/exception identique TS/Rust et extension ESM, vecteurs communs ; chunk paresseux chargé dans l'app, le service worker, le popup et les options, repli réduit synchrone (57 règles) réservé à l'affichage avant chargement et au content script IIFE (revérifié par le service worker) ; validations RP-ID et clés d'exclusion persistées dépendantes de la liste complète (refus nommé si le chargement échoue). Reste : régénérer le jeu à chaque release (scripts/update-public-suffix-list.mjs) ; recette mainteneur extension réelle non vérifiée ici (headless uniquement) |
@@ -1076,7 +1076,10 @@ format `.coffre` inchangé ; le score ne change que pour les éléments flaggés
 (`xn--mnchen-3ya.de` face au même domaine au coffre), concaténations
 légitimes ci-dessus, `paypal.fr` / `paypal.com.br` (marque identique,
 TLD national), `notpaypal.com`, identifiant simple dans l'URL
-(`https://ada@example.com/…`).
+(`https://ada@example.com/…`). Les avertissements v1 de distance 2
+vers une marque populaire (par exemple une adresse légitime proche d'une
+autre marque réelle) restent propres au remplissage et n'entrent pas dans
+le kind d'analyse, qui ne reprend que le danger.
 
 ### Piste N — Synchronisation et partage
 

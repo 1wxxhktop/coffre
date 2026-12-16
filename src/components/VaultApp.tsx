@@ -180,6 +180,7 @@ const SECURITY_CATEGORY_KEYS: Record<SecurityCategory, MessageKey> = {
   old: 'security.category.old',
   incomplete: 'security.category.incomplete',
   duplicates: 'security.category.duplicates',
+  phishing: 'security.category.phishing',
 }
 
 export function VaultApp() {

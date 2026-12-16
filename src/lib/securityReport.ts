@@ -32,6 +32,7 @@ export interface SecurityReportExport {
     duplicates: number
     incomplete: number
     passkey: number
+    phishing: number
   }
   actions: Array<{
     category: string
@@ -74,6 +75,7 @@ export function buildSecurityReportExport(
       duplicates: groupCount(report.duplicates),
       incomplete: report.incomplete.length,
       passkey: report.passkeyAvailable.length,
+      phishing: report.phishing.length,
     },
     actions: securityActions(report).map((action) => ({
       category: action.category,

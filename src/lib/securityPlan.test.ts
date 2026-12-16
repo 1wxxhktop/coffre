@@ -25,6 +25,7 @@ function report(overrides: Partial<SecurityReport> = {}): SecurityReport {
     duplicates: [],
     incomplete: [],
     breached: [],
+    phishing: [],
     strongCount: 5,
     mediumCount: 3,
     affected: 0,
@@ -39,6 +40,7 @@ describe('plan d’action de sécurité', () => {
     const actions = securityActions(
       report({
         breached: items(2),
+        phishing: items(1),
         reused: [{ items: items(2) }],
         weak: items(1),
         no2fa: items(1),
@@ -53,6 +55,7 @@ describe('plan d’action de sécurité', () => {
 
     expect(actions.map((action) => action.category)).toEqual([
       'breached',
+      'phishing',
       'reused',
       'weak',
       'no2fa',
