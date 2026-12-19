@@ -18,6 +18,19 @@
   Aucun réseau, aucune liste de marques nouvelle, format `.coffre` inchangé ;
   le score ne change que pour les connexions flaggées.
 
+- Synchronisation Nextcloud (S03) : dans Réglages → Synchronisation, une
+  section « Serveur Nextcloud » propose l’URL du serveur, l’identifiant et
+  un mot de passe d’application Nextcloud. Coffre dérive l’URL WebDAV
+  Nextcloud (`/remote.php/dav/files/<identifiant>/`) et réutilise le même
+  moteur que le WebDAV générique (même dossier distant `Coffre/<id>/`,
+  mêmes fichiers chiffrés, même résolution de conflits et mêmes blobs) :
+  aucun format distant nouveau ni client Nextcloud parallèle. Les
+  identifiants sont scellés dans le sidecar chiffré existant du coffre,
+  jamais en clair ; la synchronisation reste désactivée par défaut et
+  aucun appel réseau n’a lieu sans test ou activation explicite. Le
+  provisionnement du dossier distant (MKCOL) échoue nommément, sans
+  secret, s’il n’est pas créable. Format `.coffre` inchangé.
+
 - Modèles d’éléments locaux (C03) : dans le dialogue de création, un
   sélecteur « Modèle » propose avec les types trois modèles livrés (note de
   réunion, compte de développement, abonnement logiciel) et les modèles de

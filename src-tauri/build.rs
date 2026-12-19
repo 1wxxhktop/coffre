@@ -59,6 +59,7 @@ fn main() {
             "webdav_propfind",
             "webdav_get",
             "webdav_put",
+            "webdav_prepare",
             "webdav_blobs_upload",
             "webdav_blobs_download",
             "blob_encrypt",

@@ -104,4 +104,23 @@ test.describe('synchronisation', () => {
     })
     await closeDialog(page)
   })
+
+  test('propose Nextcloud en desktop seulement, désactivé par défaut sur le Web', async ({
+    page,
+  }) => {
+    await createVault(page)
+    const settings = await openSettings(page, 'Synchronisation')
+    await expect(
+      settings.getByRole('heading', { name: 'Serveur Nextcloud (votre stockage)' }),
+    ).toBeVisible()
+    await expect(
+      settings.getByText('La synchronisation Nextcloud est disponible dans l’application desktop.'),
+    ).toBeVisible()
+    // Sur le Web (non-Tauri), aucun formulaire ni activation Nextcloud.
+    await expect(settings.getByLabel('Mot de passe d’application Nextcloud')).toHaveCount(0)
+    await expect(
+      settings.getByRole('button', { name: 'Activer la synchronisation Nextcloud' }),
+    ).toHaveCount(0)
+    await closeDialog(page)
+  })
 })

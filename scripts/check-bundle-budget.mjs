@@ -113,6 +113,12 @@
  * inchangés) — totalBrut relevé à 1111 Kio (1 137 664 o) et totalGzip à
  * 321 Kio (328 704 o), au plus juste au-dessus.
  *
+ * Correctif S03 du 19 décembre 2026 : configuration Nextcloud sur le moteur
+ * WebDAV existant (mesures locales et CI run 49744405188 identiques : total
+ * premier écran brut 1 138 385 o, gzip 328 058 o ; principal 391 042 o /
+ * 110 170 o gzip, sous les seuils inchangés) — totalBrut relevé à 1112 Kio
+ * (1 138 688 o) et totalGzip à 321 Kio (328 704 o), au plus juste au-dessus.
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -132,7 +138,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1111,
+  totalBrut: 1112,
   totalGzip: 321,
   principalBrut: 384,
   principalGzip: 109,

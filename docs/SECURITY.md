@@ -2077,6 +2077,63 @@ stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
   faire en recette avec le mainteneur (`docs/TACHES.md` §7). La résolution
   visuelle des conflits reste hors lot (S04).
 
+### Synchronisation Nextcloud (S03)
+
+Nextcloud est un fournisseur du transport WebDAV décrit ci-dessus, pas un
+protocole distinct : aucun format distant nouveau, aucun client Nextcloud
+parallèle, et les mêmes fichiers chiffrés, la même fusion et les mêmes
+blobs que S01.
+
+- **Point de terminaison** : l’utilisateur saisit l’adresse de son instance
+  (racine du serveur ou sous-dossier d’installation, HTTPS — HTTP seulement
+  en boucle locale pour les tests, aucun identifiant embarqué dans l’URL,
+  ni recherche ni fragment). Coffre dérive l’URL WebDAV
+  `/remote.php/dav/files/<identifiant>/` (une URL `/remote.php/dav` ou
+  `/remote.php/dav/files/…` complète, ainsi que l’ancien point de
+  terminaison `/remote.php/webdav`, sont conservées) et y écrit le même
+  sous-dossier `Coffre/<idFichier>/` que le WebDAV générique.
+- **Mot de passe d’application** : créé par l’utilisateur dans les réglages
+  de sécurité de son Nextcloud, c’est le seul secret spécifique au
+  fournisseur. Il est stocké exactement comme les identifiants WebDAV
+  génériques : scellé par la clé maîtresse (AES-GCM, AAD dédié) dans le
+  sidecar `webdavCredentials` du fichier, couvert par le manifeste
+  d’intégrité 3, re-scellé au changement de mot de passe et supprimé à la
+  désactivation. Il n’apparaît jamais en clair, ni dans l’URL, ni dans le
+  stockage local (la configuration locale ne porte que l’emplacement et,
+  sans secret, le marqueur provider nextcloud), ni dans les journaux ;
+  côté Rust, il ne sert qu’à l’en-tête `Authorization: Basic` de la requête
+  en cours vers l’URL dérivée et validée. Le révoquer ou le tourner côté
+  Nextcloud coupe l’accès du serveur sans toucher au coffre.
+- **Provisionnement et erreurs** : avant tout PUT de manifeste, la
+  commande `webdav_prepare` crée `Coffre/` puis `Coffre/<idFichier>/` par
+  MKCOL séquentiel (405 = déjà présent, succès ; le parent doit exister
+  pour l’enfant sur les serveurs stricts). URL injoignable, authentification
+  refusée (401/403) et dossier non créable (409/507) sont affichés par des
+  messages nommés côté interface (`describeNextcloudError`), construits
+  sans aucune valeur saisie, donc sans secret ; un message inconnu du
+  transport retombe sur un libellé générique plutôt que d’être repris tel
+  quel.
+- **Sur le serveur Nextcloud** : dans l’espace fichiers du compte, le
+  dossier `Coffre/<idFichier>/` (et son sous-dossier `blobs/`) ne contient
+  que des fichiers `.coffre` déjà chiffrés et signés par appareil et des
+  blobs chiffrés. Le serveur voit les noms de fichiers d’appareil et de
+  blobs aléatoires, l’identifiant de coffre dans le chemin, et les
+  métadonnées WebDAV habituelles (dates, tailles, ETags) — jamais de
+  contenu en clair.
+- **Activation** : désactivée par défaut, comme le WebDAV générique ;
+  aucun appel réseau tant que l’utilisateur n’a pas lancé un test,
+  l’activation ou une synchronisation explicites. Un seul transport
+  WebDAV à la fois par coffre : passer du WebDAV générique à Nextcloud
+  (ou l’inverse) demande une désactivation préalable, qui retire le
+  sidecar d’identifiants de l’appareil courant.
+- **Limite de vérification** : ce lot est prouvé contre le harnais WsgiDAV
+  local en boucle locale, à l’arborescence simulée
+  `/remote.php/dav/files/<identifiant>/` (provisionnement, échange entre
+  deux appareils simulés, provisionnement refusé nommé). Aucune instance
+  Nextcloud réelle n’a été testée ici ; la recette sur une vraie instance
+  (mot de passe d’application réel, certificat, sous-dossier d’installation)
+  reste au mainteneur (`docs/TACHES.md` §7).
+
 ### 2.21 Réseaux Wi-Fi
 
 Les identifiants Wi-Fi sont chiffrés avec le contenu de l’élément, comme les

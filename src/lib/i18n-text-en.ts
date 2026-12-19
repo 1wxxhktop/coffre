@@ -557,6 +557,24 @@ export const EN_TEXT: Record<string, string> = {
   'Activer la synchronisation WebDAV': 'Enable WebDAV sync',
   'Connexion WebDAV réussie.': 'WebDAV connection succeeded.',
   'Synchronisation WebDAV configurée.': 'WebDAV sync configured.',
+  'Serveur Nextcloud (votre stockage)': 'Nextcloud server (your storage)',
+  'Synchronisez via votre instance Nextcloud en WebDAV : Coffre y écrit le même sous-dossier Coffre/<identifiant>/, avec le même moteur que le WebDAV ci-dessus. Le fichier envoyé reste chiffré.':
+    'Sync through your Nextcloud instance over WebDAV: Coffre writes the same Coffre/<id>/ subfolder there, using the same engine as WebDAV above. The uploaded file stays encrypted.',
+  'La synchronisation Nextcloud est disponible dans l’application desktop.':
+    'Nextcloud sync is available in the desktop app.',
+  'Créez un mot de passe d’application dans les réglages de sécurité de votre Nextcloud, puis saisissez l’URL du serveur. Coffre utilise /remote.php/dav/files/<identifiant>/ ; vos identifiants sont chiffrés dans le coffre, comme pour le WebDAV, et rien n’est envoyé tant que vous ne testez pas ou n’activez pas la synchronisation.':
+    'Create an app password in your Nextcloud security settings, then enter the server URL. Coffre uses /remote.php/dav/files/<username>/; your credentials are encrypted inside the vault, as for WebDAV, and nothing is sent until you test or enable sync.',
+  'URL du serveur Nextcloud': 'Nextcloud server URL',
+  'Identifiant Nextcloud': 'Nextcloud username',
+  'Mot de passe d’application Nextcloud': 'Nextcloud app password',
+  'Activer la synchronisation Nextcloud': 'Enable Nextcloud sync',
+  'Connexion Nextcloud réussie.': 'Nextcloud connection succeeded.',
+  'Synchronisation Nextcloud configurée.': 'Nextcloud sync configured.',
+  'Une synchronisation Nextcloud est déjà configurée pour ce coffre (voir la section Nextcloud ci-dessous).':
+    'Nextcloud sync is already configured for this vault (see the Nextcloud section below).',
+  'Une synchronisation WebDAV est déjà configurée pour ce coffre. Désactivez-la pour configurer Nextcloud à la place.':
+    'WebDAV sync is already configured for this vault. Disable it to configure Nextcloud instead.',
+  'https://cloud.example.com/': 'https://cloud.example.com/',
   'URL :': 'URL:',
   'https://dav.example.com/': 'https://dav.example.com/',
   'Identifiant :': 'Username:',
