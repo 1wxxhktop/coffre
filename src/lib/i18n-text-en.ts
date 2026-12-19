@@ -402,6 +402,8 @@ export const EN_TEXT: Record<string, string> = {
   'Sans double authentification': 'No two-factor authentication',
   'Le compte dépend du seul mot de passe': 'The account relies on its password alone',
   'Sites sans HTTPS': 'Sites without HTTPS',
+  'Sites trompeurs': 'Misleading sites',
+  'Adresse qui imite un site connu': 'Address imitating a known site',
   'URL servie en clair sur le réseau': 'URL sent in clear text over the network',
   'Connexion sans mot de passe possible': 'Passwordless sign-in is possible',
   Aperçu: 'Preview',

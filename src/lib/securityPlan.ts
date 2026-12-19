@@ -36,6 +36,12 @@ export function securityActions(report: SecurityReport): SecurityAction[] {
       priority: 100,
     },
     {
+      category: 'phishing',
+      count: report.phishing.length,
+      tone: 'critical',
+      priority: 95,
+    },
+    {
       category: 'reused',
       count: groupCount(report.reused),
       tone: 'critical',

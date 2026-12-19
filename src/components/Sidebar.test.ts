@@ -70,6 +70,7 @@ function securityReport(): SecurityReport {
     duplicates: [],
     incomplete: [],
     breached: [],
+    phishing: [],
     strongCount: 0,
     mediumCount: 0,
     affected: 0,

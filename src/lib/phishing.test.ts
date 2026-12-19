@@ -374,3 +374,102 @@ describe('signaux anti-hameçonnage', () => {
     expect(average).toBeLessThan(2)
   })
 })
+
+describe('signaux v2 (P10)', () => {
+  const paypalVault = vault(login(['https://paypal.com/login'], 'ada', 'PayPal'))
+
+  it.each([
+    // Punycode confusable sur un autre TLD : décodé « pаypal » (a cyrillique).
+    ['xn--pypal-4ve.io', 'paypal.com', 'confusable'],
+    ['xn--gogle-jye.io', 'google.com', 'confusable'],
+    // Marque en segment hyphené du libellé enregistrable.
+    ['paypal-secure.com', 'paypal.com', 'brand-embedded'],
+    ['secure-paypal.com', 'paypal.com', 'brand-embedded'],
+    ['login-paypal.io', 'paypal.com', 'brand-embedded'],
+    // Marque en segment hyphené de sous-domaine.
+    ['secure-paypal.evil.io', 'paypal.com', 'brand-subdomain'],
+    ['paypal-secure.evil.io', 'paypal.com', 'brand-subdomain'],
+    // Punycode en sous-domaine : marque décodée confusable.
+    ['xn--pypal-4ve.evil.io', 'paypal.com', 'brand-subdomain'],
+    // Typo (distance 1) sur libellé punycode décodé « gooogle » homoglyphe.
+    ['xn--google-yqf.com', 'google.com', 'typo'],
+  ])('%s imite %s (%s)', (host, known, code) => {
+    const items =
+      known === 'paypal.com'
+        ? paypalVault
+        : vault(login(['https://google.com'], 'ada', 'Google'))
+    const result = assessPhishingForItems(items, {
+      host,
+      url: `https://${host}/login`,
+      mode: 'fill',
+    })
+    expect(result.signals.some((signal) => signal.code === code)).toBe(true)
+    expect(result.signals.some((signal) => signal.knownDomain === known)).toBe(true)
+    expect(result.level).toBe('danger')
+  })
+
+  it('signale un identifiant d’URL qui désigne un domaine connu', () => {
+    const result = assessPhishingForItems(paypalVault, {
+      host: 'evil.io',
+      url: 'https://paypal.com@evil.io/login',
+      mode: 'fill',
+    })
+    expect(result.signals.some((signal) => signal.code === 'userinfo')).toBe(true)
+    expect(result.signals.some((signal) => signal.knownDomain === 'paypal.com')).toBe(true)
+    expect(result.level).toBe('danger')
+  })
+
+  it('signale un mot de passe dans l’URL', () => {
+    const result = assessPhishingForItems(paypalVault, {
+      host: 'exemple.com',
+      url: 'https://ada:secret@exemple.com/login',
+      mode: 'fill',
+    })
+    expect(result.signals.some((signal) => signal.code === 'userinfo')).toBe(true)
+  })
+
+  it.each([
+    // Identifiant simple, sans domaine ni mot de passe : rien.
+    'https://ada@exemple.com/login',
+    // L’identifiant désigne l’hôte réel lui-même : pas d’imitation.
+    'https://paypal.com@paypal.com/login',
+  ])('ne signale pas %s', (url) => {
+    const result = assessPhishingForItems(paypalVault, { url, mode: 'fill' })
+    expect(result.signals.some((signal) => signal.code === 'userinfo')).toBe(false)
+  })
+
+  it.each([
+    ['accounts.google.com', 'google.com'],
+    ['xn--mnchen-3ya.de', 'xn--mnchen-3ya.de'],
+    ['googleapis.com', 'google.com'],
+    ['microsoftonline.com', 'microsoft.com'],
+    ['githubusercontent.com', 'github.com'],
+    ['paypal.fr', 'paypal.com'],
+    ['paypal.com.br', 'paypal.com'],
+    ['notpaypal.com', 'paypal.com'],
+  ])('%s reste légitime en v2 face à %s', (host, known) => {
+    const items = vault(login([`https://${known}`], 'ada', known))
+    const result = assessPhishingForItems(items, {
+      host,
+      url: `https://${host}/login`,
+      mode: 'fill',
+    })
+    expect(result.signals).toEqual([])
+  })
+
+  it('ne confond pas cloud et icloud (première lettre, garde v1)', () => {
+    const items = vault(login(['https://icloud.com'], 'ada', 'iCloud'))
+    const result = assessPhishingForItems(items, {
+      host: 'cloud.com',
+      url: 'https://cloud.com/login',
+      mode: 'fill',
+    })
+    // Aucun signal typo ne vise icloud.com ; un avertissement de distance 2
+    // envers une autre marque populaire (claude.ai) relève de la v1.
+    expect(
+      result.signals.some(
+        (signal) => signal.code === 'typo' && signal.knownDomain === 'icloud.com',
+      ),
+    ).toBe(false)
+  })
+})

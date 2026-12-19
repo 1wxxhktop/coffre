@@ -1472,4 +1472,6 @@ export const ES_TEXT: Record<string, string> = {
   'Une synchronisation Nextcloud est déjà configurée pour ce coffre (voir la section Nextcloud ci-dessous).': 'Ya hay una sincronización Nextcloud configurada para esta bóveda (vea la sección Nextcloud más abajo).',
   'Une synchronisation WebDAV est déjà configurée pour ce coffre. Désactivez-la pour configurer Nextcloud à la place.': 'Ya hay una sincronización WebDAV configurada para esta bóveda. Desactívela para configurar Nextcloud en su lugar.',
   'https://cloud.example.com/': 'https://cloud.example.com/',
+  'Sites trompeurs': 'Sitios engañosos',
+  'Adresse qui imite un site connu': 'Dirección que imita un sitio conocido',
 }

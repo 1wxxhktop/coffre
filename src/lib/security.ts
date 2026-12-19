@@ -9,6 +9,7 @@
 import { estimateEntropy } from './strength'
 import { isLoopbackHost, normalizeHostname, registrableDomain } from './domains'
 import { hostFromUrl } from './extensionProtocol'
+import { assessPhishing, popularPhishingIndex, type PhishingSignalCode } from './phishing'
 import { siteSecurityForHost, type SiteSecurityInfo } from './siteSecurity'
 import type { LoginItem, PasskeyItem, VaultItem } from './types'
 
@@ -27,6 +28,15 @@ const WEAK_ENTROPY = 50
 const STRONG_ENTROPY = 70
 const STRONG_LENGTH = 16
 const OLD_DAYS = 365
+
+/** Signaux d’imitation retenus dans l’analyse (P10) : danger seulement, contre l’index populaire. */
+const PHISHING_SECURITY_CODES: ReadonlySet<PhishingSignalCode> = new Set([
+  'confusable',
+  'typo',
+  'brand-subdomain',
+  'brand-embedded',
+  'userinfo',
+])
 
 /** Budget cible d’une tranche synchrone de l’analyse asynchrone, en ms. */
 const ANALYSIS_SLICE_MS = 8
@@ -67,6 +77,8 @@ export interface SecurityReport {
   incomplete: VaultItem[]
   /** Connexions dont le mot de passe apparaît dans une fuite connue. */
   breached: VaultItem[]
+  /** Connexions dont une URL imite un site connu (P10, signaux danger). */
+  phishing: VaultItem[]
   strongCount: number
   mediumCount: number
   /** Nombre d’éléments concernés par au moins un problème. */
@@ -89,6 +101,7 @@ export type SecurityCategory =
   | 'old'
   | 'incomplete'
   | 'duplicates'
+  | 'phishing'
 
 export interface ItemSecurityIssue {
   category: SecurityCategory
@@ -333,6 +346,38 @@ function* analyzeSecurityCore(
   const noHttps = logins.filter((item) => item.urls.some(insecureHttpUrl))
   const incomplete = logins.filter((item) => incompleteReason(item) !== '')
 
+  // P10 : adresse qui imite un site connu, jugée contre l'index populaire
+  // seul (l'index du coffre masquerait l'adresse de l'élément lui-même).
+  // Seuls les signaux danger d'imitation comptent ; http reste noHttps.
+  const phishingIndex = popularPhishingIndex()
+  const phishingByUrl = new Map<string, boolean>()
+  const phishing: LoginItem[] = []
+  for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
+    const flagged = item.urls.some((raw) => {
+      const key = raw.trim()
+      if (!key) return false
+      const cached = phishingByUrl.get(key)
+      if (cached !== undefined) return cached
+      const assessment = assessPhishing(phishingIndex, { url: key, mode: 'fill' })
+      const hit =
+        !isLoopbackHost(assessment.host) &&
+        assessment.signals.some(
+          (signal) =>
+            signal.level === 'danger' && PHISHING_SECURITY_CODES.has(signal.code),
+        )
+      phishingByUrl.set(key, hit)
+      return hit
+    })
+    if (flagged) phishing.push(item)
+  }
+
   const byUrl = new Map<string, VaultItem[]>()
   for (const item of logins) {
     if (
@@ -366,6 +411,7 @@ function* analyzeSecurityCore(
     ...no2fa,
     ...noHttps,
     ...incomplete,
+    ...phishing,
   ]) {
     affectedIds.add(item.id)
   }
@@ -409,6 +455,7 @@ function* analyzeSecurityCore(
     score -= (reusedIds.size / total) * 25
     score -= (no2fa.length / total) * 15
     score -= (noHttps.length / total) * 10
+    score -= (phishing.length / total) * 20
     score -= (old.length / total) * 10
     score -= (duplicateIds.size / total) * 10
     score -= (incomplete.length / total) * 5
@@ -422,6 +469,11 @@ function* analyzeSecurityCore(
     // Un mot de passe retrouvé dans une fuite ne doit jamais produire un score
     // rassurant, même s’il est long et unique.
     if (breached.length > 0) {
+      score = Math.min(score, 60)
+    }
+    // Une connexion enregistrée pour un site qui imite un service connu ne
+    // doit pas produire un score rassurant non plus (P10, −20 ci-dessus).
+    if (phishing.length > 0) {
       score = Math.min(score, 60)
     }
   }
@@ -455,6 +507,7 @@ function* analyzeSecurityCore(
     duplicates,
     incomplete,
     breached,
+    phishing,
     strongCount: strong.length,
     mediumCount: medium.length,
     affected: affectedIds.size,
@@ -559,6 +612,8 @@ export function securityCategoryItems(
       return report.incomplete
     case 'duplicates':
       return uniqueItems(report.duplicates.flatMap((group) => group.items))
+    case 'phishing':
+      return report.phishing
   }
 }
 
@@ -573,6 +628,7 @@ export const SECURITY_CATEGORY_LABELS: Record<SecurityCategory, string> = {
   old: 'Non modifiés depuis un an',
   incomplete: 'Connexions incomplètes',
   duplicates: 'Sites en doublon',
+  phishing: 'Sites trompeurs',
 }
 
 const ISSUE_DESCRIPTIONS: Record<SecurityCategory, string> = {
@@ -589,6 +645,8 @@ const ISSUE_DESCRIPTIONS: Record<SecurityCategory, string> = {
   old: 'Ce mot de passe n’a pas été modifié depuis plus d’un an. Vérifiez s’il a été exposé.',
   incomplete: 'Il manque un identifiant, un mot de passe ou une adresse pour analyser ce compte.',
   duplicates: 'Plusieurs éléments pointent vers le même site. Vérifiez s’il s’agit de comptes distincts.',
+  phishing:
+    'Cette adresse ressemble à un site connu (domaine trompeur, marque dans l’adresse ou identifiant piégeux dans l’URL). Vérifiez-la avant de vous connecter.',
 }
 
 const ISSUE_LABELS: Record<SecurityCategory, string> = {
@@ -602,6 +660,7 @@ const ISSUE_LABELS: Record<SecurityCategory, string> = {
   old: 'Mot de passe ancien',
   incomplete: 'Connexion incomplète',
   duplicates: 'Site en doublon',
+  phishing: 'Site trompeur',
 }
 
 const ISSUE_SHORT_LABELS: Record<SecurityCategory, string> = {
@@ -615,6 +674,7 @@ const ISSUE_SHORT_LABELS: Record<SecurityCategory, string> = {
   old: 'Ancien',
   incomplete: 'Incomplet',
   duplicates: 'Doublon',
+  phishing: 'Trompeur',
 }
 
 /**
@@ -680,6 +740,7 @@ export function itemSecurityIssue(
   if (item.type !== 'login' || item.deletedAt) return null
   const order: SecurityCategory[] = [
     'breached',
+    'phishing',
     'weak',
     'reused',
     'similar',
