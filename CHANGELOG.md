@@ -2,6 +2,22 @@
 
 ## Non publié
 
+- Anti-hameçonnage v2 (P10) : signaux locaux supplémentaires au remplissage
+  et à l'enregistrement — marque punycode décodée confusable quel que soit
+  le TLD, marque en segment hyphené du libellé enregistrable
+  (`brand-embedded`) ou en sous-domaine hyphené/décodé, faute de frappe sur
+  libellé punycode décodé, et identifiant piégeux dans l'URL (`userinfo` :
+  domaine/marque connu en identifiant, ou mot de passe intégré à l'URL).
+  Nouveau kind « Sites trompeurs » dans l'analyse de sécurité du coffre :
+  les connexions enregistrées sont jugées contre l'index populaire seul,
+  signaux danger uniquement, −20 au prorata et plafond 60 (comme les mots
+  de passe compromis), affiché au tableau de bord, au plan d'action et en
+  fiche sans nouveau design ; `http`, `port` et `ip` ne sont pas recomptés.
+  La concaténation sans tiret (par exemple `googleapis.com`), la suppression
+  de première lettre et le chemin d'URL sont écartés comme trop bruyants.
+  Aucun réseau, aucune liste de marques nouvelle, format `.coffre` inchangé ;
+  le score ne change que pour les connexions flaggées.
+
 - Synchronisation Nextcloud (S03) : dans Réglages → Synchronisation, une
   section « Serveur Nextcloud » propose l’URL du serveur, l’identifiant et
   un mot de passe d’application Nextcloud. Coffre dérive l’URL WebDAV
@@ -14,6 +30,7 @@
   aucun appel réseau n’a lieu sans test ou activation explicite. Le
   provisionnement du dossier distant (MKCOL) échoue nommément, sans
   secret, s’il n’est pas créable. Format `.coffre` inchangé.
+
 - Modèles d’éléments locaux (C03) : dans le dialogue de création, un
   sélecteur « Modèle » propose avec les types trois modèles livrés (note de
   réunion, compte de développement, abonnement logiciel) et les modèles de

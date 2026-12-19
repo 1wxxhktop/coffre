@@ -904,12 +904,22 @@ Signaux et seuils :
 - **faute de frappe** : distance de Damerau-Levenshtein ≤ 2 entre le libellé de
   marque de la page et celui d’un domaine connu ; le libellé doit faire au
   moins 5 caractères, soit au moins 6 caractères pour le domaine complet, et
-  conserver la première lettre de la marque. Une distance de 1 est un danger,
-  une distance de 2 un avertissement. Si les marques sont identiques, seule une
+  conserver la première lettre de la marque ; un libellé `xn--` est comparé
+  après décodage et squelette, pour que la marque décodée reste visible.
+  Une distance de 1 est un danger, une distance de 2 un avertissement. Si les marques sont identiques, seule une
   faute sur le TLD (`github.co` face à `github.com`) est signalée ;
 - **marque en sous-domaine** : un domaine connu apparaît comme libellé à
   gauche du domaine enregistrable de la page (`paypal.com.login-check.io`,
-  `paypal.secure-login.io`) ;
+  `paypal.secure-login.io`), y compris décodé d'un libellé `xn--` ou en
+  segment hyphené (`secure-paypal.evil.io`) ;
+- **marque en segment hyphené** : un segment séparé par `-` du libellé
+  enregistrable égale la marque d'un domaine connu sur un autre domaine
+  enregistrable (`paypal-secure.com`, `brand-embedded`). La concaténation
+  sans tiret (`googleapis.com`, `microsoftonline.com`) ne déclenche rien ;
+- **identifiant piégeux dans l'URL** : le nom d'utilisateur de l'URL désigne
+  un domaine ou une marque connu différent de l'hôte réel
+  (`https://paypal.com@evil.io/…`), ou un mot de passe est intégré à l'URL
+  (`userinfo`) ;
 - **IP brute**, **HTTP** et **port inhabituel** : page servie depuis une adresse
   IP, en clair, ou sur un port autre que 80/443. Les adresses de bouclage
   (`localhost`, `127.0.0.0/8`, `::1`) sont ignorées ;
@@ -921,6 +931,18 @@ Les domaines d’un même domaine enregistrable (`accounts.google.com` face à
 `google.com`) et les groupes d’équivalences légitimes (`apple.com` /
 `icloud.com`, `google.com` / `gmail.com`) ne déclenchent rien. La liste
 d’équivalences est embarquée dans `src/assets/domain-equivalences.json`.
+Une marque punycode décodée qui égale celle d'un domaine connu est
+signalée `confusable` même sur un autre TLD (`xn--pypal-4ve.io`).
+
+L'analyse de sécurité du coffre reprend ces signaux sous le kind
+« Sites trompeurs » (`phishing`) : chaque connexion enregistrée est jugée
+contre l'index populaire seul (pas celui du coffre, qui masquerait sa propre
+adresse), et seuls les signaux de danger d'imitation comptent — `http` est
+compté par « Sites sans HTTPS », et `ip`/`port` ne sont pas repris pour ne
+pas pénaliser les adresses locales. Pondération : −20 au prorata des
+connexions concernées, plafond 60 dès qu'une connexion est concernée, comme
+les mots de passe compromis. Le score ne change donc que pour les éléments
+flaggés ; aucun réseau, aucune liste nouvelle.
 
 Jeux de données embarqués et datés :
 

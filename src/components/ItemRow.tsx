@@ -38,6 +38,7 @@ const ISSUE_KEYS: Record<ItemSecurityIssue['category'], MessageKey> = {
   old: 'security.issue.old',
   incomplete: 'security.issue.incomplete',
   duplicates: 'security.issue.duplicates',
+  phishing: 'security.issue.phishing',
 }
 
 /**

@@ -182,6 +182,14 @@ export function Dashboard({
       tone: 'danger',
     },
     {
+      category: 'phishing',
+      label: tt('Sites trompeurs'),
+      hint: tt('Adresse qui imite un site connu'),
+      count: securityReport?.phishing.length ?? 0,
+      icon: ShieldAlert,
+      tone: 'danger',
+    },
+    {
       category: 'reused',
       label: 'Mots de passe réutilisés',
       hint: 'Un même secret pour plusieurs comptes',

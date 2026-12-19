@@ -106,6 +106,13 @@
  * locale avec la marge que la variance CI des correctifs C11/P22 a
  * déjà montrée (un seuil à 1106 Kio ne laisserait que 205 o).
  *
+ * Correctif P10 du 19 décembre 2026 : signaux anti-hameçonnage v2 et kind
+ * `phishing` dans l’analyse de sécurité (mesures locales et CI run
+ * 49743782499 identiques : total premier écran brut 1 137 018 o, gzip
+ * 327 712 o ; principal 389 495 o / 109 775 o gzip, sous les seuils
+ * inchangés) — totalBrut relevé à 1111 Kio (1 137 664 o) et totalGzip à
+ * 321 Kio (328 704 o), au plus juste au-dessus.
+ *
  * Correctif S03 du 19 décembre 2026 : configuration Nextcloud sur le moteur
  * WebDAV existant (mesures locales et CI run 49744405188 identiques : total
  * premier écran brut 1 138 385 o, gzip 328 058 o ; principal 391 042 o /

@@ -79,6 +79,7 @@ function report(score: number, weak = 1): SecurityReport {
     duplicates: [],
     incomplete: [],
     breached: [],
+    phishing: [],
     strongCount: 5,
     mediumCount: 4,
     affected: weak,
