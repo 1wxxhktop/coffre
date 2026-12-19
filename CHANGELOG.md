@@ -2,6 +2,18 @@
 
 ## Non publié
 
+- Extension — bandeau anti-hameçonnage sûr, jetons unifiés et copie rapide (A19) :
+  sur le bandeau anti-hameçonnage de l’extension (`menu.html`/`menu.ts`),
+  **Annuler** reçoit désormais le style primaire et le focus initial tandis
+  que **Continuer quand même** passe en secondaire. Dans la popup et le
+  panneau latéral (`popup.html`/`popup.css`), le `linear-gradient` de
+  l’en-tête est supprimé, les couleurs claires/sombres et rayons sont
+  alignés sur `tokens.css`/`light.css`, et les glyphes bruts (`▤`, `⚙`,
+  `×`) sont remplacés par des icônes SVG vectorielles. Chaque résultat
+  expose des boutons compacts de copie rapide en 1 clic (identifiant, mot
+  de passe, TOTP si présent) avec retour visuel « Copié ✓ » sans fermer le
+  panneau latéral.
+
 - Espagnol — troisième langue complète (U07) : ajout des catalogues
   espagnols paresseux `src/lib/i18n-es.ts` (541 clés) et
   `src/lib/i18n-text-es.ts` (1 452 textes sources) à parité exacte avec le
