@@ -20,6 +20,7 @@ import {
   syncDeviceFileName,
 } from '../lib/syncConfig'
 import { SyncEpochRequiredError } from '../lib/syncService'
+import { describeNextcloudError } from '../lib/nextcloudSync'
 import {
   pickWebSyncDirectory,
   webSyncAvailable,
@@ -39,6 +40,8 @@ export function SyncSettings() {
     configureWebSync,
     configureWebDavSync,
     testWebDavSync,
+    configureNextcloudSync,
+    testNextcloudSync,
     loadWebDavCredentials,
     disableSync,
     syncNow,
@@ -60,8 +63,14 @@ export function SyncSettings() {
   const [davBusy, setDavBusy] = useState(false)
   const [davError, setDavError] = useState<string | null>(null)
   const [davCreds, setDavCreds] = useState<Awaited<ReturnType<typeof loadWebDavCredentials>>>(null)
+  const [ncUrl, setNcUrl] = useState('')
+  const [ncUsername, setNcUsername] = useState('')
+  const [ncAppPassword, setNcAppPassword] = useState('')
+  const [ncBusy, setNcBusy] = useState(false)
+  const [ncError, setNcError] = useState<string | null>(null)
 
   const davActive = config?.target === 'dav'
+  const ncActive = davActive && config?.provider === 'nextcloud'
 
   useEffect(() => {
     let alive = true
@@ -104,6 +113,34 @@ export function SyncSettings() {
       setDavError(caught instanceof Error ? caught.message : 'Configuration WebDAV impossible.')
     } finally {
       setDavBusy(false)
+    }
+  }
+  const testNc = async () => {
+    if (ncBusy) return
+    setNcBusy(true)
+    setNcError(null)
+    try {
+      await testNextcloudSync({ serverUrl: ncUrl, username: ncUsername, appPassword: ncAppPassword })
+      toast(tt('Connexion Nextcloud réussie.'), 'success')
+    } catch (caught) {
+      setNcError(describeNextcloudError(caught))
+    } finally {
+      setNcBusy(false)
+    }
+  }
+
+  const saveNc = async () => {
+    if (ncBusy) return
+    setNcBusy(true)
+    setNcError(null)
+    try {
+      await configureNextcloudSync({ serverUrl: ncUrl, username: ncUsername, appPassword: ncAppPassword })
+      setNcAppPassword('')
+      toast(tt('Synchronisation Nextcloud configurée.'), 'success')
+    } catch (caught) {
+      setNcError(describeNextcloudError(caught))
+    } finally {
+      setNcBusy(false)
     }
   }
   const [conflictItem, setConflictItem] = useState<VaultItem | null>(null)
@@ -420,6 +457,10 @@ export function SyncSettings() {
           <p className="field__hint">
             {tt('La synchronisation WebDAV est disponible dans l’application desktop.')}
           </p>
+        ) : ncActive ? (
+          <p className="field__hint">
+            {tt('Une synchronisation Nextcloud est déjà configurée pour ce coffre (voir la section Nextcloud ci-dessous).')}
+          </p>
         ) : davActive ? (
           <>
             <dl className="field__hint" style={{ display: 'grid', gap: '6px' }}>
@@ -513,6 +554,125 @@ export function SyncSettings() {
               >
                 {davBusy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
                 {tt('Activer la synchronisation WebDAV')}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+      <section className="settings-section">
+        <div className="settings-section__head">
+          <span className="settings-section__icon">
+            <Server size={18} />
+          </span>
+          <div>
+            <h3>{tt('Serveur Nextcloud (votre stockage)')}</h3>
+            <p>
+              {tt('Synchronisez via votre instance Nextcloud en WebDAV : Coffre y écrit le même sous-dossier Coffre/<identifiant>/, avec le même moteur que le WebDAV ci-dessus. Le fichier envoyé reste chiffré.')}
+            </p>
+          </div>
+        </div>
+
+        {!isTauriRuntime() ? (
+          <p className="field__hint">
+            {tt('La synchronisation Nextcloud est disponible dans l’application desktop.')}
+          </p>
+        ) : ncActive ? (
+          <>
+            <dl className="field__hint" style={{ display: 'grid', gap: '6px' }}>
+              <div>
+                <strong>{tt('URL :')}</strong>{' '}
+                <span className="mono">{davCreds?.url ?? '…'}</span>
+              </div>
+              <div>
+                <strong>{tt('Identifiant :')}</strong>{' '}
+                <span className="mono">{davCreds?.username ?? '…'}</span>
+              </div>
+              <div>
+                <strong>{tt('Dernière synchronisation :')}</strong>{' '}
+                {config?.lastSyncAt ? formatDateTime(config.lastSyncAt) : 'jamais'}
+              </div>
+            </dl>
+            <div className="settings-actions settings-actions--start">
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => void runSync()}
+                disabled={busy || ncBusy}
+              >
+                {busy ? <LoaderCircle size={16} className="spin" /> : <RefreshCw size={16} />}
+                {tt('Synchroniser maintenant')}
+              </button>
+              <button
+                type="button"
+                className="button button--danger"
+                onClick={() => setShowDisable(true)}
+                disabled={busy || ncBusy}
+              >
+                {tt('Désactiver')}
+              </button>
+            </div>
+          </>
+        ) : davActive ? (
+          <p className="field__hint">
+            {tt('Une synchronisation WebDAV est déjà configurée pour ce coffre. Désactivez-la pour configurer Nextcloud à la place.')}
+          </p>
+        ) : (
+          <>
+            <p className="field__hint">
+              {tt('Créez un mot de passe d’application dans les réglages de sécurité de votre Nextcloud, puis saisissez l’URL du serveur. Coffre utilise /remote.php/dav/files/<identifiant>/ ; vos identifiants sont chiffrés dans le coffre, comme pour le WebDAV, et rien n’est envoyé tant que vous ne testez pas ou n’activez pas la synchronisation.')}
+            </p>
+            <div className="form-grid">
+              <label className="field field--full">
+                <span className="field__label">{tt('URL du serveur Nextcloud')}</span>
+                <input
+                  className="input"
+                  type="url"
+                  autoComplete="off"
+                  placeholder={tt('https://cloud.example.com/')}
+                  value={ncUrl}
+                  onChange={(event) => setNcUrl(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field__label">{tt('Identifiant Nextcloud')}</span>
+                <input
+                  className="input"
+                  type="text"
+                  autoComplete="username"
+                  value={ncUsername}
+                  onChange={(event) => setNcUsername(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field__label">{tt('Mot de passe d’application Nextcloud')}</span>
+                <input
+                  className="input"
+                  type="password"
+                  autoComplete="off"
+                  value={ncAppPassword}
+                  onChange={(event) => setNcAppPassword(event.target.value)}
+                />
+              </label>
+            </div>
+            {ncError && <p className="form-error">{ncError}</p>}
+            <div className="settings-actions settings-actions--start">
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={() => void testNc()}
+                disabled={ncBusy || !ncUrl || !ncUsername || !ncAppPassword}
+              >
+                {ncBusy ? <LoaderCircle size={16} className="spin" /> : <Server size={16} />}
+                {tt('Tester la connexion')}
+              </button>
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => void saveNc()}
+                disabled={ncBusy || !ncUrl || !ncUsername || !ncAppPassword}
+              >
+                {ncBusy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+                {tt('Activer la synchronisation Nextcloud')}
               </button>
             </div>
           </>

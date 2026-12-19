@@ -14,6 +14,8 @@ export interface SyncConfig {
   platform?: 'desktop' | 'web'
   /** Cible : dossier local par défaut, ou serveur WebDAV de l’utilisateur. */
   target?: 'folder' | 'dav'
+  /** Fournisseur WebDAV reconnu dans les réglages (Nextcloud), sans secret. */
+  provider?: 'nextcloud'
   fileId: string
   baseDir: string
   dir: string
@@ -44,6 +46,7 @@ function validConfig(value: unknown): value is SyncConfig {
     (entry.target === undefined ||
       entry.target === 'folder' ||
       entry.target === 'dav') &&
+    (entry.provider === undefined || entry.provider === 'nextcloud') &&
     typeof entry.fileId === 'string' &&
     typeof entry.baseDir === 'string' &&
     typeof entry.dir === 'string' &&

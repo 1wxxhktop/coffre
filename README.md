@@ -213,6 +213,12 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   depuis les réglages de synchronisation (comparaison côte à côte, secrets
   masqués). Sur Web, le handle de dossier est conservé dans
   IndexedDB ; Safari/Firefox gardent l’export/import manuel.
+- **Synchronisation WebDAV / Nextcloud** (optionnelle, desktop) : votre
+  propre serveur WebDAV, ou votre instance Nextcloud avec un mot de passe
+  d’application — Coffre y écrit le même fichier chiffré par appareil dans
+  un sous-dossier `Coffre/<id>/`, avec les mêmes fusion, conflits et blobs
+  chiffrés que la synchronisation par dossier. Les identifiants sont
+  chiffrés dans le coffre ; rien n’est envoyé sans activation explicite.
 - **Synchronisation locale directe** (desktop) : appairage par code/QR,
   transport TCP chiffré par Noise XX, réception à la demande et fusion avec les
   mêmes règles que la synchronisation par dossier. Aucun serveur, aucune

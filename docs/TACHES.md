@@ -219,7 +219,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | --- | --- | --- | --- | --- | --- | --- |
 | S01 | Sync WebDAV | P1 | 0.19.0 | L | Livré | #224 ; non publié. Phase 1 (#183) ; tranche 1 #221 (blobs + reprise après coupure) ; tranche 2 #224 (conflit avancé, disque plein, ancien appareil sur vrai serveur local) ; reste : rejeu avec un binaire historique réel en recette (§7, mainteneur) |
 | S02 | Sync S3-compatible | P1 | 0.19 | L | À faire | — |
-| S03 | Sync Nextcloud | P1 | 0.19 | M | À faire | — |
+| S03 | Sync Nextcloud | P1 | 0.19 | M | Livré | #262 ; non publié. Section dédiée dans les réglages de synchronisation existants : URL du serveur validée, identifiant et mot de passe d’application Nextcloud dérivés en URL WebDAV `/remote.php/dav/files/<identifiant>/`, stockés dans le sidecar chiffré existant (aucun nouveau format), même moteur WebDAV/blobs/conflits que S01, provisionnement MKCOL avant le manifeste, erreurs nommées sans secret, désactivé par défaut. Reste : recette sur une vraie instance Nextcloud par le mainteneur (aucune instance réelle testée ici, harnais WsgiDAV local à l’arborescence Nextcloud simulée) |
 | S16 | Conception du partage familial (préalable à S06–S10) | P1 | 0.19 | M | Livré | #232 ; arbitrages Q1–Q10 du mainteneur validés le 15 décembre 2026 (note §5) |
 | S05 | Sync sélective par coffre | P2 | 0.19 | M | À faire | — |
 | S06 | Coffres partagés famille | P1 | 0.19.0 | L | Livré | #235 (socle déclaratif, option A) ; S07 #238 ; S08 #239 ; S09 #243 ; S10 #245 ; non publié. Séquence S06–S10 complète. Reste : recette mainteneur sur appareils réels (parcours familiaux complets, caméra QR, restauration d’urgence) |
@@ -1035,8 +1035,65 @@ conflit, disque plein et ancien appareil. Plusieurs PR.
 
 #### S03 — Nextcloud
 
-**À faire** : guide, mot de passe d’application, messages d’erreur adaptés, test
-contre une instance locale. Dépend de S01.
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main `cbbc6a6`, avant tout code) :
+
+- Aucune configuration Nextcloud : `grep -ri nextcloud src` ne renvoie que
+  l’icône de service ; aucun module de configuration, aucune section
+  dédiée dans les réglages (rouge ciblé : tests unitaires S03 en échec,
+  module `nextcloudSync` absent).
+- Le moteur WebDAV S01 est complet et réutilisable tel quel : commandes
+  Rust `webdav_propfind`/`get`/`put` conditionnel et blobs chiffrés
+  (`src-tauri/src/webdav_sync.rs`), identifiants scellés dans le sidecar
+  chiffré `webdavCredentials` du coffre (`vault.ts`, manifeste 3), fusion
+  et conflits inchangés (`sync.ts`), harnais WsgiDAV réel en boucle locale
+  (`scripts/webdav-test-server.sh`, tests Rust). La seule contrainte
+  propre à Nextcloud est son point de terminaison WebDAV
+  `/remote.php/dav/files/<identifiant>/` : aucun protocole distant nouveau
+  n’est nécessaire, donc aucun client Nextcloud parallèle.
+- Trou borné du moteur : la création des collections n’était faite qu’en
+  meilleur effort dans le téléversement des blobs ; un coffre sans pièce
+  jointe destinataire d’un dossier distant absent écrivait son manifeste
+  par PUT vers un parent inexistant (409 sur les serveurs stricts comme
+  Nextcloud/SabreDAV). Le provisionnement du manifeste devait donc être
+  exposé par les helpers existants (`ensure_collection`).
+- `CHANGELOG.md` portait sur `main` des marqueurs de conflit de fusion
+  commités (C03/O03) : union documentaire faite dans ce lot (les deux
+  entrées sont conservées, les marqueurs retirés).
+
+**Fait** : section « Serveur Nextcloud » dans les réglages de
+synchronisation existants (desktop seulement, désactivée par défaut,
+aucun appel réseau sans test ou activation explicite) : validation de
+l’URL du serveur et des identifiants (HTTPS, boucle locale pour les
+tests, URL avec identifiants embarqués ou recherche/fragment refusée),
+dérivation de l’URL WebDAV Nextcloud depuis la racine, un sous-dossier
+d’installation, `/remote.php/dav` ou une URL dav complète, stockage du
+mot de passe d’application dans le sidecar chiffré existant (aucun
+nouveau format), provisionnement `Coffre/<id>/` par la nouvelle commande
+bornée `webdav_prepare` avant tout PUT, erreurs nommées sans secret
+(injoignable, authentification refusée, dossier non créable), et le même
+transport de fichiers, de blobs et de résolution de conflits que S01.
+La configuration locale ne porte qu’un marqueur sans secret
+(`provider: nextcloud`, cible `dav` inchangée) ; passer du WebDAV
+générique à Nextcloud demande une désactivation préalable.
+
+**Fichiers** : `src/lib/nextcloudSync.ts` (+ test), `src/lib/syncConfig.ts`,
+`src/lib/syncService.ts`, `src/state/VaultProvider.tsx` (+ test de
+branchement dans `VaultProvider.webdavBlobs.test.ts`),
+`src/components/SyncSettings.tsx`, `src/lib/i18n-text-en.ts`,
+`src-tauri/src/webdav_sync.rs` (commande `webdav_prepare` + tests sur le
+harnais réel), `src-tauri/build.rs`, `src-tauri/src/lib.rs`,
+`src-tauri/capabilities/default.json`, `e2e/sync.spec.ts`,
+`docs/SECURITY.md`, `README.md`, `CHANGELOG.md`, cette fiche et la ligne §4.
+
+**Terminé quand** configurer puis synchroniser de bout en bout est prouvé
+sur le harnais local : unitaires de validation et de dérivation,
+branchement provider sur invoke simulé (provisionnement avant PUT,
+aucun secret dans les URL ni dans le fichier persisté), échange réel
+entre deux appareils simulés contre WsgiDAV loopback à l’arborescence
+`/remote.php/dav/files/<identifiant>/`, refus nommé du provisionnement
+sans parent, et e2e headless de la section Nextcloud. Reste hors lot :
+la recette sur une vraie instance Nextcloud par le mainteneur (aucun
+réseau externe pendant les tests).
 
 ### Piste M — Android
 
