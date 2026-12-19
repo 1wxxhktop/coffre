@@ -322,11 +322,10 @@ test.describe('U29 — parcours complet sans souris', () => {
     const languageInfo = await tabUntil(page, /^Langue/, 'sélecteur de langue')
     expect(languageInfo.tag).toBe('SELECT')
     await expectVisibleFocus(page, 'sélecteur de langue')
-    // Select natif au clavier : flèche puis initiale de l'option
-    // (« e » pour English, mécanisme standard des listes natives),
-    // Entrée pour valider si la liste est ouverte (WebKit).
+    // Select natif au clavier : flèche bas depuis Français vers English
+    // (depuis U07, Español commence aussi par « e » : la recherche par
+    // initiale sauterait de English à Español), Entrée pour valider.
     await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('e')
     await page.keyboard.press('Enter')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await page.keyboard.press('Escape')

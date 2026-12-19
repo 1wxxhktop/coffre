@@ -73,7 +73,8 @@ async function start(): Promise<void> {
   }
   // Attribut lang correct dès le premier rendu (lecteurs d'écran inclus),
   // sans attendre l'effet de `I18nProvider`.
-  document.documentElement.lang = launchLanguage === 'en' ? 'en' : 'fr'
+  document.documentElement.lang =
+    launchLanguage === 'en' || launchLanguage === 'es' ? launchLanguage : 'fr'
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

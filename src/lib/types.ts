@@ -776,7 +776,7 @@ export type TextSizePreference = 'standard' | 'large' | 'xlarge'
 
 export interface AppSettings {
   /** Langue de l’interface et des dates. */
-  language: 'fr' | 'en'
+  language: 'fr' | 'en' | 'es'
   theme: ThemePreference
   /** U12 : densité de la liste (locale, sans effet sur le format). */
   density: DensityPreference

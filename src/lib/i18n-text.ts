@@ -12,13 +12,23 @@
  */
 let enText: Record<string, string> | null = null
 let enTextLoading: Promise<void> | null = null
+let esText: Record<string, string> | null = null
+let esTextLoading: Promise<void> | null = null
 
 export function registerEnText(catalog: Record<string, string>): void {
   enText = catalog
 }
 
+export function registerEsText(catalog: Record<string, string>): void {
+  esText = catalog
+}
+
 export function isEnTextLoaded(): boolean {
   return enText !== null
+}
+
+export function isEsTextLoaded(): boolean {
+  return esText !== null
 }
 
 export function loadEnTextCatalog(): Promise<void> {
@@ -33,7 +43,21 @@ export function loadEnTextCatalog(): Promise<void> {
   return enTextLoading
 }
 
-/** Traduit un texte source ; renvoie le texte tel quel s'il est inconnu (ou si le catalogue anglais n'est pas encore chargé). */
-export function translateText(locale: 'fr' | 'en', text: string): string {
-  return locale === 'en' ? enText?.[text] ?? text : text
+export function loadEsTextCatalog(): Promise<void> {
+  if (esText) return Promise.resolve()
+  esTextLoading ??= import('./i18n-text-es')
+    .then((module) => {
+      registerEsText(module.ES_TEXT)
+    })
+    .finally(() => {
+      esTextLoading = null
+    })
+  return esTextLoading
+}
+
+/** Traduit un texte source ; renvoie le texte tel quel s'il est inconnu (ou si le catalogue cible n'est pas encore chargé). */
+export function translateText(locale: 'fr' | 'en' | 'es', text: string): string {
+  if (locale === 'en') return enText?.[text] ?? text
+  if (locale === 'es') return esText?.[text] ?? text
+  return text
 }

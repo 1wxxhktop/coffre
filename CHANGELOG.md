@@ -2,6 +2,19 @@
 
 ## Non publié
 
+- Espagnol — troisième langue complète (U07) : ajout des catalogues
+  espagnols paresseux `src/lib/i18n-es.ts` (541 clés) et
+  `src/lib/i18n-text-es.ts` (1 452 textes sources) à parité exacte avec le
+  français et l’anglais (clés et paramètres `{nom}`), du choix « Español »
+  dans Réglages → Langue avec persistance locale (`'es'`) et `Intl`
+  `es-ES`, ainsi que du dossier d’extension complet
+  `extension/public/_locales/es/messages.json` (391 clés). Les chunks
+  espagnols sont chargés à la demande hors premier écran (repli français
+  entier tant que non chargés). Reste assumé : les erreurs natives
+  (`backendErrors.ts`), le menu de la barre de menus (`tray.rs`) et les
+  invites biométriques Android (`biometrics.ts`) conservent le repli
+  français en attendant. Format `.coffre` inchangé.
+
 - Anti-hameçonnage v2 (P10) : signaux locaux supplémentaires au remplissage
   et à l'enregistrement — marque punycode décodée confusable quel que soit
   le TLD, marque en segment hyphené du libellé enregistrable
@@ -47,6 +60,10 @@
   modèle ; 100 modèles, nom ≤ 80 caractères), ne sont jamais synchronisés
   et ne changent pas le format .coffre : l’élément créé est un élément
   normal du coffre courant, y compris partagé en écriture.
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/main
 - Diagnostics opt-in (O03) : nouvelle bascule « Activer les diagnostics
   locaux » dans la section Sécurité des réglages, désactivée par défaut
   (réglage applicatif local, jamais dans le fichier `.coffre`). Activée, elle

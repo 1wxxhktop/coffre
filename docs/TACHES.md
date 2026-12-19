@@ -325,7 +325,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |
 | U29 | Parcours complet sans souris | P1 | 0.20 | M | Livré | #231 ; parcours clavier seul prouvé en e2e headless Chromium : FR complet (création du coffre, ajout, recherche, copie, modification, suppression, verrouillage/déverrouillage, principales étapes de la migration), EN limité à la bascule de langue puis verrouillage/déverrouillage ; anneau de focus vérifié explicitement après l’enregistrement de la modification et après la suppression, et à plusieurs autres étapes du parcours FR (`tabUntil` peut retrouver une cible après une perte transitoire de focus) ; sauté en WebKit/Playwright (Tab sans tabulation complète) ; reste : essai lecteur d’écran (U06) et recette Tauri réelle |
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S | À faire | — |
-| U07 | Espagnol | P2 | 0.19 | M | À faire | — |
+| U07 | Espagnol | P2 | 0.19 | M | Livré | #264 · Reste : erreurs natives (`backendErrors.ts`), menu barre de menus (`tray.rs`), invites biométriques Android (`biometrics.ts`) en espagnol (repli français existant) |
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
 | U12 | Thèmes/densité/typo | P2 | 0.19 | S | Livré | #259 ; non publié. Deux densités de liste et trois tailles de texte, réglages locaux persistés, appliqués immédiatement ; la compacte garde le minimum de ligne à 44 px. Reste : recette visuelle du mainteneur (combinaisons extrêmes, bureau et 390 px) |
 | U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S | Livré | #237 ; non publié. Reste : recette mainteneur de recopie sur un autre appareil (§7) |
@@ -882,6 +882,24 @@ O11 est abaissé d’autant. Si l’objectif n’est pas tenable, l’expliquer.
 **À faire** : mesurer d’abord le blocage réel avec 10 000 éléments. S’il dépasse
 50 ms, découper l’analyse ou la déplacer dans un worker, effacé au
 verrouillage. Sinon, fermer la tâche.
+
+#### U07 — Espagnol (troisième langue complète)
+
+**État des lieux** (vérifié le 16 décembre 2026 sur origin/main « cbbc6a6 », avant tout code) :
+
+- Deux catalogues coexistent : le catalogue à clés (« i18n.ts », 541 clés, français en source, « MessageKey = keyof typeof fr ») traduit en anglais dans « i18n-en.ts » (« Record<MessageKey, string> », parité portée par le type), et le catalogue par texte source (« i18n-text-en.ts », 1 452 entrées indexées par la chaîne française, servi par « tt() » et vérifié par « scripts/check-i18n.mjs »). Une langue complète couvre les deux.
+- « i18n.ts » ne connaît que « 'fr' | 'en' » (« Locale », « LOCALES », « intlLocale » « fr-FR »/« en-US ») ; « loadLocale » charge les deux catalogues anglais par « import() » paresseux (U26), précachés par le service worker (« globPatterns » du build). « I18nProvider » n'affiche la langue demandée qu'une fois son catalogue chargé (repli français entier, jamais un mélange). « main.tsx » précharge la langue enregistrée avant le premier rendu et pose « documentElement.lang ».
+- Le sélecteur des Réglages (« SettingsDialog », section Langue) lit « LOCALES » : ajouter « 'es' » à « LOCALES » suffit côté interface. La persistance exige en plus « types.ts » (« language: 'fr' | 'en' ») et « settings.ts » (validation « 'en' | 'fr' »), sinon « 'es' » est relu comme le défaut au rechargement.
+- Extension : « extension/public/_locales/{fr,en}/messages.json » (391 clés chacun, ensembles identiques, « default_locale: fr » dans le manifeste, qui ne déclare aucune liste de locales). Chrome choisit la locale du navigateur parmi les dossiers présents : un dossier « es » complet aux mêmes 391 clés active l'espagnol ; un dossier partiel est exclu (jamais de « es » déclaré à moitié).
+- Repli existant par chaîne, propre mais partiel hors des deux catalogues : « translateText » et « translate » retombent sur le français quand le catalogue n'est pas chargé ; les erreurs natives (« backendErrors.ts », anglais seulement), les libellés du menu de la barre de menus (Rust, « tray.rs » : « 'en' » sinon français) et les invites biométriques Android (« biometrics.ts » : « 'en' » sinon français) restent en français pour « 'es' ». Limite assumée de cette tâche, reste nommé ci-dessous ; elle ne vaut que pour ces surfaces natives, pas pour les deux catalogues applicatifs, livrés à parité complète.
+
+**Terminologie verrouillée** (une forme par concept, identique dans les deux catalogues et l'extension) : coffre = *bóveda* ; mot de passe = *contraseña* ; mot de passe maître = *contraseña maestra* ; déverrouiller = *desbloquear* ; verrouiller = *bloquear* ; Réglages = *Ajustes* ; élément = *elemento* ; identifiant (nom d'utilisateur) = *nombre de usuario* ; connexion = *inicio de sesión* ; corbeille = *papelera* ; sauvegarde = *copia de seguridad* ; synchronisation = *sincronización* ; extension de navigateur = *extensión del navegador* ; fichier = *archivo* ; pièce jointe = *archivo adjunto* ; compte = *cuenta* ; dossier = *carpeta*. Registre : *usted* neutre dans les phrases adressées à l'utilisateur (impératifs *Seleccione*, *Introduzca*, *Cree* ; possessif *su*), infinitif pour les libellés d'action (*Eliminar*, *Guardar*) ; jamais *vosotros* ni *tú*. Les paramètres « {nom} », les « $1 » de l'extension et les noms propres (Coffre, Argon2id, AES-256-GCM…) sont inchangés.
+
+**À faire** : « src/lib/i18n-es.ts » (« Record<MessageKey, string> », mêmes 541 clés, même ordre) et « src/lib/i18n-text-es.ts » (mêmes 1 452 clés françaises que « EN_TEXT »), traduits depuis le français ; branchement « 'es' » dans « i18n.ts »/« i18n-text.ts » avec le même chargement paresseux (« import() », chunk séparé hors premier écran), « I18nProvider » généralisé, « main.tsx » (« lang »), « types.ts »/« settings.ts » (persistance), option Español via « LOCALES » ; « extension/public/_locales/es/messages.json » aux mêmes 391 clés ; parité vérifiée par les tests i18n étendus et par « check-i18n.mjs » étendu. Aucune chaîne française ni anglaise modifiée hors l'enregistrement de la locale.
+
+**Terminé quand** : parité exacte des trois catalogues prouvée par test (clés et paramètres), sélecteur Español choisi en e2e headless avec libellés déverrouillés traduits puis retour au français, persistance « 'es' » au rechargement, chunks espagnols hors premier écran mesurés (« bun run build && bun run budget »).
+
+**Reste nommé** : erreurs natives (« backendErrors.ts »), menu de la barre de menus (« tray.rs ») et invites biométriques Android (« biometrics.ts ») en espagnol — repli français existant par chaîne en attendant.
 
 ### Piste I — Arriver depuis un concurrent
 #### E07 — Import direct Dashlane
