@@ -9,6 +9,7 @@ import {
   type ItemDraft,
   type VaultItem,
 } from '../lib/types'
+import { getSyncConfig } from '../lib/syncConfig'
 
 /**
  * S01 correctif — preuve de composition WebDAV sur le vrai VaultProvider :
@@ -234,5 +235,60 @@ describe('VaultProvider — syncNow WebDAV et blob de version archivée (S01)', 
     expect(blobIdsOf('webdav_blobs_download')).toContain('b_archivee')
     expect(blobIdsOf('webdav_blobs_download')).toContain('b_actuelle')
     expect(result!.warnings.some((w) => w.includes('versions archivées'))).toBe(false)
+  })
+})
+
+describe('VaultProvider — configuration Nextcloud (S03)', () => {
+  it('configure Nextcloud sur le sidecar WebDAV existant, après provisionnement', async () => {
+    await mountUnlocked()
+    localStorage.clear()
+    const fileId = vault!.file!.id
+    await act(async () => {
+      await vault!.configureNextcloudSync({
+        serverUrl: 'https://cloud.example.com/',
+        username: 'alice',
+        appPassword: 'app-secret-s03',
+      })
+    })
+    const commands = webdavCalls.map((call) => call.command)
+    expect(commands).toContain('webdav_prepare')
+    expect(commands.indexOf('webdav_prepare')).toBeLessThan(commands.indexOf('webdav_put'))
+    const prepare = webdavCalls.find((call) => call.command === 'webdav_prepare')
+    expect(prepare?.args).toMatchObject({
+      url: 'https://cloud.example.com/remote.php/dav/files/alice',
+      username: 'alice',
+      fileId,
+    })
+    expect(getSyncConfig(fileId)).toMatchObject({ target: 'dav', provider: 'nextcloud' })
+    // Le fichier persisté ne contient ni le mot de passe d'application ni l'URL en clair.
+    const persisted = JSON.stringify(saveVaultFile.mock.calls)
+    expect(persisted).not.toContain('app-secret-s03')
+    expect(persisted).not.toContain('cloud.example.com')
+    for (const call of webdavCalls) {
+      expect(String(call.args?.url ?? '')).not.toContain('app-secret-s03')
+      expect(String(call.args?.url ?? '')).not.toContain('@')
+    }
+  })
+
+  it('refuse une URL avec identifiant embarqué sans aucun appel réseau', async () => {
+    await mountUnlocked()
+    localStorage.clear()
+    webdavCalls.length = 0
+    let error: unknown = null
+    await act(async () => {
+      try {
+        await vault!.configureNextcloudSync({
+          serverUrl: 'https://alice:motdepasse@cloud.example.com/',
+          username: 'alice',
+          appPassword: 'app-secret-s03',
+        })
+      } catch (caught) {
+        error = caught
+      }
+    })
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain('identifiant')
+    expect((error as Error).message).not.toContain('motdepasse')
+    expect(webdavCalls).toEqual([])
   })
 })

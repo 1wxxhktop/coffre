@@ -214,7 +214,12 @@ import {
   uploadWebDavBlobs,
   downloadWebDavBlobs,
   testWebDavConnection as testWebDavServer,
+  prepareWebDavCollection,
 } from '../lib/syncService'
+import {
+  nextcloudDavCredentials,
+  type NextcloudConfigInput,
+} from '../lib/nextcloudSync'
 import { acquireVaultLock, releaseVaultLock } from '../lib/tabLock'
 import { downloadBytes, downloadFile } from '../lib/settings'
 import {
@@ -453,6 +458,8 @@ interface VaultContextValue extends ProviderState {
   disableSync: () => Promise<void>
   configureWebDavSync: (creds: WebDavCredentials) => Promise<SyncConfig>
   testWebDavSync: (creds: WebDavCredentials) => Promise<void>
+  configureNextcloudSync: (input: NextcloudConfigInput) => Promise<SyncConfig>
+  testNextcloudSync: (input: NextcloudConfigInput) => Promise<void>
   loadWebDavCredentials: () => Promise<WebDavCredentials | null>
   syncNow: (password?: string) => Promise<SyncRunResult>
   /** Fusionne un fichier reçu par synchronisation locale (F2). */
@@ -3839,8 +3846,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const configureWebDavSync = useCallback(
-    (creds: WebDavCredentials) =>
+  const testNextcloudSync = useCallback(async (input: NextcloudConfigInput) => {
+    if (!isTauriRuntime()) {
+      throw new Error('La synchronisation WebDAV est disponible dans l’application desktop.')
+    }
+    await testWebDavServer(nextcloudDavCredentials(input))
+  }, [])
+
+  const configureDavSync = useCallback(
+    (creds: WebDavCredentials, provider?: 'nextcloud') =>
       enqueue(async (): Promise<SyncConfig> => {
         const current = stateRef.current
         if (!isTauriRuntime()) {
@@ -3860,6 +3874,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           version: 1,
           platform: 'desktop',
           target: 'dav',
+          ...(provider ? { provider } : {}),
           fileId: current.file.id,
           baseDir: '',
           dir: webDavCollectionPath(current.file.id),
@@ -3869,6 +3884,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         }
         saveSyncConfig(config)
         try {
+          await prepareWebDavCollection(creds, file.id)
           const ownName = syncDeviceFileName(config)
           const existingRemote = await getWebDavFile(creds, file.id, ownName)
           await putWebDavFile(
@@ -3891,6 +3907,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         return config
       }),
     [apply, enqueue, persist],
+  )
+
+  const configureWebDavSync = useCallback(
+    (creds: WebDavCredentials) => configureDavSync(creds),
+    [configureDavSync],
+  )
+
+  const configureNextcloudSync = useCallback(
+    async (input: NextcloudConfigInput): Promise<SyncConfig> =>
+      configureDavSync(nextcloudDavCredentials(input), 'nextcloud'),
+    [configureDavSync],
   )
 
   const disableSync = useCallback(
@@ -3949,6 +3976,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             throw new Error('Identifiants WebDAV introuvables dans ce coffre. Configurez-les à nouveau.')
           }
           davCreds = creds
+          // Provisionne Coffre/<id>/ avant tout PUT : un dossier distant
+          // absent ou non créable échoue ici, nommément, sans écrasement.
+          await prepareWebDavCollection(creds, fileId)
           io = {
             list: async () =>
               (await listWebDavFiles(creds, fileId)).map((name) => ({
@@ -4630,6 +4660,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     configureWebSync,
     configureWebDavSync,
     testWebDavSync,
+    configureNextcloudSync,
+    testNextcloudSync,
     loadWebDavCredentials,
     disableSync,
     syncNow,
