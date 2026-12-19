@@ -7,9 +7,14 @@
  * dynamiques par `{nom}`.
  */
 
-import { isEnTextLoaded, loadEnTextCatalog } from './i18n-text'
+import {
+  isEnTextLoaded,
+  isEsTextLoaded,
+  loadEnTextCatalog,
+  loadEsTextCatalog,
+} from './i18n-text'
 
-export type Locale = 'fr' | 'en'
+export type Locale = 'fr' | 'en' | 'es'
 
 export const DEFAULT_LOCALE: Locale = 'fr'
 
@@ -30,6 +35,7 @@ export function getActiveLocale(): Locale {
 export const LOCALES: Array<{ id: Locale; label: string }> = [
   { id: 'fr', label: 'Français' },
   { id: 'en', label: 'English' },
+  { id: 'es', label: 'Español' },
 ]
 
 const fr = {
@@ -654,14 +660,22 @@ export type MessageKey = keyof typeof fr
  */
 let enCatalog: Record<MessageKey, string> | null = null
 let enLoading: Promise<void> | null = null
+let esCatalog: Record<MessageKey, string> | null = null
+let esLoading: Promise<void> | null = null
 
 export function registerEnCatalog(catalog: Record<MessageKey, string>): void {
   enCatalog = catalog
 }
 
-/** Les deux catalogues anglais (clés et textes sources) sont-ils en mémoire ? */
+export function registerEsCatalog(catalog: Record<MessageKey, string>): void {
+  esCatalog = catalog
+}
+
+/** Les deux catalogues de la langue (clés et textes sources) sont-ils en mémoire ? */
 export function isLocaleLoaded(locale: Locale): boolean {
-  return locale === 'fr' || (enCatalog !== null && isEnTextLoaded())
+  if (locale === 'fr') return true
+  if (locale === 'en') return enCatalog !== null && isEnTextLoaded()
+  return esCatalog !== null && isEsTextLoaded()
 }
 
 function loadEnCatalog(): Promise<void> {
@@ -676,10 +690,25 @@ function loadEnCatalog(): Promise<void> {
   return enLoading
 }
 
+function loadEsCatalog(): Promise<void> {
+  if (esCatalog) return Promise.resolve()
+  esLoading ??= import('./i18n-es')
+    .then((module) => {
+      registerEsCatalog(module.es)
+    })
+    .finally(() => {
+      esLoading = null
+    })
+  return esLoading
+}
+
 /** Charge les catalogues de la langue demandée ; le français est déjà présent. */
 export async function loadLocale(locale: Locale): Promise<void> {
-  if (locale !== 'en') return
-  await Promise.all([loadEnCatalog(), loadEnTextCatalog()])
+  if (locale === 'en') {
+    await Promise.all([loadEnCatalog(), loadEnTextCatalog()])
+  } else if (locale === 'es') {
+    await Promise.all([loadEsCatalog(), loadEsTextCatalog()])
+  }
 }
 
 export function translate(
@@ -687,7 +716,8 @@ export function translate(
   key: MessageKey,
   params: Record<string, string | number> = {},
 ): string {
-  const template = locale === 'en' ? enCatalog?.[key] ?? fr[key] : fr[key]
+  const catalog = locale === 'en' ? enCatalog : locale === 'es' ? esCatalog : null
+  const template = catalog?.[key] ?? fr[key]
   return template.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name]
     return value === undefined ? match : String(value)
@@ -696,7 +726,9 @@ export function translate(
 
 /** Locale BCP 47 pour `Intl`. */
 export function intlLocale(locale: Locale): string {
-  return locale === 'en' ? 'en-US' : 'fr-FR'
+  if (locale === 'en') return 'en-US'
+  if (locale === 'es') return 'es-ES'
+  return 'fr-FR'
 }
 
 /** Clé de pluriel simple. */

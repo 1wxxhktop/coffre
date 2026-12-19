@@ -34,7 +34,9 @@ export function loadSettings(): AppSettings {
 
     return {
       language:
-        parsed.language === 'en' || parsed.language === 'fr'
+        parsed.language === 'en' ||
+        parsed.language === 'es' ||
+        parsed.language === 'fr'
           ? parsed.language
           : DEFAULT_SETTINGS.language,
       theme:

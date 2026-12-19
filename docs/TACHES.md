@@ -325,7 +325,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | U27 | Liste fluide avec 10 000 éléments | P1 | 0.19.0 | L | Livré | #218 ; non publié |
 | U29 | Parcours complet sans souris | P1 | 0.20 | M | Livré | #231 ; parcours clavier seul prouvé en e2e headless Chromium : FR complet (création du coffre, ajout, recherche, copie, modification, suppression, verrouillage/déverrouillage, principales étapes de la migration), EN limité à la bascule de langue puis verrouillage/déverrouillage ; anneau de focus vérifié explicitement après l’enregistrement de la modification et après la suppression, et à plusieurs autres étapes du parcours FR (`tabUntil` peut retrouver une cible après une perte transitoire de focus) ; sauté en WebKit/Playwright (Tab sans tabulation complète) ; reste : essai lecteur d’écran (U06) et recette Tauri réelle |
 | U04 | Palette de commandes enrichie | P2 | 0.19 | S | À faire | — |
-| U07 | Espagnol | P2 | 0.19 | M | À faire | — |
+| U07 | Espagnol | P2 | 0.19 | M | Livré | #264 · Reste : erreurs natives (`backendErrors.ts`), menu barre de menus (`tray.rs`), invites biométriques Android (`biometrics.ts`) en espagnol (repli français existant) |
 | U08 | Allemand | P2 | 0.19 | M | À faire | — |
 | U12 | Thèmes/densité/typo | P2 | 0.19 | S | Livré | #259 ; non publié. Deux densités de liste et trois tailles de texte, réglages locaux persistés, appliqués immédiatement ; la compacte garde le minimum de ligne à 44 px. Reste : recette visuelle du mainteneur (combinaisons extrêmes, bureau et 390 px) |
 | U25 | Lire un mot de passe sans erreur | P2 | 0.20 | S | Livré | #237 ; non publié. Reste : recette mainteneur de recopie sur un autre appareil (§7) |

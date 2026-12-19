@@ -106,6 +106,13 @@
  * locale avec la marge que la variance CI des correctifs C11/P22 a
  * déjà montrée (un seuil à 1106 Kio ne laisserait que 205 o).
  *
+ * Correctif U07 du 19 décembre 2026 : espagnol (troisième langue complète,
+ * chargée à la demande hors premier écran : `i18n-es` 31,6 Ko,
+ * `i18n-text-es` 124,8 Ko). Mesure locale après build : total premier écran
+ * brut 1 136 124 o, gzip 327 450 o ; principal 388 222 o / 109 403 o gzip,
+ * sous les seuils inchangés — totalBrut relevé de 1109 à 1110 Kio
+ * (1 136 640 o), au plus juste au-dessus.
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -125,7 +132,7 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1109,
+  totalBrut: 1110,
   totalGzip: 320,
   principalBrut: 384,
   principalGzip: 109,
