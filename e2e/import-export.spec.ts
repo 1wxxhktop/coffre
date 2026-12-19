@@ -363,4 +363,70 @@ test.describe('import et sauvegarde', () => {
     await expect(
       page.locator('.item-row').filter({ hasText: 'GitHub protégé' }),
     ).toBeVisible()
-  })})
+  })
+
+  test('importe un export Dashlane JSON (connexion, note, carte)', async ({ page }) => {
+    await createVault(page)
+    const settings = await openSettings(page, 'Sauvegarde et import')
+
+    const dashlaneExport = {
+      AUTHENTIFIANT: [
+        {
+          title: 'Banque Dashlane',
+          domain: 'https://banque.example',
+          login: 'ada',
+          password: 's3cret!',
+          note: 'Compte principal',
+          secondaryLogin: '',
+        },
+      ],
+      NOTE_SECUR: [
+        { title: 'Code du casier', content: '1234 puis tourne à gauche' },
+      ],
+      PAYMENT_CC_CLIENT: [
+        {
+          title: 'Carte perso',
+          cardHolder: 'Ada Lovelace',
+          cardNumber: '4111 1111 1111 1111',
+          expDate: '2028-12',
+          cvc: '123',
+          brand: 'Visa',
+        },
+      ],
+    }
+
+    await wizardChooseManager(settings, /Dashlane/)
+    await settings.locator('input[type="file"][accept*=".csv"]').setInputFiles({
+      name: 'dashlane-export.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(dashlaneExport)),
+    })
+
+    await settings.getByRole('button', { name: 'Voir l’aperçu' }).click()
+    await expect(
+      settings.locator('.import-summary').getByText(/JSON Dashlane|Dashlane/),
+    ).toBeVisible()
+    await settings.getByRole('button', { name: 'Voir les doublons' }).click()
+    await settings.getByRole('button', { name: 'Continuer' }).click()
+    await settings
+      .locator('.checkbox')
+      .filter({ hasText: 'Je confirme' })
+      .locator('input[type="checkbox"]')
+      .check()
+    await settings.getByRole('button', { name: 'Importer définitivement' }).click()
+    await expect(settings.getByText(/3 éléments ajoutés au coffre/)).toBeVisible({
+      timeout: 45_000,
+    })
+    await closeDialog(page)
+
+    await expect(
+      page.locator('.item-row').filter({ hasText: 'Banque Dashlane' }),
+    ).toBeVisible()
+    await expect(
+      page.locator('.item-row').filter({ hasText: 'Code du casier' }),
+    ).toBeVisible()
+    await expect(
+      page.locator('.item-row').filter({ hasText: 'Carte perso' }),
+    ).toBeVisible()
+  })
+})

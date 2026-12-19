@@ -126,13 +126,38 @@ function maskUrlCredentials(value: string): string {
 function isSensitiveCustomField(field: {
   type?: unknown
   value?: unknown
+  label?: unknown
 }): boolean {
   const type = field.type as CustomFieldType | undefined
   if (type && isSecretFieldType(type)) return true
+  // Libellé sensible (même motif que le diff d’historique).
+  if (typeof field.label === 'string' && SENSITIVE_KEY.test(field.label)) return true
   // L'IBAN est masqué comme le champ iban d'un compte bancaire, même s'il
   // n'est pas dans isSecretFieldType ; une URL à identifiants non plus.
   if (type === 'iban') return true
+  if (type === 'reference' || type === 'file') return true
   return typeof field.value === 'string' && hasUrlCredentials(field.value)
+}
+
+/**
+ * Masquage symétrique, même règle que le diff d’historique : pour un
+ * même champ personnalisé (par id), si un côté est sensible (type ou
+ * libellé), l’autre l’est aussi — en particulier un changement de
+ * type text vers reference/file ne laisse pas le côté texte en clair.
+ */
+function sensitiveCustomFieldIds(current: unknown, losing: unknown): Set<string> {
+  const ids = new Set<string>()
+  for (const fields of [current, losing]) {
+    if (!Array.isArray(fields)) continue
+    for (const field of fields) {
+      if (field === null || typeof field !== 'object') continue
+      const record = field as { id?: unknown; type?: unknown; value?: unknown; label?: unknown }
+      if (typeof record.id === 'string' && isSensitiveCustomField(record)) {
+        ids.add(record.id)
+      }
+    }
+  }
+  return ids
 }
 
 function rowSensitive(key: string, current: unknown, losing: unknown): boolean {
@@ -247,7 +272,12 @@ export function ConflictResolutionDialog({
     [differentTypes, item, losing],
   )
 
-  const formatValue = (key: string, value: unknown, showSecret: boolean): string => {
+  const formatValue = (
+    key: string,
+    value: unknown,
+    showSecret: boolean,
+    peerValue?: unknown,
+  ): string => {
     if (value === undefined || value === null || value === '') return tt('(vide)')
     if (isSensitiveKey(key) && !showSecret) return MASK
     if (typeof value === 'boolean') return value ? tt('Oui') : tt('Non')
@@ -258,13 +288,16 @@ export function ConflictResolutionDialog({
     if (Array.isArray(value)) {
       if (value.length === 0) return tt('(vide)')
       if (key === 'customFields') {
+        const symmetricSensitiveIds = sensitiveCustomFieldIds(value, peerValue)
         return truncate(
           value
             .map((field) => {
-              const record = field as { label?: string; value?: string; type?: string }
+              const record = field as { id?: string; label?: string; value?: string; type?: string }
               const rawValue = record.value ?? ''
               const fieldValue =
-                !showSecret && isSensitiveCustomField(record)
+                !showSecret &&
+                (isSensitiveCustomField(record) ||
+                  (typeof record.id === 'string' && symmetricSensitiveIds.has(record.id)))
                   ? MASK
                   : showSecret
                     ? rawValue
@@ -456,13 +489,13 @@ export function ConflictResolutionDialog({
                         {tt('Version actuelle')}
                       </span>
                       <span className="history-item__preview">
-                        {formatValue(row.key, row.current, showSecret)}
+                        {formatValue(row.key, row.current, showSecret, row.losing)}
                       </span>
                       <span className="history-item__meta">
                         {tt('Version perdante')}
                       </span>
                       <span className="history-item__preview">
-                        {formatValue(row.key, row.losing, showSecret)}
+                        {formatValue(row.key, row.losing, showSecret, row.current)}
                       </span>
                     </span>
                     <span className="stack">

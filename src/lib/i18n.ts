@@ -7,9 +7,14 @@
  * dynamiques par `{nom}`.
  */
 
-import { isEnTextLoaded, loadEnTextCatalog } from './i18n-text'
+import {
+  isEnTextLoaded,
+  isEsTextLoaded,
+  loadEnTextCatalog,
+  loadEsTextCatalog,
+} from './i18n-text'
 
-export type Locale = 'fr' | 'en'
+export type Locale = 'fr' | 'en' | 'es'
 
 export const DEFAULT_LOCALE: Locale = 'fr'
 
@@ -30,6 +35,7 @@ export function getActiveLocale(): Locale {
 export const LOCALES: Array<{ id: Locale; label: string }> = [
   { id: 'fr', label: 'Français' },
   { id: 'en', label: 'English' },
+  { id: 'es', label: 'Español' },
 ]
 
 const fr = {
@@ -80,6 +86,20 @@ const fr = {
   'window.close': 'Fermer la fenêtre',
 
   'app.splash.opening': 'Ouverture du coffre local…',
+  'quick.searchPlaceholder': 'Rechercher un élément…',
+  'quick.escape': 'Échap',
+  'quick.recent': 'Récents',
+  'quick.results': 'Résultats',
+  'quick.empty': 'Aucun élément trouvé',
+  'quick.hint': 'Entrée : mot de passe · Alt+I : identifiant · Alt+P : mot de passe · Alt+T : code 2FA',
+  'quick.copied': '{label} copié',
+  'quick.copyFailed': 'Copie impossible',
+  'quick.lockedTitle': 'Coffre verrouillé',
+  'quick.lockedCopy': 'Déverrouillez sur place pour copier un élément.',
+  'quick.masterPassword': 'Mot de passe maître',
+  'quick.unlock': 'Déverrouiller',
+  'quick.unlockFailed': 'Mot de passe incorrect',
+  'quick.biometric': 'Déverrouiller avec la biométrie',
   'app.vaultLoadFailed.title': 'L’écran du coffre n’a pas pu se charger',
   'app.vaultLoadFailed.copy':
     'Les données locales sont intactes. Rechargez la page pour réessayer.',
@@ -235,6 +255,9 @@ const fr = {
   'sidebar.dashboard': 'Tableau de bord',
   'sidebar.home': 'Accueil',
   'sidebar.library': 'Bibliothèque',
+  'sidebar.pinned': 'Épinglés',
+  'sidebar.pinUp': 'Monter {title}',
+  'sidebar.pinDown': 'Descendre {title}',
   'sidebar.otherTypes': 'Autres types',
   'sidebar.vaults': 'Coffres',
   'sidebar.vaultSelector': 'Choisir un coffre',
@@ -278,6 +301,7 @@ const fr = {
   'security.category.old': 'Anciens',
   'security.category.incomplete': 'Incomplètes',
   'security.category.duplicates': 'Doublons',
+  'security.category.phishing': 'Trompeurs',
   'security.issue.breached': 'Mot de passe compromis',
   'security.issue.weak': 'Mot de passe faible',
   'security.issue.reused': 'Mot de passe réutilisé',
@@ -288,9 +312,13 @@ const fr = {
   'security.issue.old': 'Mot de passe ancien',
   'security.issue.incomplete': 'Connexion incomplète',
   'security.issue.duplicates': 'Site en doublon',
+  'security.issue.phishing': 'Site trompeur',
   'security.title': 'Sécurité du coffre',
   'security.description':
     'Analyse locale des connexions actives. Aucun mot de passe ne quitte l’appareil.',
+  'security.analyzing': 'Analyse de sécurité en cours…',
+  'security.analysisError':
+    'Analyse de sécurité impossible pour le moment. Fermez puis rouvrez ce bilan pour réessayer.',
   'security.score.excellent': 'Excellent',
   'security.score.good': 'Bon',
   'security.score.fair': 'À améliorer',
@@ -342,6 +370,8 @@ const fr = {
   'security.incomplete.hint': 'Il manque un identifiant, un mot de passe ou une URL.',
   'security.duplicates': 'Sites en doublon',
   'security.duplicates.hint': 'Plusieurs éléments pointent vers le même site.',
+  'security.phishing': 'Sites trompeurs',
+  'security.phishing.hint': 'Adresse qui imite un site connu',
   'security.breached': 'Mots de passe compromis',
   'security.breached.hint': 'Retrouvés dans une fuite connue',
   'security.breach.title': 'Fuites connues',
@@ -452,6 +482,11 @@ const fr = {
   'vault.trash': 'Corbeille',
   'vault.trashNotice':
     'Les éléments de la corbeille restent chiffrés et peuvent être restaurés.',
+  'vault.trashVaultFilter': 'Coffre de la corbeille',
+  'vault.trashEmptyForVault.title': 'Corbeille vide pour ce coffre',
+  'vault.trashEmptyForVault.copy':
+    'Aucun élément de ce coffre n’est dans la corbeille. Choisissez un autre coffre pour voir les éléments supprimés ailleurs.',
+  'vault.trashShowAllVaults': 'Voir tous les coffres',
   'vault.emptyTrash': 'Vider la corbeille',
   'vault.emptyTrash.title': 'La corbeille est vide',
   'vault.emptyTrash.copy':
@@ -494,6 +529,7 @@ const fr = {
   'vault.attachments.one': '{count} pièce jointe',
   'vault.attachments.other': '{count} pièces jointes',
   'vault.favorite': 'Favori',
+  'vault.pinned': 'Épinglé',
   'itemType.login': 'Connexion',
   'itemType.note': 'Note',
   'itemType.card': 'Carte',
@@ -628,14 +664,22 @@ export type MessageKey = keyof typeof fr
  */
 let enCatalog: Record<MessageKey, string> | null = null
 let enLoading: Promise<void> | null = null
+let esCatalog: Record<MessageKey, string> | null = null
+let esLoading: Promise<void> | null = null
 
 export function registerEnCatalog(catalog: Record<MessageKey, string>): void {
   enCatalog = catalog
 }
 
-/** Les deux catalogues anglais (clés et textes sources) sont-ils en mémoire ? */
+export function registerEsCatalog(catalog: Record<MessageKey, string>): void {
+  esCatalog = catalog
+}
+
+/** Les deux catalogues de la langue (clés et textes sources) sont-ils en mémoire ? */
 export function isLocaleLoaded(locale: Locale): boolean {
-  return locale === 'fr' || (enCatalog !== null && isEnTextLoaded())
+  if (locale === 'fr') return true
+  if (locale === 'en') return enCatalog !== null && isEnTextLoaded()
+  return esCatalog !== null && isEsTextLoaded()
 }
 
 function loadEnCatalog(): Promise<void> {
@@ -650,10 +694,25 @@ function loadEnCatalog(): Promise<void> {
   return enLoading
 }
 
+function loadEsCatalog(): Promise<void> {
+  if (esCatalog) return Promise.resolve()
+  esLoading ??= import('./i18n-es')
+    .then((module) => {
+      registerEsCatalog(module.es)
+    })
+    .finally(() => {
+      esLoading = null
+    })
+  return esLoading
+}
+
 /** Charge les catalogues de la langue demandée ; le français est déjà présent. */
 export async function loadLocale(locale: Locale): Promise<void> {
-  if (locale !== 'en') return
-  await Promise.all([loadEnCatalog(), loadEnTextCatalog()])
+  if (locale === 'en') {
+    await Promise.all([loadEnCatalog(), loadEnTextCatalog()])
+  } else if (locale === 'es') {
+    await Promise.all([loadEsCatalog(), loadEsTextCatalog()])
+  }
 }
 
 export function translate(
@@ -661,7 +720,8 @@ export function translate(
   key: MessageKey,
   params: Record<string, string | number> = {},
 ): string {
-  const template = locale === 'en' ? enCatalog?.[key] ?? fr[key] : fr[key]
+  const catalog = locale === 'en' ? enCatalog : locale === 'es' ? esCatalog : null
+  const template = catalog?.[key] ?? fr[key]
   return template.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name]
     return value === undefined ? match : String(value)
@@ -670,7 +730,9 @@ export function translate(
 
 /** Locale BCP 47 pour `Intl`. */
 export function intlLocale(locale: Locale): string {
-  return locale === 'en' ? 'en-US' : 'fr-FR'
+  if (locale === 'en') return 'en-US'
+  if (locale === 'es') return 'es-ES'
+  return 'fr-FR'
 }
 
 /** Clé de pluriel simple. */

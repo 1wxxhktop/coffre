@@ -99,6 +99,32 @@ for (const command of [...declared].sort()) {
   }
 }
 
+// U23 : la mini-fenêtre a sa propre capacité, strictement minimale. Toute
+// permission hors de cette liste (coffre, presse-papiers, trousseau,
+// biométrie…) ou toute fenêtre autre que « quick » est un problème.
+const quickCapability = JSON.parse(read('src-tauri/capabilities/quick.json'))
+const QUICK_ALLOWED_PERMISSIONS = new Set([
+  'core:event:default',
+  'core:window:allow-hide',
+  'core:window:allow-close',
+])
+if (
+  !Array.isArray(quickCapability.windows) ||
+  quickCapability.windows.length !== 1 ||
+  quickCapability.windows[0] !== 'quick'
+) {
+  problems.push(
+    '  capabilities/quick.json : la fenêtre doit être exactement ["quick"].',
+  )
+}
+for (const permission of quickCapability.permissions ?? []) {
+  if (typeof permission !== 'string' || !QUICK_ALLOWED_PERMISSIONS.has(permission)) {
+    problems.push(
+      `  capabilities/quick.json : permission non minimale « ${String(permission)} ».`,
+    )
+  }
+}
+
 if (unverifiable.length > 0) {
   console.error(
     'Appels Tauri indirects non vérifiables : passer par invoke(\'nom\') ou par une fonction dont le premier paramètre s’appelle `command`.',

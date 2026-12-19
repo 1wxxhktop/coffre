@@ -794,6 +794,15 @@
   "menu_noLogin": {
     "message": "Sans identifiant"
   },
+  "menu_withoutUsername": {
+    "message": "sans identifiant"
+  },
+  "menu_passkeyFirst": {
+    "message": "Passkey d’abord"
+  },
+  "menu_passkeyOnSite": {
+    "message": "Passkey sur ce site"
+  },
   "menu_emptyCards": {
     "message": "Aucune carte. Ouvrez Coffre pour en ajouter."
   },
@@ -925,6 +934,18 @@
   },
   "details_totp": {
     "message": "Code de vérification"
+  },
+  "details_signInMethod": {
+    "message": "Je me connecte avec"
+  },
+  "details_passkey": {
+    "message": "Passkey"
+  },
+  "details_passkeyFirst": {
+    "message": "Passkey d’abord : sur le site, choisissez l’option passkey — Coffre répondra par sa confirmation habituelle."
+  },
+  "details_passkeyOnSite": {
+    "message": "Une passkey existe pour ce site : sur le site, choisissez l’option passkey — Coffre répondra par sa confirmation habituelle."
   },
   "details_links": {
     "message": "Liens"

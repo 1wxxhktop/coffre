@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   AlertTriangle,
   Archive,
   ArrowLeft,
@@ -93,6 +94,10 @@ import {
   decryptBitwardenPasswordExport,
 } from '../lib/bitwarden'
 import { downloadFile, formatBytes, formatDateTime, pluralize } from '../lib/settings'
+import {
+  buildDiagnosticsSnapshot,
+  diagnosticsPlatformFromUserAgent,
+} from '../lib/diagnostics'
 import { exportCsv, type CsvExportFormat } from '../lib/export'
 import { openOfflineShare } from '../lib/offlineShare'
 import {
@@ -106,7 +111,13 @@ import {
   firstStepsHidden,
   setFirstStepsHidden,
 } from '../lib/firstSteps'
-import { itemTypeLabel, type ItemType, type ThemePreference } from '../lib/types'
+import {
+  itemTypeLabel,
+  type DensityPreference,
+  type ItemType,
+  type TextSizePreference,
+  type ThemePreference,
+} from '../lib/types'
 import type { VaultIntegrityReport } from '../lib/vault'
 
 interface SettingsDialogProps {
@@ -523,6 +534,50 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
     }
   }
 
+  // O03 : collecte mince aux seuls compteurs autorisés, génération à la
+  // demande et téléchargement local. Aucun envoi réseau, aucun journal
+  // d’erreurs à alimenter (aucune source bornée n’existe dans le code).
+  const generateDiagnosticsSnapshot = () => {
+    let attachmentCount = 0
+    let attachmentTotalBytes = 0
+    for (const item of items) {
+      for (const attachment of item.attachments) {
+        attachmentCount += 1
+        if (Number.isFinite(attachment.size) && attachment.size > 0) {
+          attachmentTotalBytes += attachment.size
+        }
+      }
+    }
+    const snapshot = buildDiagnosticsSnapshot({
+      diagnosticsEnabled: settings.diagnosticsEnabled,
+      appVersion: __APP_VERSION__,
+      platform: diagnosticsPlatformFromUserAgent(
+        typeof navigator === 'undefined' ? '' : navigator.userAgent,
+        isTauriRuntime(),
+      ),
+      generatedAt: new Date().toISOString(),
+      formatVersion: file?.version ?? null,
+      counts: {
+        vaults: vaults.length,
+        items: items.length,
+        trashedItems: items.filter((item) => item.deletedAt).length,
+        attachments: attachmentCount,
+        attachmentTotalBytes,
+      },
+      features: {
+        recoveryEnvelope: Boolean(file?.recovery),
+        prfEnrolled: Boolean(file?.prf),
+        integrityPresent: Boolean(file?.integrity),
+      },
+      recentErrors: [],
+    })
+    downloadFile(
+      JSON.stringify(snapshot, null, 2),
+      'coffre-diagnostics-' + new Date().toISOString().slice(0, 10) + '.json',
+      'application/json',
+    )
+    toast(tt('Instantané de diagnostic téléchargé'), 'success')
+  }
   const toggleAutostart = async (enabled: boolean) => {
     setAutostartBusy(true)
     try {
@@ -1210,6 +1265,31 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                         "Coffre démarre verrouillé et masqué ; ouvrez-le depuis la barre de menus.",
                       )}
                     </p>
+
+                    <label className="field field--full">
+                      <span className="field__label">
+                        {tt("Recherche rapide (raccourci global)")}
+                      </span>
+                      <select
+                        className="input"
+                        value={settings.quickSearchMode}
+                        onChange={(event) =>
+                          updateSettings({
+                            quickSearchMode: event.target.value as 'mini' | 'classic',
+                          })
+                        }
+                      >
+                        <option value="mini">{tt("Mini-fenêtre")}</option>
+                        <option value="classic">
+                          {tt("Fenêtre principale (ancien comportement)")}
+                        </option>
+                      </select>
+                      <span className="field__hint">
+                        {tt(
+                          "La mini-fenêtre cherche et copie sans quitter votre application actuelle ; après une copie, elle reste ouverte pour une seconde copie.",
+                        )}
+                      </span>
+                    </label>
                   </section>
                 )}
 
@@ -1311,7 +1391,7 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                     </span>
                     <div>
                       <h3>{tt("Apparence")}</h3>
-                      <p>{tt("Thème sombre, clair ou aligné sur le système.")}</p>
+                      <p>{tt("Thème, densité de la liste et taille du texte.")}</p>
                     </div>
                   </div>
                   <label className="field field--full">
@@ -1326,6 +1406,37 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                       <option value="dark">{tt("Sombre")}</option>
                       <option value="light">{tt("Clair")}</option>
                       <option value="system">{tt("Suivre le système")}</option>
+                    </select>
+                  </label>
+                  <label className="field field--full">
+                    <span className="field__label">{tt("Densité")}</span>
+                    <select
+                      className="input"
+                      value={settings.density}
+                      onChange={(event) =>
+                        updateSettings({
+                          density: event.target.value as DensityPreference,
+                        })
+                      }
+                    >
+                      <option value="comfortable">{tt("Confortable")}</option>
+                      <option value="compact">{tt("Compacte")}</option>
+                    </select>
+                  </label>
+                  <label className="field field--full">
+                    <span className="field__label">{tt("Taille du texte")}</span>
+                    <select
+                      className="input"
+                      value={settings.textSize}
+                      onChange={(event) =>
+                        updateSettings({
+                          textSize: event.target.value as TextSizePreference,
+                        })
+                      }
+                    >
+                      <option value="standard">{tt("Standard")}</option>
+                      <option value="large">{tt("Grande")}</option>
+                      <option value="xlarge">{tt("Très grande")}</option>
                     </select>
                   </label>
                 </section>
@@ -1859,6 +1970,101 @@ export function SettingsDialog({ onClose, onImported, initialPage }: SettingsDia
                   <p className="field__hint">
                     Désactivé par défaut. La vérification ne démarre que lorsque
                     vous la lancez depuis le tableau de bord Sécurité.
+                  </p>
+                </section>
+
+                <section className="settings-section">
+                  <div className="settings-section__head">
+                    <span className="settings-section__icon">
+                      <ShieldAlert size={18} />
+                    </span>
+                    <div>
+                      <h3>{tt('Code 2FA et mot de passe au même endroit')}</h3>
+                      <p>
+                        {tt(
+                          'Signaler les connexions qui portent les deux facteurs dans le même élément.',
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.passwordTotpColocationAlert}
+                      onChange={(event) =>
+                        updateSettings({
+                          passwordTotpColocationAlert: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      {tt(
+                        'M’avertir quand un mot de passe et son code 2FA sont dans le même élément',
+                      )}
+                    </span>
+                  </label>
+                  <details className="settings-help">
+                    <summary>{tt('En savoir plus')}</summary>
+                    <p>
+                      {tt(
+                        'Quand cette option est activée, la fiche d’une connexion portant à la fois un mot de passe et un secret TOTP affiche un avertissement explicite et propose de déplacer le seul code 2FA vers un autre coffre du même fichier. Le déplacement est confirmé avant exécution, ne montre jamais le secret, et le retrait reste réversible depuis l’historique de l’élément source. Le calcul du score de sécurité ne change pas.',
+                      )}
+                    </p>
+                  </details>
+                  <p className="field__hint">
+                    {tt(
+                      'Désactivé par défaut. Aucun signalement n’est affiché tant que l’option est éteinte.',
+                    )}
+                  </p>
+                </section>
+
+                <section className="settings-section">
+                  <div className="settings-section__head">
+                    <span className="settings-section__icon">
+                      <Activity size={18} />
+                    </span>
+                    <div>
+                      <h3>{tt('Diagnostics locaux')}</h3>
+                      <p>
+                        {tt(
+                          'Instantané local à la demande, sans aucun envoi.',
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.diagnosticsEnabled}
+                      onChange={(event) =>
+                        updateSettings({ diagnosticsEnabled: event.target.checked })
+                      }
+                    />
+                    <span>{tt('Activer les diagnostics locaux')}</span>
+                  </label>
+                  <details className="settings-help">
+                    <summary>{tt('En savoir plus')}</summary>
+                    <p>
+                      {tt(
+                        'Quand cette option est activée, le bouton ci-dessous génère un fichier JSON téléchargé localement sur votre appareil. Il ne contient qu’une liste fixe de champs non sensibles : version de l’application, plateforme, version du format du coffre ouvert, nombre de coffres, d’éléments, d’éléments en corbeille et de pièces jointes avec leur taille totale, et la seule présence de la phrase de récupération, de la clé de sécurité et de l’intégrité du fichier. Jamais de titres, d’identifiants, d’URL, de noms de fichiers, de chemins, de mots de passe ni de messages d’erreur. Aucun journal d’erreurs n’est joint : l’application n’en conserve pas en mémoire. Rien n’est envoyé sur le réseau, dans aucun cas.',
+                      )}
+                    </p>
+                  </details>
+                  {settings.diagnosticsEnabled && (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={generateDiagnosticsSnapshot}
+                    >
+                      {tt('Générer l’instantané')}
+                    </button>
+                  )}
+                  <p className="field__hint">
+                    {tt(
+                      'Désactivé par défaut. L’instantané n’est généré que lorsque vous cliquez sur le bouton, et il n’est jamais envoyé.',
+                    )}
                   </p>
                 </section>
               </section>

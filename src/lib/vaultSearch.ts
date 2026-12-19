@@ -28,7 +28,9 @@ export function searchableText(item: VaultItem): string {
     // indexées : seul leur nom est cherchable.
     item.customFields
       .map((field) =>
-        isSecretFieldType(field.type) ? field.label : `${field.label} ${field.value}`,
+        isSecretFieldType(field.type) || field.type === 'reference' || field.type === 'file'
+          ? field.label
+          : `${field.label} ${field.value}`,
       )
       .join(' '),
     item.attachments.map((attachment) => attachment.name).join(' '),

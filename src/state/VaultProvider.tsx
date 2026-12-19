@@ -22,6 +22,7 @@ import {
   addSharedVault,
   readVaultSharing,
   rotateVaultKey,
+  setVaultFamilyLinks,
   setVaultSharingMembers,
   addVault as addVaultToFile,
   appendActivity,
@@ -50,6 +51,7 @@ import {
   listItemVersions,
   mergeDuplicateItem as mergeDuplicateItemInFile,
   moveItem as moveItemInFile,
+  moveTotpToVault as moveTotpToVaultInFile,
   openAttachment,
   openVaultFileWithMasterKey,
   parseVaultFileText,
@@ -74,6 +76,12 @@ import {
   type VaultSession,
 } from '../lib/vault'
 import { deriveMasterKey, fromBase64, randomBytes, toBase64, wipe } from '../lib/crypto'
+import {
+  applyFamilyCategoryChange,
+  familyCategoryRole,
+  type FamilyCategory,
+  type FamilyLink,
+} from '../lib/familySharing'
 import type { MergeSummary } from '../lib/mergeItems'
 import {
   deleteBridgeKey,
@@ -82,7 +90,7 @@ import {
   storeVaultKey,
 } from '../lib/keychain'
 import { markExtensionOnboardingPending } from '../lib/extensionOnboarding'
-import { previewBlob } from '../lib/blobStore'
+import { previewBlob, verifyBlobPlaintext } from '../lib/blobStore'
 import {
   deleteBiometricKey,
   loadBiometricKey,
@@ -99,6 +107,7 @@ import {
 } from '../lib/shamir'
 import { clearClipboardIfLastCopied } from '../lib/clipboard'
 import {
+  davBlobIds,
   exportBlobsToDirectory,
   importBlobsFromDirectory,
   referencedBlobIds,
@@ -122,14 +131,18 @@ import {
   parsePublicSharingIdentity,
   publicSharingIdentity,
   type ShareMember,
+  type ShareRole,
   type SharingIdentity,
 } from '../lib/sharing'
 import {
   createEmergencyRecord,
   createShamirEmergencyRecord,
+  hasPersonalVault,
 } from '../lib/emergencyVault'
 import type { ImportedAttachment } from '../lib/import'
 import {
+  buildPackageMembers,
+  createMemberRoleChangePackage,
   createSharedVaultPackage,
   openSharedVaultPackage,
   parseSharedVaultPackage,
@@ -201,10 +214,16 @@ import {
   uploadWebDavBlobs,
   downloadWebDavBlobs,
   testWebDavConnection as testWebDavServer,
+  prepareWebDavCollection,
 } from '../lib/syncService'
+import {
+  nextcloudDavCredentials,
+  type NextcloudConfigInput,
+} from '../lib/nextcloudSync'
 import { acquireVaultLock, releaseVaultLock } from '../lib/tabLock'
 import { downloadBytes, downloadFile } from '../lib/settings'
 import {
+  attachmentTooLargeMessage,
   MAX_ATTACHMENT_BYTES,
   type ItemDraft,
   type VaultFile,
@@ -270,15 +289,21 @@ interface VaultContextValue extends ProviderState {
   getSharingIdentity: () => Promise<SharingIdentity | null>
   /** Crée l’identité de partage du fichier si nécessaire. */
   createSharingIdentity: () => Promise<SharingIdentity>
-  /** Génère un paquet signé pour des identités publiques. */
+  /**
+   * Génère un paquet signé pour des identités publiques. Les nouveaux
+   * membres reçoivent newMemberRole (lecture seule par défaut) ; les
+   * membres déjà connus gardent leur rôle signé existant (S07).
+   */
   createSharingPackage: (
     vaultId: string,
     memberIdentities: string[],
+    newMemberRole?: ShareRole,
   ) => Promise<SharedVaultPackage>
   /** Génère un paquet contenant la clé et le contenu chiffré. */
   createSharingBundle: (
     vaultId: string,
     memberIdentities: string[],
+    newMemberRole?: ShareRole,
   ) => Promise<SharedVaultBundle>
   /** Importe un coffre partagé (clé seule ou contenu complet). */
   importSharingPackage: (packageText: string, vaultName: string) => Promise<void>
@@ -287,7 +312,30 @@ interface VaultContextValue extends ProviderState {
     members: import('../lib/types').VaultSharingMember[]
     adminFingerprint?: string
     package?: SharedVaultPackage
+    familyLinks: FamilyLink[]
   }>
+  /** Déclare (ou remplace) la catégorie familiale d’un membre. Admin épinglé seul. */
+  declareFamilyLink: (
+    vaultId: string,
+    childFingerprint: string,
+    category: FamilyCategory,
+  ) => Promise<FamilyLink[]>
+  /** Retire le lien familial d’un membre. Admin épinglé seul. */
+  removeFamilyLink: (
+    vaultId: string,
+    childFingerprint: string,
+  ) => Promise<FamilyLink[]>
+  /**
+   * Change la catégorie familiale d'un membre déclaré (promotion en
+   * adolescent, rétrogradation, déclaration adulte) : nouveau paquet complet
+   * signé par l'administrateur épinglé, rôle signé mis à jour selon le
+   * mapping catégorie/rôle. Admin épinglé seul (S07).
+   */
+  changeFamilyMemberCategory: (
+    vaultId: string,
+    childFingerprint: string,
+    category: FamilyCategory,
+  ) => Promise<SharedVaultBundle>
   /** Configure la synchronisation par dossier d’un coffre partagé. */
   configureSharedFolder: (vaultId: string, dir: string) => Promise<void>
   /** Configure la synchronisation Web via un dossier choisi. */
@@ -301,19 +349,29 @@ interface VaultContextValue extends ProviderState {
   syncSharedVault: (vaultId: string) => Promise<SharedSyncReport>
   /** État local de synchronisation d’un coffre partagé. */
   getSharedSyncStatus: (vaultId: string) => SharedSyncConfig | null
-  /** Révoque un membre et renvoie le nouveau paquet pour les restants. */
+  /**
+   * Révoque un membre (administrateur épinglé seul, jamais sur lui-même) :
+   * tourne la clé du coffre familial et renvoie le nouveau paquet ainsi que
+   * le bundle complet signé pour les membres restants (S09, mêmes chemins
+   * que la promotion S07). Le lien familial du membre révoqué est retiré
+   * par le filtrage des métadonnées aux membres restants.
+   */
   revokeSharingMember: (
     vaultId: string,
     memberFingerprint: string,
-  ) => Promise<SharedVaultPackage>
+  ) => Promise<{ package: SharedVaultPackage; bundle: SharedVaultBundle }>
   /** Lit l’enveloppe d’accès d’urgence du fichier. */
   getEmergencyAccess: () => EmergencyAccessRecord | null
   /** Crée ou remplace l’enveloppe d’accès d’urgence. */
-  createEmergencyAccess: (contactText: string) => Promise<void>
+  createEmergencyAccess: (
+    contactText: string,
+    options?: { familyPreset?: boolean },
+  ) => Promise<void>
   /** Crée un accès d’urgence Shamir pour plusieurs contacts. */
   createShamirEmergencyAccess: (
     contactTexts: string[],
     threshold?: number,
+    options?: { familyPreset?: boolean },
   ) => Promise<void>
   /** Supprime l’enveloppe d’accès d’urgence. */
   removeEmergencyAccess: () => Promise<void>
@@ -349,6 +407,11 @@ interface VaultContextValue extends ProviderState {
   addItem: (draft: ItemDraft) => Promise<VaultItem>
   updateItem: (item: VaultItem) => Promise<VaultItem>
   moveItem: (itemId: string, targetVaultId: string) => Promise<VaultItem>
+  /** P21 : déplace le seul code 2FA d’une connexion vers un autre coffre du même fichier. */
+  moveTotpToVault: (
+    itemId: string,
+    targetVaultId: string,
+  ) => Promise<{ item: VaultItem; source: VaultItem }>
   mergeDuplicateItem: (
     survivorId: string,
     duplicateId: string,
@@ -358,10 +421,13 @@ interface VaultContextValue extends ProviderState {
   favoriteItems: (itemIds: string[], favorite: boolean) => Promise<number>
   restoreItem: (itemId: string) => Promise<VaultItem>
   deleteItemPermanently: (itemId: string) => Promise<void>
-  emptyTrash: () => Promise<number>
+  emptyTrash: (vaultId?: string) => Promise<number>
   getItemVersions: (itemId: string) => Promise<ItemVersion[]>
   restoreItemVersion: (itemId: string, versionId: string) => Promise<VaultItem>
-  addAttachment: (item: VaultItem, file: File) => Promise<VaultItem>
+  addAttachment: (
+    item: VaultItem,
+    input: { name: string; mime: string; bytes: Uint8Array },
+  ) => Promise<VaultItem>
   removeAttachment: (item: VaultItem, attachmentId: string) => Promise<VaultItem>
   downloadAttachment: (item: VaultItem, attachmentId: string) => Promise<void>
   /** Lit une pièce jointe en mémoire pour l’aperçu, sans écriture disque. */
@@ -392,6 +458,8 @@ interface VaultContextValue extends ProviderState {
   disableSync: () => Promise<void>
   configureWebDavSync: (creds: WebDavCredentials) => Promise<SyncConfig>
   testWebDavSync: (creds: WebDavCredentials) => Promise<void>
+  configureNextcloudSync: (input: NextcloudConfigInput) => Promise<SyncConfig>
+  testNextcloudSync: (input: NextcloudConfigInput) => Promise<void>
   loadWebDavCredentials: () => Promise<WebDavCredentials | null>
   syncNow: (password?: string) => Promise<SyncRunResult>
   /** Fusionne un fichier reçu par synchronisation locale (F2). */
@@ -1247,7 +1315,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createSharingPackage = useCallback(
-    (vaultId: string, memberIdentities: string[]) =>
+    (vaultId: string, memberIdentities: string[], newMemberRole?: ShareRole) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
@@ -1282,17 +1350,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             'Seul l’administrateur peut modifier le partage de ce coffre.',
           )
         }
-        const members: ShareMember[] = [
-          { identity: publicSharingIdentity(identity), role: 'write' },
-        ]
-        const seen = new Set([identity.fingerprint])
+        const added: ShareMember[] = []
         for (const text of memberIdentities) {
           if (!text.trim()) continue
-          const member = await parsePublicSharingIdentity(text)
-          if (seen.has(member.fingerprint)) continue
-          seen.add(member.fingerprint)
-          members.push({ identity: member, role: 'read' })
+          added.push({
+            identity: await parsePublicSharingIdentity(text),
+            role: newMemberRole ?? 'read',
+          })
         }
+        // S07 : les membres déjà connus gardent leur rôle signé existant ;
+        // seul un nouveau membre reçoit le rôle choisi à la génération.
+        const members = buildPackageMembers(
+          publicSharingIdentity(identity),
+          sharing.members.map((member) => ({
+            identity: {
+              encryptionPublicKey: member.encryptionPublicKey,
+              signingPublicKey: member.signingPublicKey,
+              fingerprint: member.fingerprint,
+            },
+            role: member.role,
+          })),
+          added,
+        )
         if (members.length < 2) {
           throw new Error('Ajoutez au moins une identité de membre')
         }
@@ -1430,7 +1509,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createSharingBundle = useCallback(
-    (vaultId: string, memberIdentities: string[]) =>
+    (vaultId: string, memberIdentities: string[], newMemberRole?: ShareRole) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
@@ -1463,17 +1542,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             'Seul l’administrateur peut modifier le partage de ce coffre.',
           )
         }
-        const members: ShareMember[] = [
-          { identity: publicSharingIdentity(identity), role: 'write' },
-        ]
-        const seen = new Set([identity.fingerprint])
+        const added: ShareMember[] = []
         for (const text of memberIdentities) {
           if (!text.trim()) continue
-          const member = await parsePublicSharingIdentity(text)
-          if (seen.has(member.fingerprint)) continue
-          seen.add(member.fingerprint)
-          members.push({ identity: member, role: 'read' })
+          added.push({
+            identity: await parsePublicSharingIdentity(text),
+            role: newMemberRole ?? 'read',
+          })
         }
+        // S07 : les membres déjà connus gardent leur rôle signé existant ;
+        // seul un nouveau membre reçoit le rôle choisi à la génération.
+        const members = buildPackageMembers(
+          publicSharingIdentity(identity),
+          sharing.members.map((member) => ({
+            identity: {
+              encryptionPublicKey: member.encryptionPublicKey,
+              signingPublicKey: member.signingPublicKey,
+              fingerprint: member.fingerprint,
+            },
+            role: member.role,
+          })),
+          added,
+        )
         if (members.length < 2) throw new Error('Ajoutez au moins une identité de membre')
         const pkg = await createSharedVaultPackage({
           vaultId,
@@ -1512,6 +1602,159 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       return readVaultSharing(current.file, current.session, vaultId)
     },
     [],
+  )
+
+  const updateFamilyLinks = useCallback(
+    (
+      vaultId: string,
+      build: (links: FamilyLink[], adminFingerprint: string) => FamilyLink[],
+    ) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        if (!current.file.sharing) {
+          throw new Error('Créez d’abord votre identité de partage')
+        }
+        const identity = await openSharingIdentity(
+          current.file.sharing,
+          current.session.masterKey,
+          current.file.id,
+        )
+        const sharing = await readVaultSharing(
+          current.file,
+          current.session,
+          vaultId,
+        )
+        if (sharing.adminFingerprint !== identity.fingerprint) {
+          throw new Error(
+            'Seul l’administrateur épinglé peut gérer les liens familiaux.',
+          )
+        }
+        const next = build(sharing.familyLinks, identity.fingerprint)
+        // Refus avant écriture (message clair dans l'UI) : la catégorie
+        // déclarée doit correspondre au rôle signé existant du membre.
+        // vault.ts revérifie à l'écriture ; seuls les liens ajoutés ou
+        // modifiés sont contrôlés ici pour ne pas bloquer un retrait.
+        const memberByFingerprint = new Map(
+          sharing.members.map((member) => [member.fingerprint, member]),
+        )
+        const previousByChild = new Map(
+          sharing.familyLinks.map((link) => [link.childFingerprint, link]),
+        )
+        for (const link of next) {
+          const previous = previousByChild.get(link.childFingerprint)
+          if (previous && previous.category === link.category) continue
+          const member = memberByFingerprint.get(link.childFingerprint)
+          if (member && familyCategoryRole(link.category) !== member.role) {
+            throw new Error(
+              link.category === 'enfant'
+                ? 'Un enfant doit être en lecture seule : ce membre est en écriture, déclarez-le adolescent ou adulte.'
+                : 'Un adolescent ou un adulte doit être en écriture : ce membre est en lecture seule, déclarez-le enfant.',
+            )
+          }
+        }
+        const withLinks = await setVaultFamilyLinks(
+          current.file,
+          current.session,
+          vaultId,
+          next,
+          identity.fingerprint,
+        )
+        const signed = await persist(current.file, withLinks)
+        apply((previous) => ({ ...previous, file: signed }))
+        return next
+      }),
+    [apply, enqueue, persist],
+  )
+
+  const declareFamilyLink = useCallback(
+    (vaultId: string, childFingerprint: string, category: FamilyCategory) =>
+      updateFamilyLinks(vaultId, (links, adminFingerprint) => {
+        const others = links.filter(
+          (link) => link.childFingerprint !== childFingerprint,
+        )
+        return [
+          ...others,
+          {
+            parentFingerprint: adminFingerprint,
+            childFingerprint,
+            category,
+            createdAt: new Date().toISOString(),
+          },
+        ]
+      }),
+    [updateFamilyLinks],
+  )
+
+  const removeFamilyLink = useCallback(
+    (vaultId: string, childFingerprint: string) =>
+      updateFamilyLinks(vaultId, (links) =>
+        links.filter((link) => link.childFingerprint !== childFingerprint),
+      ),
+    [updateFamilyLinks],
+  )
+
+  const changeFamilyMemberCategory = useCallback(
+    (vaultId: string, childFingerprint: string, category: FamilyCategory) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        if (!current.file.sharing) {
+          throw new Error('Créez d’abord votre identité de partage')
+        }
+        const identity = await openSharingIdentity(
+          current.file.sharing,
+          current.session.masterKey,
+          current.file.id,
+        )
+        const sharing = await readVaultSharing(
+          current.file,
+          current.session,
+          vaultId,
+        )
+        if (sharing.adminFingerprint !== identity.fingerprint) {
+          throw new Error(
+            'Seul l’administrateur épinglé peut changer le rôle d’un membre.',
+          )
+        }
+        const nextLinks = applyFamilyCategoryChange(
+          sharing.familyLinks,
+          identity.fingerprint,
+          childFingerprint,
+          category,
+          new Date().toISOString(),
+        )
+        const vaultKey = current.session.vaultKey(vaultId)
+        if (!vaultKey) throw new Error('Coffre introuvable')
+        const change = await createMemberRoleChangePackage({
+          vaultId,
+          vaultKey,
+          admin: identity,
+          pinnedAdminFingerprint: sharing.adminFingerprint,
+          currentMembers: sharing.members,
+          targetFingerprint: childFingerprint,
+          nextRole: familyCategoryRole(category),
+        })
+        const withMembers = await setVaultSharingMembers(
+          current.file,
+          current.session,
+          vaultId,
+          change.members,
+          identity.fingerprint,
+          change.package,
+          nextLinks,
+        )
+        const bundle = await signSharedVaultBundle(
+          createSharedVaultBundle(withMembers, vaultId, change.package),
+          identity,
+        )
+        const signed = await persist(current.file, withMembers)
+        apply((previous) => ({ ...previous, file: signed }))
+        return bundle
+      }),
+    [apply, enqueue, persist],
   )
 
   const revokeSharingMember = useCallback(
@@ -1571,9 +1814,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           identity.fingerprint,
           pkg,
         )
+        const bundle = await signSharedVaultBundle(
+          createSharedVaultBundle(file, vaultId, pkg),
+          identity,
+        )
         const signed = await persist(current.file, file)
         apply((previous) => ({ ...previous, file: signed }))
-        return pkg
+        return { package: pkg, bundle }
       }),
     [apply, enqueue, persist],
   )
@@ -1584,11 +1831,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createEmergencyAccess = useCallback(
-    (contactText: string) =>
+    (contactText: string, options?: { familyPreset?: boolean }) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        // Garde S10 (préréglages familiaux seulement, mode libre inchangé) :
+        // refusés sans coffre personnel dans le fichier ouvert — signal
+        // canonique VaultSummary.adminFingerprint (métadonnées de partage).
+        if (options?.familyPreset && !hasPersonalVault(current.vaults)) {
+          throw new Error(
+            'Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1.',
+          )
+        }
         const contact = await parsePublicSharingIdentity(contactText)
         const emergency = await createEmergencyRecord(
           current.session.masterKey,
@@ -1601,11 +1856,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const createShamirEmergencyAccess = useCallback(
-    (contactTexts: string[], threshold = 2) =>
+    (contactTexts: string[], threshold = 2, options?: { familyPreset?: boolean }) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         if (current.readOnly) throw new Error('Le coffre est en lecture seule.')
+        if (options?.familyPreset && !hasPersonalVault(current.vaults)) {
+          throw new Error(
+            'Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1.',
+          )
+        }
         const contacts = []
         for (const text of contactTexts) {
           if (text.trim()) contacts.push(await parsePublicSharingIdentity(text))
@@ -2442,6 +2702,46 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  const moveTotpToVault = useCallback(
+    (itemId: string, targetVaultId: string) =>
+      enqueue(async () => {
+        const current = stateRef.current
+        if (!current.file || !current.session) throw new Error('Coffre verrouillé')
+        const existing = current.items.find((item) => item.id === itemId)
+        if (!existing || existing.type !== 'login') {
+          throw new VaultValidationError('Élément introuvable')
+        }
+        const epoch = epochRef.current
+        const result = await moveTotpToVaultInFile(
+          current.file,
+          current.session,
+          existing,
+          targetVaultId,
+        )
+        const file = await persist(current.file, result.file)
+        if (epochRef.current !== epoch) {
+          return { item: result.item, source: result.source }
+        }
+        apply((previous) => ({
+          ...previous,
+          file,
+          items: [
+            ...previous.items.map((candidate) =>
+              candidate.id === result.source.id ? result.source : candidate,
+            ),
+            result.item,
+          ],
+          vaults: previous.vaults.map((vault) =>
+            vault.id === targetVaultId
+              ? { ...vault, itemCount: vault.itemCount + 1 }
+              : vault,
+          ),
+        }))
+        return { item: result.item, source: result.source }
+      }),
+    [apply, enqueue, persist],
+  )
+
   const mergeDuplicateItem = useCallback(
     (survivorId: string, duplicateId: string) =>
       enqueue(async () => {
@@ -2734,15 +3034,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [apply, enqueue, persist],
   )
 
+  // Sans argument, vide la corbeille de tous les coffres (réglages).
+  // Avec un identifiant (vue Corbeille filtrée, C09), ne vide que ce
+  // coffre : l’action suit ce que la vue affiche.
   const emptyTrash = useCallback(
-    () =>
+    (vaultId?: string) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
         const ids = current.items
           .filter(
             (item) =>
-              item.deletedAt && current.session?.vaultRole(item.vaultId) !== 'read',
+              item.deletedAt &&
+              (!vaultId || item.vaultId === vaultId) &&
+              current.session?.vaultRole(item.vaultId) !== 'read',
           )
           .map((item) => item.id)
         if (ids.length === 0) return 0
@@ -2799,15 +3104,21 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   )
 
   const addAttachment = useCallback(
-    (item: VaultItem, attachment: File) =>
+    (
+      item: VaultItem,
+      input: { name: string; mime: string; bytes: Uint8Array },
+    ) =>
       enqueue(async () => {
         const current = stateRef.current
         if (!current.file || !current.session) throw new Error('Coffre verrouillé')
-        if (attachment.size > MAX_ATTACHMENT_BYTES) {
-          throw new VaultValidationError('La pièce jointe dépasse la limite de 5 Mo')
+        // Garde avant tout chiffrement (le hook a déjà refusé sur File.size,
+        // avant lecture) : les octets viennent d’une lecture en morceaux
+        // faite par l’interface, jamais d’un arrayBuffer() d’un bloc ici.
+        if (input.bytes.length > MAX_ATTACHMENT_BYTES) {
+          throw new VaultValidationError(attachmentTooLargeMessage())
         }
 
-        const bytes = new Uint8Array(await attachment.arrayBuffer())
+        const bytes = input.bytes
         try {
           const epoch = epochRef.current
           const result = await addAttachmentToFile(
@@ -2815,8 +3126,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             current.session,
             item,
             {
-              name: attachment.name,
-              mime: attachment.type,
+              name: input.name,
+              mime: input.mime,
               bytes,
             },
           )
@@ -2902,6 +3213,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           const bytes = new Uint8Array(binary.length)
           for (let index = 0; index < binary.length; index += 1) {
             bytes[index] = binary.charCodeAt(index)
+          }
+          // Aperçu complet seulement : au-delà de 16 Mio, previewBlob
+          // tronque (aperçu partiel assumé) et la vérification taille/
+          // SHA-256 des métadonnées ne s'applique pas aux octets partiels.
+          // En dessous, un même blobId aux octets divergents est détecté
+          // ici (jamais fusionné en silence par la synchronisation).
+          if (bytes.length === attachment.size || attachment.size <= 16 * 1024 * 1024) {
+            try {
+              await verifyBlobPlaintext(bytes, attachment)
+            } catch (error) {
+              bytes.fill(0)
+              throw error
+            }
           }
           return { meta: attachment, bytes }
         }
@@ -3522,8 +3846,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const configureWebDavSync = useCallback(
-    (creds: WebDavCredentials) =>
+  const testNextcloudSync = useCallback(async (input: NextcloudConfigInput) => {
+    if (!isTauriRuntime()) {
+      throw new Error('La synchronisation WebDAV est disponible dans l’application desktop.')
+    }
+    await testWebDavServer(nextcloudDavCredentials(input))
+  }, [])
+
+  const configureDavSync = useCallback(
+    (creds: WebDavCredentials, provider?: 'nextcloud') =>
       enqueue(async (): Promise<SyncConfig> => {
         const current = stateRef.current
         if (!isTauriRuntime()) {
@@ -3543,6 +3874,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           version: 1,
           platform: 'desktop',
           target: 'dav',
+          ...(provider ? { provider } : {}),
           fileId: current.file.id,
           baseDir: '',
           dir: webDavCollectionPath(current.file.id),
@@ -3552,6 +3884,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         }
         saveSyncConfig(config)
         try {
+          await prepareWebDavCollection(creds, file.id)
           const ownName = syncDeviceFileName(config)
           const existingRemote = await getWebDavFile(creds, file.id, ownName)
           await putWebDavFile(
@@ -3574,6 +3907,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         return config
       }),
     [apply, enqueue, persist],
+  )
+
+  const configureWebDavSync = useCallback(
+    (creds: WebDavCredentials) => configureDavSync(creds),
+    [configureDavSync],
+  )
+
+  const configureNextcloudSync = useCallback(
+    async (input: NextcloudConfigInput): Promise<SyncConfig> =>
+      configureDavSync(nextcloudDavCredentials(input), 'nextcloud'),
+    [configureDavSync],
   )
 
   const disableSync = useCallback(
@@ -3632,6 +3976,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             throw new Error('Identifiants WebDAV introuvables dans ce coffre. Configurez-les à nouveau.')
           }
           davCreds = creds
+          // Provisionne Coffre/<id>/ avant tout PUT : un dossier distant
+          // absent ou non créable échoue ici, nommément, sans écrasement.
+          await prepareWebDavCollection(creds, fileId)
           io = {
             list: async () =>
               (await listWebDavFiles(creds, fileId)).map((name) => ({
@@ -3700,14 +4047,45 @@ export function VaultProvider({ children }: { children: ReactNode }) {
                 'Certaines pièces jointes n’ont pas pu être envoyées au serveur WebDAV ; elles seront réessayées à la prochaine synchronisation.',
               )
             }
+            if (blobs.listingFailed) {
+              pushWarning(
+                'La liste des pièces déjà présentes sur le serveur WebDAV n’a pas pu être lue ; les téléversements ont été tentés sans cette liste, sans réécrire les pièces déjà présentes.',
+              )
+            }
           } catch {
             pushWarning(
               'Les pièces jointes n’ont pas pu être synchronisées avec le serveur WebDAV.',
             )
           }
         }
+        // Blobs des éléments et des versions archivées déchiffrées (voir
+        // davBlobIds dans blobStore.ts) : disque plein ou conflit, aucune
+        // référence ne doit perdre son blob entre les passages. Une
+        // version illisible pour un élément est signalée nommément dans
+        // le résultat de synchronisation au lieu d'écarter sa référence
+        // en silence ; les références courantes restent synchronisées.
+        const resolveDavBlobIds = async (
+          items: VaultItem[],
+          file: VaultFile,
+          session: VaultSession,
+        ): Promise<string[]> => {
+          const { ids, unreadableItemIds } = await davBlobIds(items, async (itemId) => {
+            const versions = await listItemVersions(file, session, itemId)
+            return versions.flatMap((version) => version.content.attachments ?? [])
+          })
+          if (unreadableItemIds.length > 0) {
+            const message =
+              'Les versions archivées de ' +
+              unreadableItemIds.length +
+              ' élément(s) n’ont pas pu être lues ; leurs pièces jointes n’ont pas été incluses dans la synchronisation WebDAV de ce passage.'
+            if (!warnings.includes(message)) warnings.push(message)
+          }
+          return ids
+        }
         if (davCreds) {
-          await uploadDavBlobs(referencedBlobIds(current.items))
+          await uploadDavBlobs(
+            await resolveDavBlobIds(current.items, current.file, current.session),
+          )
         }
 
         // Snapshot local avant lecture : les autres appareils peuvent le voir
@@ -3781,7 +4159,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           // un échec de téléversement n’empêche pas la publication du
           // manifeste, il est signalé et repris au passage suivant.
           if (davCreds) {
-            await uploadDavBlobs(referencedBlobIds(opened.items))
+            await uploadDavBlobs(
+              await resolveDavBlobIds(opened.items, opened.file, opened.session),
+            )
           }
           try {
             await io.write(ownName, serializeVault(signed, false))
@@ -3820,7 +4200,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             const blobs = await downloadWebDavBlobs(
               davCreds,
               fileId,
-              referencedBlobIds(opened?.items ?? current.items),
+              await resolveDavBlobIds(
+                opened ? opened.items : current.items,
+                opened ? opened.file : current.file,
+                opened ? opened.session : current.session,
+              ),
             )
             if (blobs.missingRemote.length > 0) {
               warnings.push(
@@ -4220,6 +4604,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     createSharingBundle,
     importSharingPackage,
     getVaultSharing,
+    declareFamilyLink,
+    removeFamilyLink,
+    changeFamilyMemberCategory,
     revokeSharingMember,
     configureSharedFolder,
     configureWebSharedFolder,
@@ -4244,6 +4631,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     addItem,
     updateItem,
     moveItem,
+    moveTotpToVault,
     mergeDuplicateItem,
     trashItem,
     trashItems,
@@ -4272,6 +4660,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     configureWebSync,
     configureWebDavSync,
     testWebDavSync,
+    configureNextcloudSync,
+    testNextcloudSync,
     loadWebDavCredentials,
     disableSync,
     syncNow,

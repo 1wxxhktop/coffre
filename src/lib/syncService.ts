@@ -92,6 +92,28 @@ export async function testWebDavConnection(creds: WebDavCredentials): Promise<st
   })
 }
 
+/**
+ * Provisionne la collection distante du coffre (MKCOL Coffre/ puis
+ * Coffre/<id>/, côté Rust). Idempotent : une collection déjà présente
+ * (405) est un succès. Échoue nommément — sans secret — si le dossier
+ * ne peut pas être créé, avant tout PUT de manifeste.
+ */
+export async function prepareWebDavCollection(
+  creds: WebDavCredentials,
+  fileId: string,
+): Promise<void> {
+  const invalid = validateWebDavUrl(creds.url)
+  if (invalid) throw new SyncServiceError(invalid)
+  // Valide aussi le chemin de collection côté interface (le Rust revérifie).
+  webDavCollectionPath(fileId)
+  await callWebDav<null>('webdav_prepare', {
+    url: normalizeWebDavBaseUrl(creds.url),
+    username: creds.username,
+    password: creds.password,
+    fileId,
+  })
+}
+
 export async function listWebDavFiles(
   creds: WebDavCredentials,
   fileId: string,
@@ -162,6 +184,11 @@ export interface WebDavBlobUploadReport {
   missingLocal: string[]
   /** Échecs par blob, réessayés au prochain passage. */
   failed: string[]
+  /**
+   * Le PROPFIND listant les blobs déjà présents a échoué : les PUT
+   * idempotents ont été tentés sans cette liste (jamais de réécriture).
+   */
+  listingFailed: boolean
 }
 
 export interface WebDavBlobDownloadReport {
@@ -201,7 +228,7 @@ export async function uploadWebDavBlobs(
   ids: string[],
 ): Promise<WebDavBlobUploadReport> {
   if (ids.length === 0) {
-    return { uploaded: 0, present: 0, missingLocal: [], failed: [] }
+    return { uploaded: 0, present: 0, missingLocal: [], failed: [], listingFailed: false }
   }
   const invalid = validateWebDavUrl(creds.url)
   if (invalid) throw new SyncServiceError(invalid)

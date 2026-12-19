@@ -2,6 +2,532 @@
 
 ## Non publié
 
+- Espagnol — troisième langue complète (U07) : ajout des catalogues
+  espagnols paresseux `src/lib/i18n-es.ts` (541 clés) et
+  `src/lib/i18n-text-es.ts` (1 452 textes sources) à parité exacte avec le
+  français et l’anglais (clés et paramètres `{nom}`), du choix « Español »
+  dans Réglages → Langue avec persistance locale (`'es'`) et `Intl`
+  `es-ES`, ainsi que du dossier d’extension complet
+  `extension/public/_locales/es/messages.json` (391 clés). Les chunks
+  espagnols sont chargés à la demande hors premier écran (repli français
+  entier tant que non chargés). Reste assumé : les erreurs natives
+  (`backendErrors.ts`), le menu de la barre de menus (`tray.rs`) et les
+  invites biométriques Android (`biometrics.ts`) conservent le repli
+  français en attendant. Format `.coffre` inchangé.
+
+- Anti-hameçonnage v2 (P10) : signaux locaux supplémentaires au remplissage
+  et à l'enregistrement — marque punycode décodée confusable quel que soit
+  le TLD, marque en segment hyphené du libellé enregistrable
+  (`brand-embedded`) ou en sous-domaine hyphené/décodé, faute de frappe sur
+  libellé punycode décodé, et identifiant piégeux dans l'URL (`userinfo` :
+  domaine/marque connu en identifiant, ou mot de passe intégré à l'URL).
+  Nouveau kind « Sites trompeurs » dans l'analyse de sécurité du coffre :
+  les connexions enregistrées sont jugées contre l'index populaire seul,
+  signaux danger uniquement, −20 au prorata et plafond 60 (comme les mots
+  de passe compromis), affiché au tableau de bord, au plan d'action et en
+  fiche sans nouveau design ; `http`, `port` et `ip` ne sont pas recomptés.
+  La concaténation sans tiret (par exemple `googleapis.com`), la suppression
+  de première lettre et le chemin d'URL sont écartés comme trop bruyants.
+  Aucun réseau, aucune liste de marques nouvelle, format `.coffre` inchangé ;
+  le score ne change que pour les connexions flaggées.
+
+- Synchronisation Nextcloud (S03) : dans Réglages → Synchronisation, une
+  section « Serveur Nextcloud » propose l’URL du serveur, l’identifiant et
+  un mot de passe d’application Nextcloud. Coffre dérive l’URL WebDAV
+  Nextcloud (`/remote.php/dav/files/<identifiant>/`) et réutilise le même
+  moteur que le WebDAV générique (même dossier distant `Coffre/<id>/`,
+  mêmes fichiers chiffrés, même résolution de conflits et mêmes blobs) :
+  aucun format distant nouveau ni client Nextcloud parallèle. Les
+  identifiants sont scellés dans le sidecar chiffré existant du coffre,
+  jamais en clair ; la synchronisation reste désactivée par défaut et
+  aucun appel réseau n’a lieu sans test ou activation explicite. Le
+  provisionnement du dossier distant (MKCOL) échoue nommément, sans
+  secret, s’il n’est pas créable. Format `.coffre` inchangé.
+
+- Modèles d’éléments locaux (C03) : dans le dialogue de création, un
+  sélecteur « Modèle » propose avec les types trois modèles livrés (note de
+  réunion, compte de développement, abonnement logiciel) et les modèles de
+  l’utilisateur ; le modèle choisi pré-remplit le formulaire (type,
+  étiquettes, définitions de champs personnalisés aux valeurs vides,
+  squelette de note). Depuis ce même formulaire, « Créer un modèle local »
+  enregistre la structure courante sous un nom : type, étiquettes,
+  définitions de champs et squelette de note seulement — aucune valeur
+  n’est reprise (ni mot de passe, ni TOTP, ni numéro de carte, ni valeur de
+  champ), par construction à la sauvegarde comme au nettoyage du schéma.
+  Les modèles se gèrent (lister, supprimer) dans Réglages → Modèles, dans
+  une section « locaux » distincte des modèles chiffrés. Ils vivent dans
+  les réglages applicatifs de l’appareil (schéma étendu, absent = aucun
+  modèle ; 100 modèles, nom ≤ 80 caractères), ne sont jamais synchronisés
+  et ne changent pas le format .coffre : l’élément créé est un élément
+  normal du coffre courant, y compris partagé en écriture.
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/main
+- Diagnostics opt-in (O03) : nouvelle bascule « Activer les diagnostics
+  locaux » dans la section Sécurité des réglages, désactivée par défaut
+  (réglage applicatif local, jamais dans le fichier `.coffre`). Activée, elle
+  affiche un bouton « Générer l’instantané » qui télécharge localement un
+  JSON construit par un builder pur à allowlist stricte : version,
+  plateforme, version de format, compteurs (coffres, éléments, corbeille,
+  pièces jointes et taille totale) et présence de la récupération, de la clé
+  de sécurité et de l’intégrité — jamais de titres, secrets, URL, noms de
+  fichiers, chemins ni messages d’erreur. Aucun envoi réseau dans aucun cas ;
+  aucun journal d’erreurs n’existe en mémoire et aucun n’est joint. Format
+  `.coffre` inchangé.
+
+- Densité et taille du texte (U12) : deux réglages d'interface locaux, dans
+  Réglages > Général > Apparence — densité de la liste (confortable par
+  défaut, inchangée ; compacte réduit l'air vertical des lignes sans jamais
+  descendre sous le minimum tactile de 44 px) et taille du texte en trois pas
+  bornés (standard, grande, très grande) appliqués par variables CSS à la
+  racine. Les deux valeurs vivent dans les réglages applicatifs de l'appareil
+  (absent = affichage actuel, hors bornes = défaut), jamais dans le format
+  .coffre ; application immédiate sans rechargement, comme le thème.
+- Champs personnalisés supplémentaires (C02) : trois nouveaux types dans
+  l’éditeur et la fiche — couleur (code hexadécimal normalisé `#rrggbb`,
+  sélecteur de couleur et champ hex synchronisés, échantillon et code en
+  fiche ; un hex invalide devient une valeur vide au schéma comme à
+  l’enregistrement, jamais une couleur arbitraire stockée), référence
+  (identifiant d’un autre élément du même coffre, choisi par recherche
+  dans les titres ; en fiche, lien ouvrant l’élément comme les éléments
+  associés ; cible supprimée, en corbeille ou introuvable affichée
+  « Référence introuvable » sans exposer l’identifiant ; référence vers
+  un autre coffre refusée à la validation) et fichier (référence à une
+  pièce jointe du même élément, choisie parmi les siennes ; aperçu
+  existant en fiche, aucun contenu de fichier stocké par le champ).
+  Format .coffre v4 inchangé : un ancien binaire lit ces types comme du
+  texte en gardant la valeur. Dans le diff d’historique, la couleur
+  s’affiche en hex et la référence comme le fichier se comparent par
+  présence seulement — aucun identifiant d’élément n’y paraît.
+
+- Modèles de générateur par site (C12) : quand le générateur est ouvert pour un élément portant une URL, le domaine enregistré de cette URL (`app.exemple.com` → `exemple.com`) est proposé comme site ; les options courantes peuvent y être enregistrées explicitement comme modèle, remplacées ou supprimées depuis le générateur, et la liste des modèles enregistrés est gérable au même endroit (appliquer/supprimer par domaine ; domaine invalide et limite de 100 modèles refusés nommément). À la réouverture pour le même domaine, le modèle pré-remplit les options sans réécrire les préférences globales. Les modèles vivent dans les réglages applicatifs locaux de l’appareil (schéma étendu, absent = aucun modèle), jamais dans le format `.coffre` ; l’algorithme de génération est inchangé et, sans contexte de site, le comportement est celui d’avant.
+
+- Étude P17 « prudence quand le navigateur est piloté » (documentation) :
+  nouvelle page `docs/P17-ETUDE-NAVIGATEUR-PILOTE.md` qui inventorie les
+  signaux réellement accessibles à une extension MV3 (`navigator.webdriver`,
+  traces CDP, artefacts Playwright/Puppeteer/Selenium,
+  `isTrusted`/`userActivation`, focus/visibilité, temps/empreinte,
+  signaux indisponibles par conception), dit lesquels se contournent et
+  leurs faux positifs (accessibilité, lecteurs d’écran, autres
+  gestionnaires), et rappelle les bornes déjà fournies par la
+  correspondance de domaine et WebAuthn. Recommandation **No-go** pour un
+  mécanisme d’accord conditionnel, avec les conditions exactes d’une
+  éventuelle réouverture (§5.2 de l’étude). Entrée au manifeste du site
+  (catégorie Projet et développement, comme A18/S16). Aucun code ne
+  change, format `.coffre` inchangé ; la ligne P17 reste « À faire » dans
+  `docs/TACHES.md`, seule la décision du mainteneur clôt la tâche.
+
+- Politique de sécurité publique (O06) : nouvelle page
+  `docs/POLITIQUE-SECURITE.md` qui reprend, sans engagement nouveau, le canal
+  déjà publié (avis de sécurité privés GitHub), les langues et l’expiration de
+  `public/.well-known/security.txt` (9 novembre 2027), l’absence de prime
+  financière à ce jour et les échanges privés jusqu’à la publication d’un
+  correctif ; portée et versions selon `docs/VERSIONING.md`. Renvois croisés
+  depuis `docs/SECURITY.md` (§ 2.28) et « Sécurité en bref » du `README.md`,
+  entrée au manifeste du site dans la catégorie Sécurité existante
+  (`security.txt` inchangé). Aucun changement de format.
+
+- Diff visuel dans l’historique des versions (C10) : sélectionner une
+  version dans le dialogue d’historique affiche ses différences avec
+  l’élément actuel — champs ajoutés, retirés et modifiés, regroupés par
+  type de changement puis par libellé de champ existant (titre,
+  identifiant, mot de passe, adresse, note, TOTP, champs
+  personnalisés, étiquettes, favori, dates utiles). Les valeurs non
+  secrètes s’affichent avant/après ; les secrets (mot de passe, secret
+  TOTP, champs personnalisés sensibles selon `isSecretFieldType`, champs
+  inconnus au nom sensible) ne s’affichent jamais en clair dans le
+  diff — seul l’état modifié compte, avec un masque ; les mots de passe
+  éventuels dans une URL affichée sont masqués en conservant l’hôte.
+  Les pièces jointes se comparent par nom et taille, sans contenu. Le
+  diff est en lecture seule : la restauration confirmée existante reste
+  la seule porte d’écriture. Logique pure séparée de l’interface
+  (`src/lib/historyDiff.ts`, testée en unitaire) ; format .coffre
+  inchangé, les versions existent déjà.
+
+
+
+- Import direct Dashlane (E07) : l’export JSON déchiffré Dashlane est lu de
+  bout en bout dans le flux Réglages existant (même aperçu, mêmes refus
+  nommés). Les credentials deviennent des connexions (titre, identifiant,
+  mot de passe, URL, note, TOTP quand l’export le porte, identifiant
+  secondaire en champ personnalisé), les notes sécurisées des notes et les
+  cartes de paiement des cartes. Le parseur dédié `src/lib/dashlane.ts` est
+  défensif : les noms de listes varient selon les versions de l’export
+  Dashlane (voir la fiche E07, qui distingue le chemin attesté par le
+  fixture réel du dépôt des alias documentés par les convertisseurs
+  publics) ; les champs inconnus sont nommés sans leurs valeurs, et une
+  entrée malformée est sautée et comptée sans arrêter l’import. Seul le
+  JSON déjà déchiffré hors de Coffre est lu : aucun export chiffré Dashlane
+  n’est déchiffré. Format `.coffre` inchangé.
+
+- Liste complète des suffixes publics (P22, Public Suffix List) : le jeu
+  officiel complet (10 600 règles, sections ICANN et PRIVATE, instantané du
+  13 décembre 2026 téléchargé une seule fois pendant le développement,
+  MPL-2.0 citée dans NOTICE) est embarqué et daté dans
+  src/lib/public-suffix-list.json, régénérable par
+  scripts/update-public-suffix-list.mjs — jamais téléchargé à l'exécution.
+  L'algorithme PSL complet (règles normales, jokers *.sch.uk, exceptions
+  !www.ck, équivalence Unicode/punycode) remplace les trois listes réduites
+  de l'application, de l'extension et de Rust, qui relisent les mêmes
+  vecteurs (test-vectors/public-suffix.json). Le jeu complet part dans un
+  chunk paresseux séparé (225 148 o, hors premier écran) chargé par l'app
+  et le service worker ; tant qu'il n'est pas arrivé, un repli synchrone de
+  57 suffixes sert les mêmes fonctions (le content script IIFE reste sur
+  ce repli, les contrôles autoritatifs revérifient). Budget O11 mesuré
+  avant/après : chunk principal en baisse, total brut relevé au plus juste
+  (1096 → 1097 Kio, justification datée dans le script budget). Format
+  .coffre inchangé.
+
+- Corbeille filtrable par coffre (C09) : dans la vue Corbeille, un
+  sélecteur natif « Coffre de la corbeille » (accessible au clavier,
+  jamais persisté dans le coffre) borne la liste au coffre choisi —
+  « Tous les coffres » par défaut — avec le compteur d’éléments en
+  corbeille de chaque coffre. Il commande le même filtre de coffre que
+  la barre latérale. Restaurer et supprimer définitivement restent les
+  appels existants ; « Vider la corbeille » depuis la vue filtrée ne
+  vide que le coffre affiché (compteur de confirmation suivi), celui
+  des Réglages continue de tout vider. État vide propre au coffre
+  choisi (« Corbeille vide pour ce coffre ») quand les autres coffres
+  ont encore des éléments en corbeille. Les archives ne changent pas :
+  il n’existe ni champ ni vue d’archivage aujourd’hui, et en créer un
+  exigerait un changement de format .coffre (décision C13, voir la
+  fiche C09). Format .coffre inchangé.
+
+- Menu contextuel de la liste (A10) : clic droit sur un élément de la liste
+
+- Épinglage et accès rapide personnalisable (C11) : « Épingler » /
+  « Désépingler » dans le menu contextuel de la ligne (clic droit, touche
+  Menu ou Maj+F10, comme les copies A10), badge épinglé sur la ligne, et
+  section « Épinglés » dans la barre latérale listant les éléments épinglés
+  dans l’ordre choisi — chaque entrée ouvre la fiche. Réordonnancement au
+  clavier par les boutons « Monter » / « Descendre » de l’entrée (le focus
+  est rendu à l’entrée quand le bouton devient désactivé en extrémité).
+  L’épinglage est porté par le champ optionnel `pinnedAt` du contenu
+  chiffré de l’élément (pattern du favori et de `syncConflict`) : il suit le
+  fichier, survit au verrouillage / déverrouillage, et ne crée aucune
+  version d’historique. Les éléments en corbeille sont filtrés (l’épingle
+  revient à la restauration) ; les éléments supprimés définitivement
+  emportent la leur. Dans un coffre partagé, l’épingle vit dans le contenu
+  chiffré commun : visible par tous les membres, modifiable par les membres
+  en écriture ; un membre en lecture seule la voit sans pouvoir la changer
+  (aucune action au menu de ligne, boutons Monter/Descendre absents pour
+  ses épingles, réordonnancement prévalidé sans écriture si un coffre
+  touché par l’échange est en lecture seule). Une ancienne version qui lit
+  un fichier récent relit le schéma tolérant sans toucher au contenu :
+  perte bornée à la seule préférence (le test « schéma ancien » ne prouve
+  que le strip par un schéma jouet ; aucun ancien binaire réel rejoué).
+- Menu contextuel de la ligne (A10) : clic droit sur un élément de la liste
+  (touche Menu ou Maj+F10 au clavier sur la ligne focalisée) propose
+  « Copier le mot de passe » quand l’élément porte un mot de passe et
+  « Copier le code 2FA » quand un secret TOTP valide est présent. État des
+  lieux au départ : la liste n’avait aucun menu contextuel (clic droit =
+  menu natif ; l’alias e-mail n’existe que dans la fiche). Les deux copies
+  passent par le même circuit que la fiche et les raccourcis clavier :
+  presse-papiers sensible avec effacement selon le réglage (et au
+  verrouillage), toast, marquage d’usage ; aucun secret n’est affiché dans
+  le menu ni journalisé, et le code TOTP copié est le code courant, calculé
+  par la bibliothèque existante. En lecture seule, la copie reste autorisée
+  comme les raccourcis existants ; coffre verrouillé, la liste n’est pas
+  montée. Échap referme le menu et rend le focus à la ligne, flèches et
+  Home/End y naviguent. Format .coffre inchangé.
+
+- Correctif de compilation Android : la recherche rapide classique appelait
+  `unminimize`, absent de Tauri sur Android (erreur E0599 du job « Bêta
+  Android (APK) »). L’appel est désormais exclu sur cette cible ; le
+  comportement desktop est inchangé. Aucun changement de format.
+
+- Contact d’urgence familial (S10) : dans Réglages → Accès d’urgence, deux
+  préréglages guidés pour le coffre personnel de l’enfant — « Famille : un
+  parent » (enveloppe immédiate existante vers le parent contact) et
+  « Famille : deux parents » (Shamir seuil 2 sur exactement deux identités
+  parentales distinctes requises). Correctifs d’audit : préréglages refusés
+  quand le fichier ouvert ne contient aucun coffre personnel, empreintes
+  Shamir dupliquées refusées avant enveloppement, identité JSON limitée aux
+  trois champs publics exacts, et voie par payload collé ou saisi depuis
+  l’appareil du parent (aucune caméra dans ce parcours d’urgence). Les identités du parent
+  acceptent le JSON existant ou le payload QR S08, après confrontation de
+  l’empreinte hors bande rappelée dans l’interface ; aucun nouveau mode
+  d’enveloppe, textes honnêtes inchangés (accès immédiat dès que le contact
+  possède le fichier et sa clé privée, aucun délai sans serveur). La
+  section « Liens familiaux » rappelle que la configuration se fait sur
+  l’appareil de l’enfant pour son coffre personnel et que le coffre
+  familial n’a pas d’enveloppe propre en v1 (recours : l’administrateur
+  épinglé). Format `.coffre` et paquet inchangés.
+
+
+
+- Limites de pièces jointes relevées et ajout en streaming (C06) :
+  25 Mo par fichier (au lieu de 5), 50 Mo par élément (au lieu de 25) et
+  64 Mo par coffre (au lieu de 50) pour les pièces inline ; 10 pièces par
+  élément inchangé. Les constantes restent définies une seule fois
+  (src/lib/types.ts) et tous les messages de refus sont construits depuis
+  elles — y compris les avertissements de l’import 1Password, qui hérite
+  des mêmes seuils. Le plafond par coffre est fixé à 64 Mo de clair : les
+  pièces inline sont sérialisées en base64 dans le .coffre (environ 4/3 du
+  clair ; 64 Mo de clair font environ 85 Mo de caractères base64), relu
+  entièrement à chaque ouverture, et le fichier sérialisé est plafonné
+  à 100 Mo côté synchronisation — 100 Mo de clair produiraient environ
+  133 Mo de base64, au-dessus de ce plafond. L’ajout d’un fichier se lit désormais par
+  morceaux (File.stream() quand il est disponible, tranches bornées sinon)
+  avec progression affichée et annulation propre : en cas d’annulation ou
+  d’échec pendant la lecture, aucune pièce partielle n’est créée et
+  l’historique est inchangé. Le refus au-dessus des limites se fait sur la
+  taille annoncée du fichier, avant toute lecture. Format .coffre inchangé :
+  les pièces existantes sont relues à l’identique, et le chemin blob natif
+  du desktop (« Document volumineux ») n’est pas modifié. Limite assumée :
+  le chiffrement reçoit toujours le tableau complet exigé par l’API du
+  coffre, donc le pic mémoire reste dominé par le stockage inline.
+
+- Alerte « code 2FA et mot de passe au même endroit » (P21) : nouvelle option
+  désactivée par défaut (réglage local, absent = désactivé). Activée, la fiche
+  d’une connexion portant à la fois un mot de passe et un secret TOTP affiche
+  un bandeau explicite — aucun signalement quand l’option est éteinte, et le
+  score de sécurité ne change pas. Le bandeau propose de déplacer le seul
+  code 2FA vers un autre coffre du même fichier : confirmation nommant la
+  source et la cible sans jamais afficher le secret, création dans la cible,
+  retrait de la source réversible depuis son historique ; un échec avant la
+  fin laisse le fichier inchangé (une seule persistance). Le remplissage du
+  code 2FA par l’extension retrouve l’élément déplacé par domaine, quel que
+  soit son coffre dans le fichier. Format `.coffre` inchangé.
+
+
+- Analyse de sécurité découpée en tranches (U28) : mesurée d’abord sur
+  10 000 éléments synthétiques réalistes (Apple M4, bun/JavaScriptCore,
+  médiane de 15 exécutions à froid sur objets neufs, comme après un
+  déverrouillage), l’analyse synchrone bloquait l’interface 610 ms
+  (567–709 ms) — au-dessus du seuil de 50 ms de la fiche. Le calcul du
+  score et les règles de sécurité ne changent pas : analyzeSecurity
+  reste disponible en synchrone, et un pilote asynchrone partage le même
+  cœur découpé en tranches d’environ 8 ms qui cèdent la main à
+  l’interface. VaultApp utilise le pilote asynchrone : tant que
+  l’analyse n’est pas terminée, aucun rapport n’est affiché (jamais de
+  résultat intermédiaire pris pour un résultat final — pastilles, score
+  et comptes simplement absents pendant quelques instants sur un coffre
+  ordinaire), et le verrouillage annule l’analyse en cours sans livrer
+  de résultat partiel. Identité stricte des rapports avant/après prouvée
+  par test sur corpus ; aucun worker, les éléments restent sur le fil
+  principal qui détient déjà le coffre déchiffré. Si l’analyse échoue pour
+une raison autre qu’une annulation, le bilan de sécurité affiche un message
+générique signalant l’échec au lieu de rester sur « en cours ».
+
+- Import des secrets détectés par le scan CLI (X01) : `coffre scan --import
+  --vault <fichier.coffre> <chemin>` (lecture seule livrée avec #176)
+  propose chaque secret détecté sous sa forme masquée, demande une
+  confirmation explicite (« oui », défaut non, lue sur stdin ; avec
+  `--password-stdin`, le mot de passe précède la réponse), copie chaque
+  fichier modifié en « <nom>.bak-coffre-scan » sans jamais écraser de
+  copie, crée un élément par secret dans le premier coffre du fichier
+  donné, puis remplace le secret par
+  `coffre://*/<titre de l’élément>/password`, résolue ensuite par
+  `coffre run --env-file`. Refus de confirmation, échec de copie ou de
+  création d’élément : rien n’est écrit ni dans le coffre ni dans les
+  fichiers, et aucune copie ne subsiste. Aucun secret complet n’est
+  affiché ni journalisé, y compris dans les messages d’erreur. Format
+  `.coffre` inchangé.
+
+
+- Lire un mot de passe sans erreur (U25) : le bouton « Lire le mot de passe
+  en grand » de la fiche (connexions et comptes bancaires) déplie chaque
+  caractère une fois, en grand et numéroté, pour recopier sur un autre
+  appareil. Les lettres restent en clair ; les chiffres sont soulignés
+  avec un point en dessous et les symboles encadrés avec un marqueur —
+  la classe se lit par la couleur et par un signe, jamais par la couleur
+  seule. Fermeture par Échap, bascule ou bouton, masquage automatique
+  après 30 s (délai par défaut d’effacement du presse-papiers, aucun
+  réglage nouveau) et masquage immédiat au verrouillage du coffre. La
+  copie presse-papiers copie toujours la valeur exacte inchangée ; les
+  fragments du secret ne vivent dans le DOM que pendant l’ouverture du
+  mode lecture. Aucun format modifié.
+
+- Retrait familial guidé (S09) : dans Réglages → Sécurité → Liens
+  familiaux, l’administrateur épinglé peut traiter un appareil perdu
+  (révocation de l’ancienne identité, rotation systématique de la clé du
+  coffre familial, puis ré-invitation de la nouvelle identité par QR code
+  ou fichier `.coffre-invite`) ou retirer un membre (même révocation et
+  rotation, sans ré-invitation). Les deux guidages affichent les cinq
+  limites du retrait — l’ancien contenu déjà reçu reste lisible par le
+  membre révoqué, la rotation ne protège que les écritures futures —
+  avant une confirmation explicite, puis régénèrent le paquet complet
+  pour les membres restants et retirent le lien familial. Aucun format
+  ni protocole nouveau.
+
+- Socle familial déclaratif (S06, tranche 1 ; option A de
+  `docs/S16-PARTAGE-FAMILIAL.md`) : l’administrateur épinglé d’un coffre
+  partagé peut déclarer un lien familial vers un membre (catégorie manuelle
+  enfant / adolescent / adulte, sans date de naissance ni transition
+  automatique), visible en badge « Famille · … » dans Réglages → Sécurité.
+  Le lien vit dans les métadonnées chiffrées existantes du coffre
+  (`familyLinks`), préservées à chaque réécriture ; il ne donne aucun
+  droit — seul le rôle signé du paquet compte, et la déclaration exige la
+  correspondance catégorie/rôle (un enfant ne peut être déclaré qu’en
+  lecture seule). Un bundle complet peut porter ces liens chez le membre
+  qui l’importe. Format `.coffre` toujours v4, paquet et bundle toujours v1.
+  Reste, hors de cette tranche : rôles et promotion signée (S07),
+  invitations QR/fichier (S08), guidage de révocation et d’appareil perdu
+  (S09), contact d’urgence familial (S10).
+
+- Rôles et promotion familiale (S07, tranche 2 de l’option A) : à la
+  génération d’un paquet de partage, l’administrateur épinglé choisit le
+  rôle des nouveaux membres (lecture seule par défaut, cohérent avec une
+  catégorie enfant ; un membre déjà connu garde son rôle signé existant
+  lors d’une régénération). Dans la section des liens familiaux,
+  l’administrateur seul peut « Promouvoir en adolescent », « Rétrograder »
+  ou « Déclarer adulte » : chaque geste émet un nouveau paquet complet
+  signé, avec le rôle réémis selon le mapping catégorie/rôle de S06 et la
+  catégorie mise à jour, que le membre importe pour adopter son nouveau
+  rôle ; un paquet signé par un autre administrateur reste refusé
+  (épinglage AUD-13). Le partage ponctuel d’un élément (.coffre-share) est
+  refusé quand le coffre partagé est en lecture seule et reste autorisé en
+  écriture (adolescent). Format .coffre toujours v4, paquet et bundle
+  toujours v1. Reste : invitations QR/fichier (S08), guidage de révocation
+  et d’appareil perdu (S09), contact d’urgence familial (S10).
+
+- Invitations familiales par QR code et fichier (S08, tranche 3 de
+  l’option A) : dans Réglages → Sécurité, l’appareil de l’enfant affiche
+  un QR code de son identité publique (clés publiques et empreinte
+  uniquement, aucun secret) ; le parent le scanne avec la caméra ou
+  saisit/colle le payload, l’empreinte est recalculée depuis les clés
+  publiques et doit concorder avant que le membre soit ajouté — un
+  payload malformé, d’une version inconnue ou à l’empreinte incohérente
+  est refusé, et l’interface rappelle que l’empreinte reste à confronter
+  hors bande. Le parent peut aussi télécharger le paquet généré sous le
+  nom « .coffre-invite » : c’est le paquet v1 (ou le bundle complet)
+  existant renommé, importé par le même parseur, sans nouveau format ni
+  appel réseau (le « lien » d’invitation est écarté). Format .coffre
+  toujours v4, paquet et bundle toujours v1. Reste : guidage de
+  révocation et d’appareil perdu (S09), contact d’urgence familial (S10).
+
+- Découpage de « ItemDialog.tsx », bloc historique des versions (O12, quatrième
+  tranche ; refactor mécanique, aucun changement visible) : l’état d’ouverture
+  de l’historique et le branchement du dialogue passent dans
+  « src/components/useItemHistory.ts » et
+  « src/components/ItemHistoryDialog.tsx ». La liste des versions, la
+  restauration via le VaultProvider et sa confirmation restent dans
+  « src/components/HistoryDialog.tsx », inchangé (diff vide contre
+  origin/main) : getItemVersions et restoreItemVersion gardent les
+  mêmes paramètres et le même ordre. ItemDialog reste l’orchestrateur : le
+  déclencheur « Historique » du menu « Plus d’actions » est inchangé (même
+  DOM, même classe, même libellé), le dialogue reste rendu hors du panneau
+  du menu (qui se ferme au clic extérieur), et l’application de la version
+  restaurée au brouillon est inchangée. « ItemDialog.tsx » reste à 1634 lignes :
+  les lignes déplacées y sont remplacées une pour une par les imports,
+  l’appel du hook et celui du composant — seul l’endroit du code change. Avec
+  la lecture (#228), l’édition (#229) et les pièces jointes (#233), les quatre
+  blocs nommés par la fiche O12 sont extraits. Aucun format modifié.
+
+
+- Site de documentation (O01) : les documents du dépôt (`README.md`,
+  `CHANGELOG.md` et `docs/`) sont maintenant assemblés en un site HTML
+  statique (`bun run docs:build`, voir `site/README.md`), sans JavaScript,
+  sans police externe et sans nouvelle dépendance — le générateur
+  n’utilise que la bibliothèque standard de Node et échoue si un lien
+  interne ou une ancre de titre est mort. La page d’accueil organise les
+  gestes « installer, migrer, synchroniser, récupérer, dépanner » de la
+  fiche O01 en liens vers les sections existantes, sans texte dupliqué.
+  Publication en attente de l’accord du mainteneur (GitHub Pages, workflow
+  manuel `docs-pages.yml`). Correctif associé : le lien « § 5.2 » de
+  `docs/SECURITY.md` pointait vers une ancre inexistante
+  (`#52-sauvegarde-locale` → `#52-sauvegardes-locales`). Aucun format modifié.
+
+- Découpage de « ItemDialog.tsx », bloc écriture des pièces jointes (O12, troisième PR ;
+  refactor mécanique, aucun changement visible) : l’ajout borné (5 Mo par fichier,
+  10 par élément, 25 Mo au total), la suppression confirmée (le blob n’est retiré
+  qu’après l’écriture signée réussie), l’ajout de document volumineux chiffré,
+  l’aperçu en mémoire et le téléchargement passent dans
+  « src/components/useItemAttachments.ts » et « src/components/ItemAttachmentDialogs.tsx ».
+  Mêmes DOM, mêmes classes, mêmes libellés : seul l’endroit du code change.
+  « ItemDialog.tsx » passe de 1881 à 1634 lignes et reste l’orchestrateur (il fournit
+  l’élément courant, le brouillon et les fonctions du VaultProvider ; « blobStore » et
+  le VaultProvider sont appelés avec les mêmes paramètres et le même ordre).
+  Reste pour O12 : l’historique, en tranche suivante nommée explicitement.
+  Aucun format modifié.
+
+
+- Parcours complet sans souris (U29) : un nouveau parcours e2e rejoue au
+  clavier seul (Tab, flèches, Entrée, Échap, frappe — aucun clic) la création
+  d’un coffre, l’ajout, la recherche, la copie, la modification, la
+  suppression et le verrouillage/déverrouillage en français (le parcours
+  anglais rejoué couvre la bascule de langue et le verrouillage), avec un
+  anneau de focus vérifié aux étapes clés, ainsi que les
+  premières étapes de l’assistant de migration. Deux pertes de focus sont
+  corrigées : après l’enregistrement ou l’annulation d’une modification de
+  fiche, le focus revient au bouton « Modifier » au lieu de tomber sur la
+  page ; après la fermeture d’un dialogue ouvert depuis une entrée de menu
+  disparue (suppression depuis « Plus d’actions »), il revient au champ de
+  recherche signalé comme repli au lieu d’être perdu. Aucun format modifié.
+
+- Ajout de la 2FA depuis une image de QR code (U24) : dans l’édition d’une
+  connexion, choisir, coller ou déposer l’image du QR code affiché par le
+  site remplit le champ TOTP, après une lecture entièrement locale (l’image
+  n’est ni envoyée ni stockée, et le secret lu ne va que dans le champ de
+  l’élément). L’émetteur et le compte lus sont affichés avant
+  l’enregistrement, et seuls les liens `otpauth://` valides sont acceptés,
+  avec des refus nommés (image trop grande, aucun QR lisible, contenu qui
+  n’est pas un lien 2FA). Le décodeur (jsQR, Apache-2.0) est chargé à la
+  demande depuis le formulaire : il ne pèse rien au démarrage. La caméra
+  reste hors périmètre. Aucun format modifié.
+
+
+- Mini-fenêtre d’accès rapide (U23, tranche 1) : le raccourci global de
+  recherche (⌘⇧Espace / Ctrl+Shift+Espace) et l’entrée « Recherche rapide »
+  de la barre de menus ouvrent par défaut une petite fenêtre créée à la
+  demande, centrée sur l’écran du curseur, qui cherche et copie au clavier
+  (Entrée = mot de passe ; Alt+I/P/T ou i/p/t hors saisie = identifiant,
+  mot de passe, code 2FA) sans quitter l’application précédente. Après une
+  copie, elle reste ouverte pour une seconde copie. Déverrouillage sur
+  place par mot de passe maître ou biométrie déléguée à la fenêtre
+  principale ; les deux fenêtres se verrouillent ensemble. La mini-fenêtre
+  ne détient ni coffre ni secret (capacité Tauri minimale vérifiée,
+  protection des captures quand le système le permet) et l’ancien
+  comportement reste disponible dans les réglages. Durcissement tranche 2
+  inclus (handshake de première ouverture, Alt macOS par event.code,
+  exemption du verrouillage au blur de la fenêtre principale, purge avant
+  masquage, réponses datées, parcours e2e headless). Reste la recette du
+  mainteneur en Tauri réel, dont le critère « copier en moins de
+  3 secondes ». Aucun format modifié.
+
+- Passkey et méthode habituelle d’abord (A18, tranche 1) : la méthode de
+  connexion se note dans un champ personnalisé conventionnel (« Je me
+  connecte avec », libellés fermés normalisés, champ unique créé ou mis
+  à jour par une rangée dédiée dans l’édition, types secrets ignorés), sans
+  changement de format. Les résumés de l’extension signalent en lecture seule
+  une passkey associée — lien explicite ou même domaine et même identifiant
+  en priorité douce après les favoris (hors recherche texte), domaine commun
+  seul en badge neutre — affichés dans le menu, la popup et les détails
+  (« Passkey d’abord », méthode, « sans identifiant » explicite) ainsi que
+  dans la fiche de l’application (badge passkey, signalement non bloquant
+  « Identifiant absent » / « Site absent »). Aucun bouton direct WebAuthn :
+  le site garde l’initiative, les preuves P16 et les confirmations sont
+  inchangées, et aucun lien n’est créé automatiquement. Android reste hors
+  de cette tranche.
+
+- Découpage de « ItemDialog.tsx », bloc lecture (O12, première PR ; refactor mécanique,
+  aucun changement visible) : l’affichage d’un élément en lecture — « ItemDetails »,
+  ses lignes de détail, les secrets masqués/dépliés, les alertes et faits de
+  sécurité de la fiche et les dates d’expiration — passe dans
+  « src/components/ItemDetails.tsx » ; la section des pièces jointes, partagée entre la
+  lecture et l’édition, passe telle quelle dans
+  « src/components/ItemAttachmentsSection.tsx » (ses fonctions d’ajout, de
+  téléchargement, d’aperçu et de suppression restent orchestrées par
+  « ItemDialog »). Même DOM, mêmes classes, mêmes libellés : seul l’endroit du
+  code change. « ItemDialog.tsx » passe de 5 000 à 3 483 lignes et reste
+  l’orchestrateur (état, sauvegarde, édition inchangés). Reste pour O12 :
+  édition, écriture des pièces jointes et historique, en PR suivantes.
+
+- Découpage de « ItemDialog.tsx », bloc édition (O12, deuxième PR ; refactor mécanique,
+  aucun changement visible) : le formulaire d’édition — les champs de chaque type
+  d’élément, la rangée « Je me connecte avec » (A18), les champs personnalisés éditables
+  et leurs lignes de secret, les notes, les éléments associés et les boutons
+  enregistrer/annuler — passe dans « src/components/ItemEditForm.tsx » et
+  « src/components/ItemEditActions.tsx ». Même DOM, mêmes classes, mêmes libellés :
+  seul l’endroit du code change. « ItemDialog.tsx » passe de 3 519 à 1 843 lignes et
+  reste l’orchestrateur (état du brouillon, sauvegarde, écriture des pièces jointes et
+  historique inchangés dans leurs responsabilités ; les fonctions d’écriture des pièces
+  jointes restent dans « ItemDialog », seul leur rendu dans le formulaire est déplacé).
+  Reste pour O12 : l’historique et l’écriture des pièces jointes, en tranche suivante
+  nommée explicitement.
+
 - Fuzzing des parseurs étendu aux fichiers valides (P14) : le harnais de
   robustesse part désormais de fichiers KDBX, CXF, .1pux et XML KeePass
   valides, puis les abîme (flips, troncatures, tailles déclarées
@@ -35,6 +561,24 @@
   synchronisation le signale au lieu d’échouer. Format `.coffre` et
   protocole de manifestes inchangés. Reste pour S01 : conflit avancé,
   disque plein et ancien appareil (plusieurs PR prévues).
+
+- Synchronisation WebDAV des pièces jointes (S01, phase 2 — tranche 2,
+  clôture de S01) : conflit avancé, disque plein et ancien appareil
+  éprouvés sur vrai serveur WebDAV local. Deux appareils partis de la
+  même base convergent par union des blobs — y compris ceux référencés
+  uniquement par une version perdante archivée d’un conflit — sans perte
+  ni suppression, manifeste toujours protégé par ETag (412 inchangé).
+  Disque plein simulé (lecture seule/quota côté serveur, dossier local
+  impossible) : échecs nommés par blob, coffre local intact, convergence
+  complète au passage suivant après libération d’espace. Un appareil
+  simulé sans support des blobs au niveau transport (re-PUT verbatim du
+  manifeste lu, pas un binaire historique réel) ne dégrade que les
+  pièces en avertissements et ne touche à aucun blob ; un appareil à
+  jour les récupère ensuite intacts. Correctif d’audit : listing
+  PROPFIND en échec et versions archivées illisibles signalés nommément,
+  divergence d’un même blobId détectée à l’ouverture, preuve de
+  composition par VaultProvider. Format `.coffre` et protocole de
+  synchronisation inchangés. Coupure entre requêtes : tranche 1 (#221).
 
 - Revue d’attaque interne P18 (13 décembre 2026,
   docs/AUDIT-P18-2026-12-13.md) : les cinq surfaces du périmètre d’audit

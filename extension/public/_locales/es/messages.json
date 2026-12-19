@@ -1,0 +1,1175 @@
+{
+  "extName": {
+    "message": "Coffre — autocompletado"
+  },
+  "welcome_title": {
+    "message": "Bienvenido a Coffre"
+  },
+  "welcome_eyebrow": {
+    "message": "Extensión del navegador"
+  },
+  "welcome_heading": {
+    "message": "Bienvenido a Coffre"
+  },
+  "welcome_subtitle": {
+    "message": "Complete sus inicios de sesión sin salir del navegador, sin servidor ni telemetría."
+  },
+  "welcome_updateHeading": {
+    "message": "Novedades de esta versión"
+  },
+  "welcome_updateShortcuts": {
+    "message": "Atajos de teclado y menú contextual."
+  },
+  "welcome_updateUnlock": {
+    "message": "Desbloqueo desde la ventana emergente y banner de guardado."
+  },
+  "welcome_updateSettings": {
+    "message": "Ajustes completos y activación sitio por sitio."
+  },
+  "welcome_connectHeading": {
+    "message": "Elija su aplicación"
+  },
+  "welcome_connectCopy": {
+    "message": "Se recomienda la aplicación de escritorio: permanece disponible sin una pestaña de Coffre abierta."
+  },
+  "welcome_modeLabel": {
+    "message": "Modo de conexión"
+  },
+  "welcome_desktop": {
+    "message": "Aplicación de escritorio"
+  },
+  "welcome_desktopCopy": {
+    "message": "Recomendado · Touch ID o contraseña en Coffre"
+  },
+  "welcome_web": {
+    "message": "Aplicación web"
+  },
+  "welcome_webCopy": {
+    "message": "Una pestaña de Coffre desbloqueada y vinculada"
+  },
+  "welcome_pairCopy": {
+    "message": "Abra Coffre, desbloquee su bóveda y haga clic en el botón de abajo."
+  },
+  "welcome_pair": {
+    "message": "Vincular la extensión"
+  },
+  "welcome_pairWeb": {
+    "message": "Vincular la aplicación web"
+  },
+  "welcome_webPairCopy": {
+    "message": "Guarde la dirección, abra la aplicación web, desbloquee su bóveda y vincule la extensión."
+  },
+  "welcome_openApp": {
+    "message": "Abrir Coffre"
+  },
+  "welcome_pairCode": {
+    "message": "Código $1 — confírmelo en Coffre."
+  },
+  "welcome_pairFingerprint": {
+    "message": "Huella de la extensión: $1"
+  },
+  "welcome_pairFingerprintApp": {
+    "message": "Aplicación: $1"
+  },
+  "welcome_pairFingerprintClient": {
+    "message": "Extensión: $1"
+  },
+  "welcome_pairRecover": {
+    "message": "Restaurar la vinculación existente:"
+  },
+  "welcome_pairRecoverConfirm": {
+    "message": "Confirme el código en Coffre para restaurar la vinculación existente."
+  },
+  "welcome_pairing": {
+    "message": "Abriendo Coffre… Desbloquéelo si es necesario y confirme el código mostrado."
+  },
+  "welcome_pairConfirm": {
+    "message": "Confirme el código en Coffre para completar la vinculación."
+  },
+  "welcome_pairLocked": {
+    "message": "Coffre siguió bloqueado. Desbloquéelo y haga clic de nuevo en Vincular."
+  },
+  "welcome_paired": {
+    "message": "Extensión vinculada a Coffre."
+  },
+  "welcome_pairedNoCode": {
+    "message": "Vinculación confirmada."
+  },
+  "welcome_pairedSession": {
+    "message": "Vinculación confirmada para esta sesión. El navegador no conservó la clave."
+  },
+  "welcome_pairFailed": {
+    "message": "No se pudo vincular. Compruebe que Coffre esté abierto y desbloqueado."
+  },
+  "welcome_webUrl": {
+    "message": "Dirección de la aplicación web"
+  },
+  "welcome_saveUrl": {
+    "message": "Guardar y autorizar"
+  },
+  "welcome_test": {
+    "message": "Probar"
+  },
+  "welcome_invalidUrl": {
+    "message": "Dirección http:// o https:// no válida."
+  },
+  "welcome_saved": {
+    "message": "Dirección guardada."
+  },
+  "welcome_savedNoPermission": {
+    "message": "Dirección guardada. Autorice el acceso a este sitio si es necesario."
+  },
+  "welcome_saveFailed": {
+    "message": "No se pudo guardar."
+  },
+  "welcome_testOk": {
+    "message": "Coffre está abierto y desbloqueado."
+  },
+  "welcome_testWebPair": {
+    "message": "Aplicación abierta: vincule la extensión para completar la prueba."
+  },
+  "welcome_testLocked": {
+    "message": "Coffre está bloqueado."
+  },
+  "welcome_testClosed": {
+    "message": "Coffre no está abierto en ninguna pestaña."
+  },
+  "welcome_testFailed": {
+    "message": "No se pudo conectar."
+  },
+  "welcome_activationHeading": {
+    "message": "Active el autocompletado"
+  },
+  "welcome_activationCopy": {
+    "message": "Puede limitar la extensión a los sitios que elija."
+  },
+  "welcome_siteBySite": {
+    "message": "Sitio por sitio"
+  },
+  "welcome_siteBySiteCopy": {
+    "message": "Recomendado · active cada sitio desde la ventana emergente"
+  },
+  "welcome_allSites": {
+    "message": "Todos los sitios"
+  },
+  "welcome_allSitesCopy": {
+    "message": "Un solo permiso para los sitios HTTP y HTTPS"
+  },
+  "welcome_requestAll": {
+    "message": "Autorizar todos los sitios ahora"
+  },
+  "welcome_allDenied": {
+    "message": "Permiso denegado: la extensión sigue limitada a los sitios autorizados."
+  },
+  "welcome_allEnabled": {
+    "message": "Todos los sitios están autorizados. Recargue las pestañas ya abiertas."
+  },
+  "welcome_allFailed": {
+    "message": "No se pudo activar en todos los sitios."
+  },
+  "welcome_allRevoked": {
+    "message": "Acceso a todos los sitios revocado. El autocompletado sigue siendo sitio por sitio."
+  },
+  "welcome_revokeFailed": {
+    "message": "No se pudo revocar. Retire el permiso desde los ajustes del navegador."
+  },
+  "welcome_shortcutsHeading": {
+    "message": "Atajos y anclaje"
+  },
+  "welcome_shortcutsCopy": {
+    "message": "Ancle el icono de Coffre para tenerlo a mano. Los atajos pueden modificarse."
+  },
+  "welcome_editShortcuts": {
+    "message": "Editar atajos"
+  },
+  "welcome_finish": {
+    "message": "Finalizar"
+  },
+  "welcome_close": {
+    "message": "Cerrar"
+  },
+  "welcome_advanced": {
+    "message": "Ajustes avanzados"
+  },
+  "welcome_privacy": {
+    "message": "Local · sin servidor · sin telemetría. La contraseña maestra nunca sale de Coffre."
+  },
+  "extDescription": {
+    "message": "Complemento local de Coffre: completa los nombres de usuario y contraseñas desde la aplicación desbloqueada, sin servidor ni telemetría."
+  },
+  "commandFillLogin": {
+    "message": "Completar el inicio de sesión más relevante"
+  },
+  "context_fillLogin": {
+    "message": "Completar con Coffre"
+  },
+  "context_chooseLogin": {
+    "message": "Elegir un inicio de sesión…"
+  },
+  "context_noLogin": {
+    "message": "Ningún inicio de sesión para este sitio"
+  },
+  "context_generate": {
+    "message": "Generar una contraseña"
+  },
+  "context_alias": {
+    "message": "Insertar un alias de correo"
+  },
+  "context_fillCard": {
+    "message": "Completar una tarjeta"
+  },
+  "context_noCard": {
+    "message": "Ninguna tarjeta"
+  },
+  "context_fillIdentity": {
+    "message": "Completar una identidad"
+  },
+  "context_noIdentity": {
+    "message": "Ninguna identidad"
+  },
+  "context_openApp": {
+    "message": "Abrir Coffre"
+  },
+  "context_addSite": {
+    "message": "Añadir este sitio a Coffre"
+  },
+  "context_unlock": {
+    "message": "Desbloquear Coffre"
+  },
+  "commandGeneratePassword": {
+    "message": "Generar y completar una contraseña"
+  },
+  "commandFillTotp": {
+    "message": "Completar el código de verificación (TOTP)"
+  },
+  "popup_siteUnknown": {
+    "message": "Sitio desconocido"
+  },
+  "popup_settings": {
+    "message": "Ajustes"
+  },
+  "popup_sidePanel": {
+    "message": "Abrir en el panel lateral"
+  },
+  "popup_save": {
+    "message": "Guardar"
+  },
+  "popup_ignore": {
+    "message": "Ignorar"
+  },
+  "popup_searchPlaceholder": {
+    "message": "Buscar un inicio de sesión…"
+  },
+  "popup_searchLabel": {
+    "message": "Buscar un inicio de sesión"
+  },
+  "popup_showAll": {
+    "message": "Mostrar todos mis inicios de sesión"
+  },
+  "popup_activateInline": {
+    "message": "Activar el autocompletado en los campos"
+  },
+  "popup_activateSite": {
+    "message": "Activar en este sitio"
+  },
+  "popup_activateHint": {
+    "message": "Active el autocompletado para este sitio para rellenar los formularios directamente."
+  },
+  "popup_activateDenied": {
+    "message": "Permiso denegado para el autocompletado en los campos."
+  },
+  "popup_activateFailed": {
+    "message": "No se pudo activar en esta página."
+  },
+  "popup_activatedSite": {
+    "message": "Autocompletado activado en este sitio."
+  },
+  "popup_activatedAll": {
+    "message": "Autocompletado activado en todos los sitios. Recargue las pestañas ya abiertas."
+  },
+  "popup_pair": {
+    "message": "Vincular la extensión"
+  },
+  "popup_pairWeb": {
+    "message": "Vincular"
+  },
+  "popup_openApp": {
+    "message": "Abrir Coffre"
+  },
+  "popup_unlockApp": {
+    "message": "Desbloquear Coffre"
+  },
+  "popup_openUnlock": {
+    "message": "Abrir Coffre para desbloquear"
+  },
+  "popup_unlocking": {
+    "message": "Desbloqueando… Confirme en Coffre."
+  },
+  "popup_unlockCancel": {
+    "message": "Cancelar el desbloqueo"
+  },
+  "popup_unlockHint": {
+    "message": "Coffre sigue bloqueado. Confirme Touch ID o introduzca la contraseña maestra en la aplicación."
+  },
+  "popup_unlockTimeout": {
+    "message": "Desbloqueo no confirmado. Inténtelo de nuevo desde Coffre."
+  },
+  "popup_unlockCancelled": {
+    "message": "Desbloqueo cancelado en la extensión."
+  },
+  "popup_unlocked": {
+    "message": "Coffre desbloqueado."
+  },
+  "popup_unlockTab": {
+    "message": "Coffre se abre en una pestaña. Desbloquéelo y la ventana emergente se actualizará."
+  },
+  "popup_footer": {
+    "message": "Local · sin servidor"
+  },
+  "popup_extensionVersion": {
+    "message": "Versión de la extensión: $1"
+  },
+  "popup_footerHint": {
+    "message": "↑↓ navegar · ↵ completar · / buscar"
+  },
+  "popup_footerPairing": {
+    "message": "Coffre de escritorio · no vinculado"
+  },
+  "popup_footerWebPairing": {
+    "message": "Aplicación web: vinculación requerida"
+  },
+  "popup_footerReconnect": {
+    "message": "Coffre de escritorio · reconectar"
+  },
+  "popup_footerClosed": {
+    "message": "Coffre no está abierto"
+  },
+  "popup_footerLockedNative": {
+    "message": "Coffre de escritorio bloqueado"
+  },
+  "popup_footerLocked": {
+    "message": "Coffre bloqueado"
+  },
+  "popup_footerNative": {
+    "message": "Coffre de escritorio · puente nativo local"
+  },
+  "popup_footerReady": {
+    "message": "Coffre desbloqueado · local"
+  },
+  "popup_pageUnsupported": {
+    "message": "Página no compatible"
+  },
+  "popup_searchFor": {
+    "message": "Buscar para $1…"
+  },
+  "popup_results": {
+    "message": "Resultados"
+  },
+  "popup_siteSection": {
+    "message": "Para este sitio"
+  },
+  "popup_favorites": {
+    "message": "Favoritos"
+  },
+  "popup_recents": {
+    "message": "Recientes"
+  },
+  "popup_searchResults": {
+    "message": "Resultados"
+  },
+  "popup_allItems": {
+    "message": "Todos los inicios de sesión"
+  },
+  "popup_noSiteTitle": {
+    "message": "Ningún inicio de sesión para este sitio"
+  },
+  "popup_noSiteText": {
+    "message": "Añada este inicio de sesión en Coffre para encontrarlo aquí."
+  },
+  "popup_addSite": {
+    "message": "Añadir este sitio en Coffre"
+  },
+  "popup_noResultsTitle": {
+    "message": "Sin resultados"
+  },
+  "popup_noResultsText": {
+    "message": "Ningún inicio de sesión coincide con «$1»."
+  },
+  "popup_clearSearch": {
+    "message": "Borrar búsqueda"
+  },
+  "state_closedTitle": {
+    "message": "Coffre no está abierto"
+  },
+  "state_closedText": {
+    "message": "Abra Coffre para completar sus inicios de sesión."
+  },
+  "state_pairTitle": {
+    "message": "Extensión no vinculada"
+  },
+  "state_pairText": {
+    "message": "Vincule esta extensión a Coffre: el código aparecerá aquí y en la aplicación."
+  },
+  "state_webPairTitle": {
+    "message": "Vincular la aplicación web"
+  },
+  "state_webPairText": {
+    "message": "La pestaña de Coffre está abierta, pero la extensión aún no está vinculada. Vincúlela y compare el código mostrado en la aplicación."
+  },
+  "state_webOutdatedTitle": {
+    "message": "Aplicación web por actualizar"
+  },
+  "state_webOutdatedText": {
+    "message": "La página de Coffre abierta es anterior a la vinculación del modo web. Actualice Coffre en esta pestaña y vincule de nuevo la extensión."
+  },
+  "state_reconnectTitle": {
+    "message": "Extensión por reconectar"
+  },
+  "state_reconnectText": {
+    "message": "Coffre le reconoce, pero la extensión perdió su clave tras un reinicio o una actualización del navegador. Reconéctela para continuar."
+  },
+  "popup_reconnect": {
+    "message": "Reconectar la extensión"
+  },
+  "state_lockedTitle": {
+    "message": "Coffre bloqueado"
+  },
+  "state_lockedText": {
+    "message": "Desbloquee Coffre para recuperar sus inicios de sesión."
+  },
+  "state_siteTitle": {
+    "message": "Autocompletado no activado"
+  },
+  "popup_pairRequested": {
+    "message": "Solicitud enviada. Confirme el código mostrado en Coffre."
+  },
+  "popup_paired": {
+    "message": "Extensión vinculada a Coffre."
+  },
+  "popup_pairedSession": {
+    "message": "Extensión vinculada para esta sesión. El navegador no conservó la clave; es posible que deba reconectar tras reiniciar."
+  },
+  "popup_pairFailed": {
+    "message": "No se pudo vincular."
+  },
+  "popup_pairExtensionLost": {
+    "message": "Coffre reconoce la extensión, pero esta perdió su clave (reinicio o actualización del navegador). Haga clic en «Reconectar la extensión» para volver a vincularla."
+  },
+  "popup_pairDesktopLost": {
+    "message": "La extensión tiene una clave, pero Coffre no la reconoce. Haga clic de nuevo en «Reconectar la extensión» para renovar la vinculación."
+  },
+  "popup_pairCode": {
+    "message": "Código $1 — confírmelo en Coffre."
+  },
+  "popup_pairFingerprint": {
+    "message": "Huella: $1"
+  },
+  "popup_pairFingerprintApp": {
+    "message": "Aplicación: $1"
+  },
+  "popup_pairFingerprintClient": {
+    "message": "Extensión: $1"
+  },
+  "popup_pairRecover": {
+    "message": "Restaurar la vinculación existente:"
+  },
+  "popup_updated": {
+    "message": "Contraseña actualizada."
+  },
+  "popup_saved": {
+    "message": "Inicio de sesión guardado."
+  },
+  "popup_copiedPassword": {
+    "message": "Contraseña copiada."
+  },
+  "popup_copiedUsername": {
+    "message": "Nombre de usuario copiado."
+  },
+  "popup_copiedTotp": {
+    "message": "Código TOTP copiado."
+  },
+  "popup_noTotp": {
+    "message": "Ningún código TOTP para este inicio de sesión."
+  },
+  "popup_copyFailed": {
+    "message": "No se pudo copiar."
+  },
+  "options_title": {
+    "message": "Ajustes — Coffre"
+  },
+  "options_heading": {
+    "message": "Extensión Coffre"
+  },
+  "options_subtitle": {
+    "message": "Autocompletado local, sin servidor ni telemetría."
+  },
+  "options_connection": {
+    "message": "Conexión a Coffre"
+  },
+  "options_connectionCopy": {
+    "message": "Elija la aplicación de escritorio (recomendada) o la aplicación web. No se almacena ningún secreto en la extensión."
+  },
+  "options_filling": {
+    "message": "Autocompletado"
+  },
+  "options_inlineMenu": {
+    "message": "Mostrar el menú en los campos"
+  },
+  "options_autoSubmit": {
+    "message": "Enviar el formulario tras completar"
+  },
+  "options_autoSubmitCopy": {
+    "message": "Hace clic en «Iniciar sesión» por usted. Desactivado, usted verifica la cuenta elegida antes del envío."
+  },
+  "options_inlineMenuCopy": {
+    "message": "Insignia de Coffre junto a los formularios en los sitios autorizados."
+  },
+  "options_copyTotp": {
+    "message": "Copiar el código TOTP tras completar"
+  },
+  "options_copyTotpCopy": {
+    "message": "El código se borra tras 30 segundos si no se ha sustituido. Coffre lee el portapapeles únicamente para esta comprobación."
+  },
+  "options_allSitesCopy": {
+    "message": "«Todos los sitios» solicita una sola vez acceso a las páginas HTTP y HTTPS. El permiso puede revocarse aquí en cualquier momento; Coffre no lee ninguna página fuera del autocompletado y del menú que usted activa."
+  },
+  "options_revokeAll": {
+    "message": "Revocar el acceso a todos los sitios"
+  },
+  "options_autofillOnLoad": {
+    "message": "Completar al cargar"
+  },
+  "options_autofillOnLoadHint": {
+    "message": "En los sitios autorizados, completa el único inicio de sesión coincidente tras la carga. Nunca se completa el TOTP ni se envía el formulario."
+  },
+  "options_activation": {
+    "message": "Activación"
+  },
+  "options_saving": {
+    "message": "Guardado"
+  },
+  "options_saveBanner": {
+    "message": "Mostrar el banner tras un envío"
+  },
+  "options_saveBannerCopy": {
+    "message": "La propuesta sigue disponible en la ventana emergente si el banner está oculto."
+  },
+  "options_exclusions": {
+    "message": "Exclusiones por sitio"
+  },
+  "options_exclusionsCopy": {
+    "message": "Añada una exclusión desde la ventana emergente o el menú de un sitio. Las listas siguientes se pueden editar sin recargar la extensión."
+  },
+  "options_exclusionsEmpty": {
+    "message": "Ninguna exclusión."
+  },
+  "options_exclusionsRemove": {
+    "message": "Quitar"
+  },
+  "options_appearance": {
+    "message": "Apariencia"
+  },
+  "options_shortcutsEdit": {
+    "message": "Editar atajos"
+  },
+  "options_appAddress": {
+    "message": "Dirección de la aplicación"
+  },
+  "options_appAddressCopy": {
+    "message": "La extensión consulta la pestaña de Coffre desbloqueada para obtener los datos del sitio actual. No almacena ningún secreto."
+  },
+  "options_url": {
+    "message": "URL de Coffre"
+  },
+  "options_save": {
+    "message": "Guardar y autorizar"
+  },
+  "options_test": {
+    "message": "Probar la conexión"
+  },
+  "options_open": {
+    "message": "Abrir Coffre"
+  },
+  "options_how": {
+    "message": "Cómo funciona"
+  },
+  "options_how1": {
+    "message": "Abra Coffre y desbloquee su bóveda."
+  },
+  "options_how2": {
+    "message": "En un sitio, haga clic en el icono de Coffre en la barra de herramientas."
+  },
+  "options_how3": {
+    "message": "Elija «Completar»: los campos se rellenan en la página activa."
+  },
+  "options_privacy": {
+    "message": "La contraseña maestra y las claves nunca salen de la pestaña de Coffre. Los datos transitan únicamente en memoria, entre esa pestaña y la página activa. Cierre la pestaña de Coffre o bloquéela para cortar el acceso."
+  },
+  "options_permissions": {
+    "message": "Permisos"
+  },
+  "options_permissionsCopy": {
+    "message": "La extensión solicita acceso a la pestaña activa en el momento de completar, a los sitios que autorice y a la dirección de Coffre. No tiene acceso a otras pestañas fuera de sus acciones. El permiso contextMenus solo sirve para mostrar el menú contextual; clipboardRead solo se usa para borrar un código TOTP copiado si no ha cambiado, y clipboardWrite para las copias que usted inicia. No se transmite ningún dato."
+  },
+  "saveBanner_pageTitle": {
+    "message": "Guardar en Coffre"
+  },
+  "saveBanner_titleLogin": {
+    "message": "¿Guardar la contraseña para $1?"
+  },
+  "saveBanner_titleUpdate": {
+    "message": "¿Actualizar la contraseña de $1?"
+  },
+  "saveBanner_titleCard": {
+    "message": "¿Guardar esta tarjeta para $1?"
+  },
+  "saveBanner_titleIdentity": {
+    "message": "¿Guardar esta identidad para $1?"
+  },
+  "saveBanner_username": {
+    "message": "Nombre de usuario"
+  },
+  "saveBanner_save": {
+    "message": "Guardar"
+  },
+  "saveBanner_later": {
+    "message": "Más tarde"
+  },
+  "saveBanner_never": {
+    "message": "Nunca para este sitio"
+  },
+  "saveBanner_neverSaved": {
+    "message": "Este sitio ya no propondrá guardar inicios de sesión."
+  },
+  "saveBanner_close": {
+    "message": "Cerrar"
+  },
+  "saveBanner_saved": {
+    "message": "Guardado en Coffre."
+  },
+  "saveBanner_updated": {
+    "message": "Actualizado en Coffre."
+  },
+  "saveBanner_errorNoPending": {
+    "message": "Esta propuesta ha caducado."
+  },
+  "saveBanner_errorSave": {
+    "message": "No se pudo guardar en Coffre."
+  },
+  "saveBanner_errorNotVisible": {
+    "message": "El banner no es visible — guardado rechazado."
+  },
+  "saveBanner_errorNotStable": {
+    "message": "El banner aún no está estable, haga clic de nuevo en un instante."
+  },
+  "saveBanner_phishingWarning": {
+    "message": "Atención: esta página no coincide con el sitio original. Verifique la dirección antes de guardar."
+  },
+  "menu_open": {
+    "message": "Abrir Coffre"
+  },
+  "menu_close": {
+    "message": "Cerrar"
+  },
+  "menu_search": {
+    "message": "Buscar…"
+  },
+  "menu_searchLabel": {
+    "message": "Buscar un inicio de sesión"
+  },
+  "menu_resultsLabel": {
+    "message": "Resultados de inicios de sesión"
+  },
+  "menu_save": {
+    "message": "Guardar en Coffre"
+  },
+  "menu_ignore": {
+    "message": "Ignorar"
+  },
+  "passkey_title": {
+    "message": "Solicitud de passkey"
+  },
+  "passkey_warning": {
+    "message": "Apruebe solo si usted inició esta solicitud. La clave privada permanece cifrada en su bóveda."
+  },
+  "passkey_approve": {
+    "message": "Usar Coffre"
+  },
+  "passkey_decline": {
+    "message": "Usar otro dispositivo"
+  },
+  "error_appClosed": {
+    "message": "Abra Coffre para iniciar sesión."
+  },
+  "error_locked": {
+    "message": "Coffre está bloqueado. Desbloquéelo en su pestaña."
+  },
+  "error_needsPairing": {
+    "message": "Vincule esta extensión a Coffre antes de continuar."
+  },
+  "error_pairRejected": {
+    "message": "Vinculación rechazada en Coffre."
+  },
+  "error_pairProtocol": {
+    "message": "Vinculación interrumpida. Inténtelo de nuevo desde Coffre."
+  },
+  "error_pairExpired": {
+    "message": "La vinculación ha caducado. Inténtelo de nuevo."
+  },
+  "error_pairingRateLimited": {
+    "message": "Demasiados intentos de vinculación. Inténtelo de nuevo en unos minutos."
+  },
+  "error_pairingVersion": {
+    "message": "Versión del puente incompatible. Actualice Coffre y vuelva a vincular la extensión."
+  },
+  "error_webOutdated": {
+    "message": "Aplicación web demasiado antigua: actualice Coffre en la pestaña y vincule de nuevo la extensión."
+  },
+  "error_domainMismatch": {
+    "message": "Este inicio de sesión no está guardado para este sitio."
+  },
+  "error_permission": {
+    "message": "Autorice la extensión a acceder a la pestaña de Coffre desde los ajustes."
+  },
+  "error_noFields": {
+    "message": "No se detectaron campos de inicio de sesión en esta página."
+  },
+  "error_noTab": {
+    "message": "Esta página no permite el autocompletado."
+  },
+  "error_notFound": {
+    "message": "Este elemento ya no existe en la bóveda."
+  },
+  "error_invalidUrl": {
+    "message": "La dirección de Coffre no es válida."
+  },
+  "error_nativeTimeout": {
+    "message": "Coffre no responde. Compruebe que la aplicación esté abierta."
+  },
+  "error_nativeUnavailable": {
+    "message": "La aplicación Coffre de escritorio no está disponible."
+  },
+  "error_excluded": {
+    "message": "Este sitio está excluido de Coffre."
+  },
+  "error_generic": {
+    "message": "No se pudo completar la operación."
+  },
+  "popup_generate": {
+    "message": "Generar una contraseña"
+  },
+  "popup_generateClose": {
+    "message": "Cerrar el generador"
+  },
+  "popup_generatedTitle": {
+    "message": "Contraseña generada"
+  },
+  "popup_regenerate": {
+    "message": "Regenerar"
+  },
+  "popup_copy": {
+    "message": "Copiar"
+  },
+  "popup_copied": {
+    "message": "Contraseña copiada."
+  },
+  "menu_tabLogins": {
+    "message": "Inicios de sesión"
+  },
+  "menu_tabCards": {
+    "message": "Tarjetas"
+  },
+  "menu_tabIdentities": {
+    "message": "Identidades"
+  },
+  "menu_includeSensitive": {
+    "message": "Incluir el CVC y el PIN (acción explícita)"
+  },
+  "menu_fill": {
+    "message": "Completar"
+  },
+  "menu_identityFallback": {
+    "message": "Identidad"
+  },
+  "menu_noLogin": {
+    "message": "Sin nombre de usuario"
+  },
+  "menu_withoutUsername": {
+    "message": "sin nombre de usuario"
+  },
+  "menu_passkeyFirst": {
+    "message": "Passkey primero"
+  },
+  "menu_passkeyOnSite": {
+    "message": "Passkey en este sitio"
+  },
+  "menu_emptyCards": {
+    "message": "Ninguna tarjeta. Abra Coffre para añadir una."
+  },
+  "menu_emptyIdentities": {
+    "message": "Ninguna identidad. Abra Coffre para añadir una."
+  },
+  "menu_emptyLogins": {
+    "message": "Ningún inicio de sesión para este sitio. Abra Coffre para añadir uno."
+  },
+  "menu_filledCard": {
+    "message": "Tarjeta completada."
+  },
+  "menu_filledIdentity": {
+    "message": "Identidad completada."
+  },
+  "menu_filledLogin": {
+    "message": "Datos completados. Inicio de sesión iniciado."
+  },
+  "menu_noPending": {
+    "message": "Ningún envío pendiente para este sitio."
+  },
+  "menu_savePrompt": {
+    "message": "Guardar"
+  },
+  "menu_saveFor": {
+    "message": "para"
+  },
+  "menu_updated": {
+    "message": "Elemento actualizado."
+  },
+  "menu_saved": {
+    "message": "Elemento guardado."
+  },
+  "menu_unknownSite": {
+    "message": "Sitio desconocido"
+  },
+  "menu_errorAppClosed": {
+    "message": "Abra Coffre para iniciar sesión."
+  },
+  "menu_errorLocked": {
+    "message": "Coffre está bloqueado."
+  },
+  "menu_errorPairing": {
+    "message": "Vincule la extensión a Coffre."
+  },
+  "menu_errorDomain": {
+    "message": "Este inicio de sesión no está guardado para este sitio."
+  },
+  "menu_errorNoPassword": {
+    "message": "No se detectó ningún campo de contraseña."
+  },
+  "menu_errorNoFields": {
+    "message": "No se detectó ningún campo compatible."
+  },
+  "menu_errorNotFound": {
+    "message": "Elemento no encontrado o confirmación cancelada."
+  },
+  "menu_errorPermission": {
+    "message": "Autorice la extensión a acceder a Coffre."
+  },
+  "menu_errorInsecure": {
+    "message": "Completar una tarjeta requiere una página HTTPS."
+  },
+  "menu_errorFrame": {
+    "message": "Autocompletado de tarjeta rechazado en un iframe de terceros."
+  },
+  "menu_errorGeneric": {
+    "message": "No se pudo completar la operación."
+  },
+  "menu_errorCancelled": {
+    "message": "Confirmación biométrica cancelada."
+  },
+  "menu_errorExcluded": {
+    "message": "Este sitio está excluido de Coffre."
+  },
+  "menu_errorNotVisible": {
+    "message": "El menú no es visible — autocompletado rechazado."
+  },
+  "menu_errorNotStable": {
+    "message": "Menú aún no estable, haga clic de nuevo en un instante."
+  },
+  "menu_errorConfirmation": {
+    "message": "Se requiere confirmación antes de completar."
+  },
+  "menu_confirmFill": {
+    "message": "Confirmar el autocompletado"
+  },
+  "menu_tabCustom": {
+    "message": "Plantillas"
+  },
+  "menu_emptyCustom": {
+    "message": "Ninguna plantilla rellenable."
+  },
+  "menu_fieldCount": {
+    "message": "campo(s) rellenable(s)"
+  },
+  "menu_signupTitle": {
+    "message": "Usar una contraseña segura"
+  },
+  "menu_signupHint": {
+    "message": "Generada localmente según las reglas del sitio."
+  },
+  "menu_signupUse": {
+    "message": "Usar esta contraseña"
+  },
+  "menu_signupRegenerate": {
+    "message": "Regenerar"
+  },
+  "menu_signupFilled": {
+    "message": "Contraseña segura completada. Guarde el inicio de sesión tras confirmar."
+  },
+  "menu_excludeSite": {
+    "message": "No mostrar más en este sitio"
+  },
+  "menu_excluded": {
+    "message": "Coffre ya no propondrá autocompletado en este sitio."
+  },
+  "menu_alias": {
+    "message": "Crear un alias de correo"
+  },
+  "menu_aliasCopied": {
+    "message": "Alias copiado:"
+  },
+  "details_username": {
+    "message": "Nombre de usuario"
+  },
+  "details_password": {
+    "message": "Contraseña"
+  },
+  "details_totp": {
+    "message": "Código de verificación"
+  },
+  "details_signInMethod": {
+    "message": "Inicio sesión con"
+  },
+  "details_passkey": {
+    "message": "Passkey"
+  },
+  "details_passkeyFirst": {
+    "message": "Passkey primero: en el sitio, elija la opción de passkey — Coffre responderá con su confirmación habitual."
+  },
+  "details_passkeyOnSite": {
+    "message": "Existe una passkey para este sitio: en el sitio, elija la opción de passkey — Coffre responderá con su confirmación habitual."
+  },
+  "details_links": {
+    "message": "Enlaces"
+  },
+  "details_copy": {
+    "message": "Copiar"
+  },
+  "details_copied": {
+    "message": "Copiado"
+  },
+  "details_reveal": {
+    "message": "Mostrar"
+  },
+  "details_hide": {
+    "message": "Ocultar"
+  },
+  "details_loading": {
+    "message": "Cargando detalles…"
+  },
+  "details_error": {
+    "message": "Detalles no disponibles."
+  },
+  "details_expand": {
+    "message": "Mostrar detalles"
+  },
+  "details_fill": {
+    "message": "Completar"
+  },
+  "theme_toggle": {
+    "message": "Cambiar tema"
+  },
+  "theme_system": {
+    "message": "Tema: seguir el sistema"
+  },
+  "theme_light": {
+    "message": "Tema: claro"
+  },
+  "theme_dark": {
+    "message": "Tema: oscuro"
+  },
+  "settings_title": {
+    "message": "Ajustes"
+  },
+  "settings_back": {
+    "message": "Volver"
+  },
+  "settings_appearance": {
+    "message": "Apariencia"
+  },
+  "settings_behavior": {
+    "message": "Comportamiento"
+  },
+  "settings_exclusions": {
+    "message": "Exclusiones"
+  },
+  "settings_exclusionHost": {
+    "message": "Sitio activo: $1"
+  },
+  "settings_exclusionNoSite": {
+    "message": "Abra esta ventana emergente en una página HTTP o HTTPS para excluir el sitio."
+  },
+  "settings_excludeFill": {
+    "message": "No completar nunca este sitio"
+  },
+  "settings_excludeSave": {
+    "message": "No proponer nunca guardar"
+  },
+  "settings_shortcuts": {
+    "message": "Atajos"
+  },
+  "settings_shortcutsCopy": {
+    "message": "Los atajos pueden modificarse en los ajustes del navegador."
+  },
+  "settings_shortcutsEdit": {
+    "message": "Editar atajos"
+  },
+  "settings_openOptions": {
+    "message": "Todos los ajustes"
+  },
+  "shortcut_openPopup": {
+    "message": "Abrir la ventana emergente"
+  },
+  "shortcut_fillLogin": {
+    "message": "Completar inicio de sesión"
+  },
+  "shortcut_generatePassword": {
+    "message": "Generar una contraseña"
+  },
+  "shortcut_fillTotp": {
+    "message": "Completar código TOTP"
+  },
+  "shortcut_notSet": {
+    "message": "Sin definir"
+  },
+  "error_shortcutsPage": {
+    "message": "No se pudo abrir la página de atajos del navegador."
+  },
+  "settings_appAddress": {
+    "message": "Dirección de la aplicación"
+  },
+  "settings_save": {
+    "message": "Guardar"
+  },
+  "settings_test": {
+    "message": "Probar"
+  },
+  "settings_invalid": {
+    "message": "Dirección http:// o https:// no válida."
+  },
+  "settings_permission": {
+    "message": "Permiso denegado para esta dirección."
+  },
+  "settings_saved": {
+    "message": "Dirección guardada."
+  },
+  "settings_saveError": {
+    "message": "No se pudo guardar."
+  },
+  "settings_status_native": {
+    "message": "Coffre de escritorio desbloqueado. Puente nativo listo."
+  },
+  "settings_status_locked": {
+    "message": "Coffre está bloqueado."
+  },
+  "settings_status_pair": {
+    "message": "Abra la ventana emergente para vincular la extensión."
+  },
+  "settings_status_webPair": {
+    "message": "Aplicación web abierta: vincule la extensión"
+  },
+  "settings_status_webOutdated": {
+    "message": "Aplicación web por actualizar y volver a vincular"
+  },
+  "settings_status_closed": {
+    "message": "Coffre no está abierto."
+  },
+  "settings_status_ready": {
+    "message": "Coffre está abierto y desbloqueado."
+  },
+  "settings_note": {
+    "message": "Local · sin servidor · sin telemetría."
+  },
+  "theme_choice_dark": {
+    "message": "Oscuro"
+  },
+  "theme_choice_light": {
+    "message": "Claro"
+  },
+  "theme_choice_system": {
+    "message": "Sistema"
+  },
+  "settings_savedNoPermission": {
+    "message": "Dirección guardada. Autorice el acceso a este sitio si es necesario."
+  },
+  "popup_length": {
+    "message": "Longitud"
+  },
+  "popup_lowercase": {
+    "message": "Minúsculas"
+  },
+  "popup_uppercase": {
+    "message": "Mayúsculas"
+  },
+  "popup_digits": {
+    "message": "Cifras"
+  },
+  "popup_symbols": {
+    "message": "Símbolos"
+  },
+  "popup_excludeAmbiguous": {
+    "message": "Evitar caracteres ambiguos (O, 0, I, l, 1…)"
+  },
+  "popup_entropy": {
+    "message": "Entropía estimada"
+  },
+  "popup_characterClasses": {
+    "message": "Clases de caracteres"
+  },
+  "popup_inlineActive": {
+    "message": "Autocompletado activo en esta pestaña"
+  },
+  "popup_savePrompt": {
+    "message": "¿Guardar «$1» para $2?"
+  },
+  "popup_updatePrompt": {
+    "message": "¿Actualizar «$1» para $2?"
+  },
+  "popup_update": {
+    "message": "Actualizar"
+  },
+  "popup_filledSubmitted": {
+    "message": "Datos completados. Inicio de sesión iniciado."
+  },
+  "phishing_title": {
+    "message": "Atención"
+  },
+  "phishing_generic": {
+    "message": "Este sitio presenta un riesgo de suplantación (phishing)."
+  },
+  "phishing_imitates": {
+    "message": "Este sitio imita a $1."
+  },
+  "phishing_unknownUsername": {
+    "message": "Este nombre de usuario ya está guardado en otro sitio."
+  },
+  "phishing_ip": {
+    "message": "El sitio utiliza una dirección IP sin formato."
+  },
+  "phishing_http": {
+    "message": "La página no está cifrada (HTTP)."
+  },
+  "phishing_port": {
+    "message": "El sitio utiliza un puerto no habitual."
+  },
+  "phishing_cancel": {
+    "message": "Cancelar"
+  },
+  "phishing_continue": {
+    "message": "Continuar de todos modos"
+  },
+  "phishing_cancelled": {
+    "message": "Autocompletado cancelado."
+  },
+  "popup_updateManual": {
+    "message": "Hay una versión más reciente de la extensión disponible. Recárguela desde la carpeta indicada en Coffre (Ajustes → Actualizaciones)."
+  }
+}

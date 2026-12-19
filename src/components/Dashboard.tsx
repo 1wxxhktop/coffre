@@ -52,7 +52,7 @@ import {
 interface DashboardProps {
   items: VaultItem[]
   usage: UsageMap
-  securityReport: SecurityReport
+  securityReport: SecurityReport | null
   backupAlert: BackupAlert | null
   readOnly: boolean
   syncPending: boolean
@@ -156,25 +156,36 @@ export function Dashboard({
   const activeItems = items.filter((item) => !item.deletedAt)
   const lowRecovery = lowRecoveryCodeItems(activeItems)
   const pendingConflicts = pendingConflictItems(items)
-  const reusedCount = securityReport.reused.reduce(
-    (total, group) => total + group.items.length,
-    0,
-  )
-  const similarCount = securityReport.similar.reduce(
-    (total, group) => total + group.items.length,
-    0,
-  )
-  const duplicateCount = securityReport.duplicates.reduce(
-    (total, group) => total + group.items.length,
-    0,
-  )
+  const reusedCount =
+    securityReport?.reused.reduce(
+      (total, group) => total + group.items.length,
+      0,
+    ) ?? 0
+  const similarCount =
+    securityReport?.similar.reduce(
+      (total, group) => total + group.items.length,
+      0,
+    ) ?? 0
+  const duplicateCount =
+    securityReport?.duplicates.reduce(
+      (total, group) => total + group.items.length,
+      0,
+    ) ?? 0
 
   const watchlist: WatchCategory[] = [
     {
       category: 'weak',
       label: 'Mots de passe faibles',
       hint: 'Courts ou faciles à deviner',
-      count: securityReport.weak.length,
+      count: securityReport?.weak.length ?? 0,
+      icon: ShieldAlert,
+      tone: 'danger',
+    },
+    {
+      category: 'phishing',
+      label: tt('Sites trompeurs'),
+      hint: tt('Adresse qui imite un site connu'),
+      count: securityReport?.phishing.length ?? 0,
       icon: ShieldAlert,
       tone: 'danger',
     },
@@ -190,7 +201,7 @@ export function Dashboard({
       category: 'no2fa',
       label: tt('Sans double authentification'),
       hint: tt('Le compte dépend du seul mot de passe'),
-      count: securityReport.no2fa.length,
+      count: securityReport?.no2fa.length ?? 0,
       icon: KeyRound,
       tone: 'warning',
     },
@@ -198,7 +209,7 @@ export function Dashboard({
       category: 'passkey',
       label: tt('Passkey disponible'),
       hint: tt('Connexion sans mot de passe possible'),
-      count: securityReport.passkeyAvailable.length,
+      count: securityReport?.passkeyAvailable.length ?? 0,
       icon: Fingerprint,
       tone: 'neutral',
     },
@@ -206,7 +217,7 @@ export function Dashboard({
       category: 'noHttps',
       label: tt('Sites sans HTTPS'),
       hint: tt('URL servie en clair sur le réseau'),
-      count: securityReport.noHttps.length,
+      count: securityReport?.noHttps.length ?? 0,
       icon: ShieldAlert,
       tone: 'danger',
     },
@@ -214,7 +225,7 @@ export function Dashboard({
       category: 'old',
       label: 'Non modifiés depuis un an',
       hint: 'À vérifier même sans fuite connue',
-      count: securityReport.old.length,
+      count: securityReport?.old.length ?? 0,
       icon: CalendarClock,
       tone: 'neutral',
     },
@@ -222,7 +233,7 @@ export function Dashboard({
       category: 'incomplete',
       label: 'Connexions incomplètes',
       hint: 'Identifiant, mot de passe ou URL manquant',
-      count: securityReport.incomplete.length,
+      count: securityReport?.incomplete.length ?? 0,
       icon: CircleHelp,
       tone: 'neutral',
     },

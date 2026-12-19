@@ -47,6 +47,10 @@ import {
   generatePassword,
 } from '../src/lib/password'
 import { isValidRpId } from '../src/lib/passkeys'
+import {
+  ensurePublicSuffixListLoaded,
+  loadPublicSuffixList,
+} from '../src/lib/publicSuffixList'
 import { badgeText } from './badge'
 import { chooseChangePasswordTarget } from './changePassword'
 import {
@@ -94,6 +98,16 @@ import {
 
 /** Firefox expose `browser` (promesses) ; Chrome expose `chrome`. */
 const api = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome
+
+// P22 : le service worker charge le chunk de la Public Suffix List complète
+// dès son démarrage (contexte ESM, chunk dynamique permis) — comme le
+// popup et la page d'options. Les validations RP-ID et la normalisation
+// des clés d'exclusion persistées attendent ce chargement via
+// ensurePublicSuffixListLoaded et échouent fermées en cas d'échec. Le
+// content script, lui, reste en permanence sur le repli réduit (fichier
+// IIFE unique de Manifest V3) pour ses décisions locales, revérifiées ici
+// avec la liste complète avant toute libération de secret.
+void loadPublicSuffixList()
 
 const DEFAULT_APP_URL = 'http://localhost:1420'
 const APP_URL_KEY = 'appUrl'
@@ -1562,6 +1576,14 @@ async function itemDetails(
       username: credentials.username,
       password: credentials.password,
       totp: credentials.totp,
+      // Non secrets (A18) : seuls les booléens et la méthode tronquée
+      // traversent, déjà calculés côté pont. Aucun chemin nouveau : la
+      // preuve P16 `details` reste exigée avant cette réponse (voir DETAILS).
+      ...(credentials.hasPasskey ? { hasPasskey: true } : {}),
+      ...(credentials.passkeyPriority ? { passkeyPriority: true } : {}),
+      ...(credentials.signInMethod
+        ? { signInMethod: credentials.signInMethod.slice(0, 120) }
+        : {}),
     },
   }
 }
@@ -2651,9 +2673,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object'
 }
 
-function validPasskeyRpId(rpId: string, origin: string): boolean {
+async function validPasskeyRpId(
+  rpId: string,
+  origin: string,
+): Promise<boolean> {
   try {
-    return isValidRpId(rpId, origin)
+    return await isValidRpId(rpId, origin)
   } catch {
     return false
   }
@@ -2891,7 +2916,7 @@ async function passkeyRequest(
   }
 
   const origin = requestOrigin(sender)
-  if (!origin || !validPasskeyRpId(rpId, origin)) {
+  if (!origin || !(await validPasskeyRpId(rpId, origin))) {
     return { error: 'invalid-rp' }
   }
 
@@ -3813,6 +3838,14 @@ async function handle(
           frameId: 0,
         })
         if ('error' in consumed) return { error: consumed.error }
+      }
+      // P22 (audit) : la clé d'exclusion persistée est normalisée avec la
+      // liste complète chargée — attente de la promesse du chargeur ;
+      // échec de chargement = refus nommé, jamais la normalisation au repli.
+      try {
+        await ensurePublicSuffixListLoaded()
+      } catch {
+        return { error: 'public-suffix-list-unavailable' }
       }
       const host = siteKey(menuContext?.host ?? message.host ?? '')
       const kind = message.kind === 'save' ? 'save' : 'fill'

@@ -26,6 +26,8 @@ export type PhishingSignalCode =
   | 'confusable'
   | 'typo'
   | 'brand-subdomain'
+  | 'brand-embedded'
+  | 'userinfo'
   | 'ip'
   | 'http'
   | 'port'
@@ -437,6 +439,35 @@ function equivalent(index: PhishingIndex, first: string, second: string): boolea
   return Boolean(a && b && a === b)
 }
 
+function decodedLabel(label: string): string {
+  return label.startsWith('xn--')
+    ? (decodePunycodeLabel(label.slice(4)) ?? label)
+    : label
+}
+
+function skeletonLabel(label: string): string {
+  return skeleton(decodedLabel(label))
+}
+
+/**
+ * Vrai si le libellé désigne la marque connue : égalité après décodage ou
+ * squelette, ou segment hyphené égal à la marque. La concaténation sans
+ * tiret (googleapis) ne compte pas.
+ */
+function mentionsBrand(label: string, known: DomainEntry): boolean {
+  if (known.brandLabel.length < 5) return false
+  if (label === known.brandLabel) return true
+  const decoded = decodedLabel(label)
+  const knownSkeleton = skeletonLabel(known.brandLabel)
+  if (skeleton(decoded) === knownSkeleton) return true
+  return decoded
+    .split('-')
+    .some(
+      (segment) =>
+        segment.length >= 5 && skeleton(segment) === knownSkeleton,
+    )
+}
+
 function isBrandSubdomain(
   host: string,
   pageRegistrable: string,
@@ -453,7 +484,7 @@ function isBrandSubdomain(
       return true
     }
   }
-  return known.brandLabel.length >= 5 && prefix.includes(known.brandLabel)
+  return prefix.some((label) => mentionsBrand(label, known))
 }
 
 function addSignal(
@@ -495,6 +526,39 @@ export function assessPhishing(
   if (url?.port && !['80', '443'].includes(url.port) && !loopback) {
     addSignal(signals, 'port', 'warning')
   }
+  // Identifiant piégeux dans l'URL : https://paypal.com@evil.io/… ou secret
+  // intégré à l'URL. Signal d'URL (comme ip/http/port), donc actif même si
+  // les signaux de domaine sont ignorés pour un élément autorisé.
+  if (url && !loopback && (url.username || url.password)) {
+    let userinfo = ''
+    try {
+      userinfo = decodeURIComponent(url.username)
+    } catch {
+      userinfo = url.username
+    }
+    userinfo = userinfo.trim().toLowerCase()
+    let knownHit: DomainEntry | undefined
+    if (userinfo) {
+      const userHost = normalizeHostname(userinfo)
+      const userBrand = userHost.split('.')[0] ?? ''
+      knownHit =
+        index.byHost.get(userHost) ??
+        index.byHost.get(registrableDomain(userHost)) ??
+        index.byBrandLabel.get(userBrand)?.[0] ??
+        index.byBrandLabel.get(skeletonLabel(userBrand))?.[0]
+    }
+    const knownOther =
+      knownHit &&
+      knownHit.registrable !== registrable &&
+      !equivalent(index, knownHit.registrable, registrable)
+        ? knownHit
+        : undefined
+    if (knownOther) {
+      addSignal(signals, 'userinfo', 'danger', knownOther.host)
+    } else if (url.password) {
+      addSignal(signals, 'userinfo', 'danger')
+    }
+  }
 
   const exact = index.byHost.get(host)
   const pageSkeleton = skeleton(decodeHost(host))
@@ -515,10 +579,35 @@ export function assessPhishing(
       addSignal(domainSignals, 'confusable', 'danger', known.host)
     }
 
+    // Punycode confusable sur un autre TLD : le squelette de l'hôte complet
+    // diffère (paypal.io face à paypal.com), mais la marque décodée est
+    // celle d'un domaine connu. Un domaine international légitime dont le
+    // décodé est le même domaine enregistrable est déjà écarté ci-dessus.
+    const decodedHost = decodeHost(host)
+    if (decodedHost !== host) {
+      const decodedBrand = skeleton(
+        registrableDomain(decodedHost).split('.')[0] ?? '',
+      )
+      if (decodedBrand.length >= 5) {
+        for (const known of index.byBrandLabel.get(decodedBrand) ?? []) {
+          if (known.host === host || known.registrable === registrable) continue
+          if (equivalent(index, known.registrable, registrable)) continue
+          addSignal(domainSignals, 'confusable', 'danger', known.host)
+        }
+      }
+    }
+
     const brandCandidates = new Map<string, DomainEntry>()
     for (const label of labels) {
-      for (const entry of index.byBrandLabel.get(label) ?? []) {
-        brandCandidates.set(entry.host, entry)
+      const keys = new Set<string>([label, skeletonLabel(label)])
+      for (const segment of decodedLabel(label).split('-')) {
+        keys.add(segment)
+        keys.add(skeleton(segment))
+      }
+      for (const key of keys) {
+        for (const entry of index.byBrandLabel.get(key) ?? []) {
+          brandCandidates.set(entry.host, entry)
+        }
       }
     }
     for (let start = 0; start < prefixLabels.length; start += 1) {
@@ -535,8 +624,27 @@ export function assessPhishing(
         addSignal(domainSignals, 'brand-subdomain', 'danger', known.host)
       }
     }
+    // Marque en segment hyphené du libellé enregistrable d'un autre domaine
+    // (paypal-secure.com). Le libellé seul (paypal.fr) et la concaténation
+    // sans tiret (googleapis.com) ne déclenchent rien.
+    const decodedPageBrand = decodedLabel(pageBrand)
+    if (decodedPageBrand.includes('-')) {
+      for (const known of brandCandidates.values()) {
+        if (known.host === host || known.registrable === registrable) continue
+        if (equivalent(index, known.registrable, registrable)) continue
+        if (mentionsBrand(pageBrand, known)) {
+          addSignal(domainSignals, 'brand-embedded', 'danger', known.host)
+        }
+      }
+    }
 
-    const checkTypo = (label: string, pageBrandLabel: boolean) => {
+    const checkTypo = (rawLabel: string, pageBrandLabel: boolean) => {
+      // Un libellé punycode est comparé après décodage et squelette :
+      // xn--google-yqf (gooogle en homoglyphe) reste à distance 1 de google.
+      // Les libellés ASCII gardent la comparaison v1 inchangée.
+      const decoded = decodedLabel(rawLabel)
+      const wasEncoded = decoded !== rawLabel
+      const label = wasEncoded ? skeleton(decoded) : rawLabel
       if (label.length < 5) return
       const candidates = new Map<string, DomainEntry>()
       const keys: Array<[Map<string, DomainEntry[]>, string]> = [
@@ -558,6 +666,15 @@ export function assessPhishing(
         // `cloud`) introduites par une liste populaire plus large.
         if (label[0] !== known.brandLabel[0]) continue
         const distance = damerauLevenshtein(label, known.brandLabel, 2)
+        if (distance === 0 && wasEncoded) {
+          // Marque décodée identique mais codée autrement : confusable,
+          // pas une simple faute de TLD (le garde-fou TLD national v1 ne
+          // s'applique qu'aux libellés ASCII).
+          if (pageBrandLabel) {
+            addSignal(domainSignals, 'confusable', 'danger', known.host)
+          }
+          continue
+        }
         if (distance === 0) {
           // Même marque : seule une faute sur le TLD (github.co / github.com)
           // justifie un signal. Un domaine national légitime (paypal.fr) reste
@@ -610,12 +727,14 @@ export function assessPhishing(
 
   const priority: Record<PhishingSignalCode, number> = {
     'brand-subdomain': 0,
-    confusable: 1,
-    typo: 2,
-    ip: 3,
-    http: 4,
-    port: 5,
-    'unknown-domain': 6,
+    'brand-embedded': 1,
+    confusable: 2,
+    userinfo: 3,
+    typo: 4,
+    ip: 5,
+    http: 6,
+    port: 7,
+    'unknown-domain': 8,
   }
   signals.sort((first, second) => {
     if (first.level !== second.level) return first.level === 'danger' ? -1 : 1

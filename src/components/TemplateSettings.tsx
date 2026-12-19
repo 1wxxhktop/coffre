@@ -18,6 +18,8 @@ import {
   type ItemModel,
 } from '../lib/itemModels'
 import { draftFromTemplate } from '../lib/templateDraft'
+import { useSettings } from '../state/SettingsProvider'
+import { removeItemTemplate } from '../lib/itemTemplates'
 
 const FIELD_TYPES: Array<{ value: TemplateFieldType; label: string }> = [
   { value: 'text', label: 'Texte' },
@@ -59,6 +61,7 @@ export function TemplateSettings() {
     useVault()
   const { tt } = useI18n()
   const { toast } = useToast()
+  const { settings, updateSettings } = useSettings()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -458,6 +461,58 @@ export function TemplateSettings() {
           </ul>
         </section>
       )}
+
+      <section className="settings-section">
+        <div className="settings-section__head">
+          <span className="settings-section__icon">
+            <LayoutGrid size={18} />
+          </span>
+          <div>
+            <h3>{tt('Modèles locaux de cet appareil')}</h3>
+            <p>
+              {tt(
+                'Les modèles locaux ne contiennent que des structures, sans aucune valeur. Ils ne sont pas synchronisés et servent à pré-remplir le formulaire de création.',
+              )}
+            </p>
+          </div>
+        </div>
+        {settings.itemTemplates.length === 0 ? (
+          <p className="model-grid__note">{tt('Aucun modèle local enregistré.')}</p>
+        ) : (
+          <ul className="template-list">
+            {settings.itemTemplates.map((template) => (
+              <li key={template.id} className="template-list__item">
+                <span className="template-list__icon" aria-hidden="true">
+                  <LayoutGrid size={14} />
+                </span>
+                <div className="template-list__text">
+                  <strong>{template.name}</strong>
+                  <span>
+                    {itemTypeLabel(template.type)} · {template.customFields.length}{' '}
+                    {tt('champ(s)')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => {
+                    updateSettings({
+                      itemTemplates: removeItemTemplate(settings.itemTemplates, template.id),
+                    })
+                    toast(tt('Modèle supprimé.'), 'success')
+                  }}
+                  aria-label={tt('Supprimer le modèle local {name}').replace(
+                    '{name}',
+                    template.name,
+                  )}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </section>
   )
 }

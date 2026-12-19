@@ -87,6 +87,21 @@ export const EN_TEXT: Record<string, string> = {
   'Exports chiffrés, exports CSV et imports depuis d’autres outils.':
     'Encrypted exports, CSV exports and imports from other tools.',
   Fichier: 'File',
+  Couleur: 'Color',
+  'Référence': 'Reference',
+  'Sélecteur de couleur': 'Color picker',
+  'Rechercher un élément…': 'Search for an item…',
+  'Rechercher un élément du coffre': 'Search for an item in this vault',
+  'Référence introuvable': 'Reference not found',
+  'Aucune pièce jointe': 'No attachment',
+  'Pièce jointe introuvable': 'Attachment not found',
+  'Couleur invalide : utilisez un code hexadécimal comme #336699.':
+    'Invalid color: use a hex code such as #336699.',
+  'Référence invalide : choisissez un élément du même coffre.':
+    'Invalid reference: choose an item from the same vault.',
+  'Pièce jointe introuvable dans cet élément.': 'Attachment not found in this item.',
+  'Ajoutez d’abord une pièce jointe à cet élément, puis choisissez-la ici.':
+    'First add an attachment to this item, then choose it here.',
   'Fichier de partage': 'Share file',
   'Format CSV': 'CSV format',
   Général: 'General',
@@ -137,7 +152,15 @@ export const EN_TEXT: Record<string, string> = {
     '3 rotating local backups · AES-256-GCM',
   'Suivre le système': 'Follow system',
   Sécurité: 'Security',
-  'Thème sombre, clair ou aligné sur le système.': 'Dark, light or system theme.',
+  'Thème, densité de la liste et taille du texte.':
+    'Theme, list density and text size.',
+  Densité: 'Density',
+  Confortable: 'Comfortable',
+  Compacte: 'Compact',
+  'Taille du texte': 'Text size',
+  Standard: 'Standard',
+  Grande: 'Large',
+  'Très grande': 'Extra large',
   'Trousseau du système': 'System keychain',
   'Déverrouillage rapide': 'Quick unlock',
   'Empreinte digitale ou biométrie de l’appareil.':
@@ -361,11 +384,26 @@ export const EN_TEXT: Record<string, string> = {
   '2FA disponible': '2FA available',
   Documentation: 'Documentation',
   'Passkey disponible': 'Passkey available',
+  'Passkey d’abord sur ce site': 'Passkey first on this site',
+  'Passkey sur ce site': 'Passkey on this site',
+  'Je me connecte avec': 'I sign in with',
+  'Identifiant absent': 'Username missing',
+  'Site absent': 'Site missing',
+  'Non renseigné': 'Not provided',
+  'Passkey, mot de passe, Continuer avec Google…':
+    'Passkey, password, Continue with Google…',
+  'Affiché dans le menu et la popup de l’extension, sans jamais bloquer la saisie.':
+    'Shown in the extension menu and popup, without ever blocking entry.',
+  'Continuer avec Google': 'Continue with Google',
+  'Continuer avec Apple': 'Continue with Apple',
+  'Code reçu par e-mail': 'Code sent by email',
   'Ce site accepte les passkeys.': 'This site supports passkeys.',
   'Créer une passkey': 'Create a passkey',
   'Sans double authentification': 'No two-factor authentication',
   'Le compte dépend du seul mot de passe': 'The account relies on its password alone',
   'Sites sans HTTPS': 'Sites without HTTPS',
+  'Sites trompeurs': 'Misleading sites',
+  'Adresse qui imite un site connu': 'Address imitating a known site',
   'URL servie en clair sur le réseau': 'URL sent in clear text over the network',
   'Connexion sans mot de passe possible': 'Passwordless sign-in is possible',
   Aperçu: 'Preview',
@@ -519,6 +557,24 @@ export const EN_TEXT: Record<string, string> = {
   'Activer la synchronisation WebDAV': 'Enable WebDAV sync',
   'Connexion WebDAV réussie.': 'WebDAV connection succeeded.',
   'Synchronisation WebDAV configurée.': 'WebDAV sync configured.',
+  'Serveur Nextcloud (votre stockage)': 'Nextcloud server (your storage)',
+  'Synchronisez via votre instance Nextcloud en WebDAV : Coffre y écrit le même sous-dossier Coffre/<identifiant>/, avec le même moteur que le WebDAV ci-dessus. Le fichier envoyé reste chiffré.':
+    'Sync through your Nextcloud instance over WebDAV: Coffre writes the same Coffre/<id>/ subfolder there, using the same engine as WebDAV above. The uploaded file stays encrypted.',
+  'La synchronisation Nextcloud est disponible dans l’application desktop.':
+    'Nextcloud sync is available in the desktop app.',
+  'Créez un mot de passe d’application dans les réglages de sécurité de votre Nextcloud, puis saisissez l’URL du serveur. Coffre utilise /remote.php/dav/files/<identifiant>/ ; vos identifiants sont chiffrés dans le coffre, comme pour le WebDAV, et rien n’est envoyé tant que vous ne testez pas ou n’activez pas la synchronisation.':
+    'Create an app password in your Nextcloud security settings, then enter the server URL. Coffre uses /remote.php/dav/files/<username>/; your credentials are encrypted inside the vault, as for WebDAV, and nothing is sent until you test or enable sync.',
+  'URL du serveur Nextcloud': 'Nextcloud server URL',
+  'Identifiant Nextcloud': 'Nextcloud username',
+  'Mot de passe d’application Nextcloud': 'Nextcloud app password',
+  'Activer la synchronisation Nextcloud': 'Enable Nextcloud sync',
+  'Connexion Nextcloud réussie.': 'Nextcloud connection succeeded.',
+  'Synchronisation Nextcloud configurée.': 'Nextcloud sync configured.',
+  'Une synchronisation Nextcloud est déjà configurée pour ce coffre (voir la section Nextcloud ci-dessous).':
+    'Nextcloud sync is already configured for this vault (see the Nextcloud section below).',
+  'Une synchronisation WebDAV est déjà configurée pour ce coffre. Désactivez-la pour configurer Nextcloud à la place.':
+    'WebDAV sync is already configured for this vault. Disable it to configure Nextcloud instead.',
+  'https://cloud.example.com/': 'https://cloud.example.com/',
   'URL :': 'URL:',
   'https://dav.example.com/': 'https://dav.example.com/',
   'Identifiant :': 'Username:',
@@ -541,6 +597,38 @@ export const EN_TEXT: Record<string, string> = {
     'A paper document to reconstruct the recovery key with several trusted people.',
   'Valeur copiée': 'Value copied',
   Générateur: 'Generator',
+  'Modèle par site': 'Per-site model',
+  'Site (domaine)': 'Site (domain)',
+  'Appliquer': 'Apply',
+  'Domaine invalide : saisissez un domaine valide, par exemple exemple.com': 'Invalid domain: enter a valid domain, for example exemple.com',
+  'Limite de {max} modèles atteinte : supprimez un modèle avant d’enregistrer un autre': 'Limit of {max} site models reached: delete a model before saving another',
+  'Modèle enregistré pour {domain}': 'Model saved for {domain}',
+  'Modèle supprimé pour {domain}': 'Model deleted for {domain}',
+  'Aucun modèle': 'No template',
+  'Modèles livrés': 'Built-in templates',
+  'Mes modèles': 'My templates',
+  'Note de réunion': 'Meeting note',
+  'Compte de développement': 'Development account',
+  'Abonnement logiciel': 'Software subscription',
+  'Enregistrer comme modèle': 'Save as template',
+  'Créer un modèle local': 'Create a local template',
+  'Le modèle pré-remplit la structure : type, étiquettes, champs et squelette de note. Aucune valeur n’est reprise.': 'The template pre-fills the structure: type, tags, fields and note skeleton. No value is copied.',
+  'Structure seule : type, étiquettes, champs personnalisés et squelette de note. Les valeurs secrètes (mot de passe, TOTP, carte, valeurs de champs) ne sont pas reprises ; le nom, les étiquettes, les libellés et le squelette de note sont conservés tels quels dans les réglages locaux de cet appareil — n’y mettez aucun secret. Le modèle reste sur cet appareil, sans synchronisation.': "Structure only: type, tags, custom fields and note skeleton. Secret values (password, TOTP, card, field values) are not carried over; the name, tags, labels and note skeleton are kept as-is in this device's local settings — do not put any secret in them. The template stays on this device, without sync.",
+  'Modèle enregistré sur cet appareil. Aucune valeur secrète n’a été reprise ; squelette, étiquettes et libellés sont conservés tels quels.': 'Template saved on this device. No secret value was carried over; skeleton, tags and labels are kept as-is.',
+  'Les éléments passkey ne peuvent pas être enregistrés comme modèles locaux.': 'Passkey items cannot be saved as local templates.',
+  'Limite de {max} modèles locaux atteinte : supprimez un modèle dans Réglages → Modèles avant d’enregistrer un autre': 'Limit of {max} local templates reached: delete a template in Settings → Templates before saving another',
+  'Nom du modèle invalide : saisissez un nom (80 caractères maximum)': 'Invalid template name: enter a name (80 characters maximum)',
+  'Modèles locaux de cet appareil': 'Local templates on this device',
+  'Les modèles locaux ne contiennent que des structures, sans aucune valeur. Ils ne sont pas synchronisés et servent à pré-remplir le formulaire de création.': 'Local templates contain structures only, with no values. They are not synced and are used to pre-fill the creation form.',
+  'Aucun modèle local enregistré.': 'No local template saved.',
+  'Supprimer le modèle local {name}': 'Delete local template {name}',
+  'Enregistrer comme modèle de ce site': 'Save as this site’s model',
+  'Remplacer le modèle de ce site': 'Replace this site’s model',
+  'Supprimer le modèle': 'Delete model',
+  'Appliquer le modèle de {domain}': 'Apply the model for {domain}',
+  'Supprimer le modèle de {domain}': 'Delete the model for {domain}',
+  'Liste complète des suffixes publics indisponible : modèle non enregistré':
+    'Full public suffix list unavailable: model not saved',
   'Généré localement avec le générateur cryptographique du navigateur.':
     'Generated locally with the browser’s cryptographic generator.',
   'Copier la valeur générée': 'Copy the generated value',
@@ -585,6 +673,12 @@ export const EN_TEXT: Record<string, string> = {
   'Ajouter un champ': 'Add a field',
   'Ajouter une adresse': 'Add an address',
   'Ajouter une pièce jointe': 'Add an attachment',
+  'Ajout de': 'Adding',
+  'Annuler l’ajout': 'Cancel upload',
+  'Les pièces jointes de cet élément dépasseraient 50 Mo.':
+    'The attachments on this item would exceed 50 MB.',
+  'Un élément ne peut pas contenir plus de 10 pièces jointes.':
+    'An item cannot contain more than 10 attachments.',
   'Adresse': 'Address',
   'Adresse web': 'Web address',
   'Adresses du site': 'Site addresses',
@@ -622,6 +716,12 @@ export const EN_TEXT: Record<string, string> = {
   'Masquer le mot de passe': 'Hide password',
   'Modifier': 'Edit',
   'Mot de passe': 'Password',
+  'copié': 'copied',
+  'Recherche rapide (raccourci global)': 'Quick search (global shortcut)',
+  'Mini-fenêtre': 'Mini window',
+  'Fenêtre principale (ancien comportement)': 'Main window (previous behaviour)',
+  'La mini-fenêtre cherche et copie sans quitter votre application actuelle ; après une copie, elle reste ouverte pour une seconde copie.':
+    'The mini window searches and copies without leaving your current app; after a copy, it stays open for a second copy.',
   'Mot de passe à changer': 'Password to change',
   'Nom': 'Last name',
   'Nom complet': 'Full name',
@@ -781,6 +881,8 @@ export const EN_TEXT: Record<string, string> = {
   'Copier le paquet': 'Copy package',
   'Les rôles sont vérifiés à l’import ; l’écriture n’est pas encore restreinte par le rôle.':
     'Roles are verified on import; write access is not yet restricted by role.',
+  'Le rôle signé est vérifié à l’import : un membre en lecture seule ne peut pas modifier ce coffre dans l’application.':
+    'The signed role is verified on import: a read-only member cannot modify this vault in the app.',
   'Importer un coffre partagé': 'Import a shared vault',
   'Collez le paquet JSON reçu': 'Paste the received JSON package',
   'Nom du coffre importé': 'Imported vault name',
@@ -806,6 +908,38 @@ export const EN_TEXT: Record<string, string> = {
   'Synchronisation du partage désactivée.': 'Sharing sync disabled.',
   'Paquet complet généré': 'Full package generated',
   'Lecture seule': 'Read-only',
+  'Liens familiaux': 'Family links',
+  'Famille': 'Family',
+  'Enfant': 'Child',
+  'Adolescent': 'Teenager',
+  'Adulte': 'Adult',
+  'Membre enfant': 'Child member',
+  'Catégorie familiale': 'Family category',
+  'Catégorie déclarative définie par l’administrateur épinglé. Elle ne donne aucun droit : seul le rôle signé du paquet compte, et un enfant est en lecture seule.':
+    'Declarative category set by the pinned administrator. It grants no rights: only the signed package role counts, and a child is read-only.',
+  'Aucun lien familial déclaré.': 'No family link declared.',
+  'Déclarer le lien familial': 'Declare the family link',
+  'Lien familial déclaré': 'Family link declared',
+  'Lien familial retiré': 'Family link removed',
+  'Déclaration du lien impossible.': 'Could not declare the link.',
+  'Retrait du lien impossible.': 'Could not remove the link.',
+  'Rôle des nouveaux membres': 'Role for new members',
+  'Un enfant déclaré doit être en lecture seule ; un adolescent ou un adulte, en écriture.':
+    'A declared child must be read-only; a teenager or adult must be able to write.',
+  'Promouvoir en adolescent': 'Promote to teenager',
+  'Rétrograder': 'Demote',
+  'Déclarer adulte': 'Declare adult',
+  'Membre promu en adolescent, nouveau paquet généré.':
+    'Member promoted to teenager, new package generated.',
+  'Membre rétrogradé, nouveau paquet généré.':
+    'Member demoted, new package generated.',
+  'Membre déclaré adulte, nouveau paquet généré.':
+    'Member declared adult, new package generated.',
+  'Changement de rôle impossible.': 'Could not change the role.',
+  'Promouvoir, rétrograder ou déclarer adulte produit un nouveau paquet complet signé par l’administrateur épinglé, affiché dans « Créer un paquet de partage » : transmettez-le au membre concerné.':
+    'Promoting, demoting or declaring an adult produces a new full package signed by the pinned administrator, shown under “Create a sharing package”: send it to the member concerned.',
+  'Partage ponctuel impossible : ce coffre partagé est en lecture seule.':
+    'One-off sharing is not possible: this shared vault is read-only.',
   'Membres du coffre': 'Vault members',
   'Aucun membre enregistré.': 'No members saved.',
   'Écriture': 'Write',
@@ -843,6 +977,36 @@ export const EN_TEXT: Record<string, string> = {
   'Surveillance optionnelle en k-anonymat.': 'Optional k-anonymity monitoring.',
   'Vérifier mes mots de passe dans les fuites connues (Have I Been Pwned)':
     'Check my passwords against known breaches (Have I Been Pwned)',
+  'Mot de passe et code 2FA au même endroit':
+    'Password and 2FA code in the same place',
+  'Code 2FA et mot de passe au même endroit':
+    '2FA code and password in the same place',
+  'Signaler les connexions qui portent les deux facteurs dans le même élément.':
+    'Flag logins that carry both factors in the same item.',
+  'M’avertir quand un mot de passe et son code 2FA sont dans le même élément':
+    'Warn me when a password and its 2FA code are in the same item',
+  'Quand cette option est activée, la fiche d’une connexion portant à la fois un mot de passe et un secret TOTP affiche un avertissement explicite et propose de déplacer le seul code 2FA vers un autre coffre du même fichier. Le déplacement est confirmé avant exécution, ne montre jamais le secret, et le retrait reste réversible depuis l’historique de l’élément source. Le calcul du score de sécurité ne change pas.':
+    'When this option is on, the detail view of a login carrying both a password and a TOTP secret shows an explicit warning and offers to move only the 2FA code to another vault in the same file. The move is confirmed before it runs, never shows the secret, and removing it from the source stays reversible from the source item history. The security score calculation does not change.',
+  'Désactivé par défaut. Aucun signalement n’est affiché tant que l’option est éteinte.':
+    'Off by default. Nothing is flagged while the option is off.',
+  'Diagnostics locaux': 'Local diagnostics',
+  'Instantané local à la demande, sans aucun envoi.':
+    'On-demand local snapshot, never sent anywhere.',
+  'Activer les diagnostics locaux': 'Enable local diagnostics',
+  'Quand cette option est activée, le bouton ci-dessous génère un fichier JSON téléchargé localement sur votre appareil. Il ne contient qu’une liste fixe de champs non sensibles : version de l’application, plateforme, version du format du coffre ouvert, nombre de coffres, d’éléments, d’éléments en corbeille et de pièces jointes avec leur taille totale, et la seule présence de la phrase de récupération, de la clé de sécurité et de l’intégrité du fichier. Jamais de titres, d’identifiants, d’URL, de noms de fichiers, de chemins, de mots de passe ni de messages d’erreur. Aucun journal d’erreurs n’est joint : l’application n’en conserve pas en mémoire. Rien n’est envoyé sur le réseau, dans aucun cas.':
+    'When this option is on, the button below generates a JSON file downloaded locally on your device. It contains only a fixed list of non-sensitive fields: application version, platform, vault format version of the open vault, counts of vaults, items, trashed items and attachments with their total size, and only the presence of the recovery phrase, the security key and file integrity. Never titles, usernames, URLs, file names, paths, passwords or error messages. No error log is attached: the application keeps none in memory. Nothing is sent over the network, in any case.',
+  'Générer l’instantané': 'Generate snapshot',
+  'Désactivé par défaut. L’instantané n’est généré que lorsque vous cliquez sur le bouton, et il n’est jamais envoyé.':
+    'Off by default. The snapshot is generated only when you click the button, and it is never sent.',
+  'Instantané de diagnostic téléchargé': 'Diagnostics snapshot downloaded',
+  'Cette connexion conserve son mot de passe et le secret de son code 2FA dans le même élément : qui obtient ce coffre obtient les deux facteurs.':
+    'This login keeps its password and its 2FA code secret in the same item: whoever gets this vault gets both factors.',
+  'Déplacer le code 2FA vers un autre coffre': 'Move the 2FA code to another vault',
+  'Créez un second coffre pour séparer le mot de passe et le code 2FA.':
+    'Create a second vault to separate the password and the 2FA code.',
+  'Déplacer le code 2FA de « {source} » vers « {cible} » ? Le retrait dans la source reste réversible depuis son historique.':
+    'Move the 2FA code from “{source}” to “{cible}”? Removing it from the source stays reversible from its history.',
+  'Confirmer le déplacement': 'Confirm move',
   'Historique du générateur': 'Generator history',
   'Les 50 derniers mots de passe générés restent chiffrés dans le coffre.':
     'The last 50 generated passwords stay encrypted in the vault.',
@@ -1194,6 +1358,28 @@ export const EN_TEXT: Record<string, string> = {
     "Unusual value for this field type.",
   "Clé TOTP (2FA)":
     "TOTP key (2FA)",
+  "Lire un QR code depuis une image": "Read a QR code from an image",
+  "Lecture du QR code…": "Reading the QR code…",
+  "ou collez ou déposez une image du QR code ici.":
+    "or paste or drop an image of the QR code here.",
+  "Image du QR code à lire": "Image of the QR code to read",
+  "QR code lu": "QR code read",
+  "compte 2FA": "2FA account",
+  "Vérifiez avant d’enregistrer.": "Check it before saving.",
+  "Image trop volumineuse : 10 Mio maximum.":
+    "Image too large: 10 MiB maximum.",
+  "Image trop grande à lire : réduisez sa taille puis réessayez.":
+    "Image too large to read: make it smaller and try again.",
+  "Le fichier choisi n’est pas une image.":
+    "The selected file is not an image.",
+  "Image illisible : choisissez une autre image.":
+    "Unreadable image: choose another image.",
+  "Aucun QR code lisible dans cette image.":
+    "No readable QR code in this image.",
+  "Ce QR code ne contient pas un lien otpauth:// de 2FA.":
+    "This QR code does not contain a 2FA otpauth:// link.",
+  "Le QR code contient un lien otpauth:// invalide.":
+    "The QR code contains an invalid otpauth:// link.",
   "Clé invalide : lettres A à Z et chiffres 2 à 7 (au moins 8 caractères), ou lien otpauth://.":
     "Invalid key: letters A to Z and digits 2 to 7 (at least 8 characters), or an otpauth:// link.",
   "Saisissez la clé affichée par le site lors de l’activation de la 2FA (souvent sous le QR code). Un lien otpauth:// fonctionne aussi.":
@@ -1493,6 +1679,9 @@ export const EN_TEXT: Record<string, string> = {
   "Élément sélectionné": "Selected item",
   "Copier l’identifiant": "Copy username",
   "Copier le code 2FA": "Copy 2FA code",
+  "Épingler": "Pin",
+  "Désépingler": "Unpin",
+  "Impossible de modifier l’épinglage": "Could not change the pin",
   "Copier le mot de passe (p)": "Copy password (p)",
   "Ouvrir le site (o)": "Open site (o)",
   "Dupliquer l’élément affiché dans le détail":
@@ -1668,4 +1857,114 @@ export const EN_TEXT: Record<string, string> = {
   'J’ai supprimé le fichier exporté': 'I deleted the exported file',
   'Après votre import, supprimez le fichier exporté de vos Téléchargements, du Bureau et de la Corbeille : il contient vos secrets.':
     'After your import, delete the exported file from your Downloads, Desktop and Trash: it contains your secrets.',
+  'Lire le mot de passe en grand': 'Read the password in large print',
+  'Lire en grand': 'Read in large print',
+  'Mode lecture du mot de passe : {count} caractères, {letters} lettres, {digits} chiffres, {symbols} symboles.':
+    'Password reading mode: {count} characters, {letters} letters, {digits} digits, {symbols} symbols.',
+  'Lire le mot de passe en grand, caractère par caractère':
+    'Read the password in large print, character by character',
+  'Fermer la lecture du mot de passe': 'Close the password reading view',
+  'Fermer la lecture': 'Close reading view',
+  'Lettres en clair ; chiffres soulignés, avec un point en dessous ; symboles encadrés.':
+    'Letters plain; digits underlined, with a dot below; symbols boxed.',
+  'Masquage automatique dans {seconds} s.': 'Automatic masking in {seconds} s.',
+  'QR code de mon identité publique': 'QR code of my public identity',
+  'Payload d’invitation': 'Invitation payload',
+  'Scannez ce QR code avec l’appareil du parent, ou transmettez ce payload à la main.':
+    'Scan this QR code with the parent’s device, or pass this payload by hand.',
+  'Ce QR code ne contient que des clés publiques, aucun secret. L’empreinte reste à confronter hors bande : le parent doit la vérifier avec vous avant de générer le paquet.':
+    'This QR code contains only public keys, no secret. The fingerprint must still be compared out of band: the parent must check it with you before generating the package.',
+  'QR d’identité de l’enfant (scanné ou saisi)': 'Child’s identity QR (scanned or entered)',
+  'Collez le payload lu dans le QR code': 'Paste the payload read from the QR code',
+  'L’empreinte est recalculée depuis les clés publiques et doit concorder ; confrontez-la ensuite hors bande avec l’enfant.':
+    'The fingerprint is recomputed from the public keys and must match; then compare it out of band with the child.',
+  'Vérifier et ajouter le membre': 'Verify and add the member',
+  'Scanner avec la caméra': 'Scan with the camera',
+  'Arrêter le scan': 'Stop scanning',
+  'Vue de la caméra pour scanner le QR code': 'Camera view to scan the QR code',
+  'Empreinte vérifiée : confrontez cette empreinte hors bande avec l’enfant avant de générer le paquet.':
+    'Fingerprint verified: compare this fingerprint out of band with the child before generating the package.',
+  'Caméra indisponible sur cet appareil : saisissez ou collez le payload.':
+    'Camera unavailable on this device: enter or paste the payload.',
+  'Payload d’invitation invalide': 'Invalid invitation payload',
+  'Télécharger l’invitation (.coffre-invite)': 'Download the invitation (.coffre-invite)',
+  'Un fichier .coffre-invite est le même paquet renommé pour l’usage familial : il s’importe ici comme un paquet de partage.':
+    'A .coffre-invite file is the same package renamed for family use: it is imported here like a sharing package.',
+  'Appareil perdu': 'Lost device',
+  'Retirer un membre': 'Remove a member',
+  'Retirer ce membre': 'Remove this member',
+  'L’appareil de ce membre est perdu ou volé. Révoquez son ancienne identité et tournez la clé du coffre familial, puis ré-invitez le membre depuis son nouvel appareil.':
+    'This member’s device is lost or stolen. Revoke their old identity and rotate the family vault key, then re-invite the member from their new device.',
+  'Révoquer, tourner la clé et préparer la ré-invitation':
+    'Revoke, rotate the key and prepare re-invitation',
+  'Ce membre doit quitter le coffre familial. Révoquez son identité et tournez la clé du coffre familial, sans ré-invitation.':
+    'This member must leave the family vault. Revoke their identity and rotate the family vault key, with no re-invitation.',
+  'Révoquer et tourner la clé': 'Revoke and rotate the key',
+  'Avant de confirmer, lisez ces cinq limites : le retrait ne peut pas les reprendre.':
+    'Before confirming, read these five limits: removal cannot take them back.',
+  'Je confirme avoir compris ces cinq limites.':
+    'I confirm I understand these five limits.',
+  'Les contenus déjà reçus restent lisibles par l’ancien membre : il a l’ancienne clé du coffre et ses copies des éléments, pièces jointes et versions reçus avant la rotation. La rotation protège les écritures futures seulement (`docs/SECURITY.md:2012-2015`).':
+    'Content already received remains readable by the former member: they hold the old vault key and their copies of items, attachments and versions received before rotation. Rotation protects future writes only (`docs/SECURITY.md:2012-2015`).',
+  'Ce qui a été lu, copié, photographié ou exporté en clair ne revient pas. Aucune révocation ne les efface sur l’appareil de l’ancien membre.':
+    'What was read, copied, photographed or exported in plaintext does not come back. No revocation erases it from the former member’s device.',
+  'Les bundles déjà déposés dans le dossier de sync restent importables par les membres restants tant qu’ils y sont ; retirer le fichier du dossier est un geste manuel hors Coffre.':
+    'Bundles already placed in the sync folder remain importable by the remaining members while they are there; removing the file from the folder is a manual step outside Coffre.',
+  'Les métadonnées de famille (`familyLinks`) déjà lues par l’ancien membre (catégories, empreintes) restent connues de lui.':
+    'Family metadata (`familyLinks`) already read by the former member (categories, fingerprints) remains known to them.',
+  'L’identité de partage de l’ancien membre n’est pas « désactivée » chez elle : son fichier personnel continue de s’ouvrir ; seule la clé du coffre familial a changé. Si l’on révoque pour compromission, il faut aussi considérer les secrets familiaux déjà lus comme exposés.':
+    'The former member’s sharing identity is not “disabled” on their side: their personal vault keeps opening; only the family vault key has changed. If you revoke for compromise, also consider family secrets already read as exposed.',
+  'Appareil perdu : membre révoqué, clé tournée, nouveau paquet généré.':
+    'Lost device: member revoked, key rotated, new package generated.',
+  'Membre retiré, clé tournée, nouveau paquet généré.':
+    'Member removed, key rotated, new package generated.',
+  'Nouveau paquet pour les membres restants':
+    'New package for the remaining members',
+  'Nouveau paquet après révocation': 'New package after revocation',
+  'Ré-invitez le membre depuis son nouvel appareil : demandez-lui le QR code de sa nouvelle identité publique (ou la saisie de cette identité), confrontez l’empreinte hors bande dans « Créer un paquet de partage », ajoutez la nouvelle identité, générez l’invitation (.coffre-invite) et transmettez-la-lui.':
+    'Re-invite the member from their new device: ask them for the QR code of their new public identity (or enter that identity), compare the fingerprint out of band in “Create a sharing package”, add the new identity, generate the invitation (.coffre-invite) and send it to them.',
+  'Aucune ré-invitation : transmettez ce nouveau paquet aux membres restants seulement.':
+    'No re-invitation: send this new package to the remaining members only.',
+  'Télécharger le bundle pour les membres restants (.coffre-shared.json)':
+    'Download the bundle for the remaining members (.coffre-shared.json)',
+  'Pour un appareil perdu ou un membre à retirer, utilisez les guidages de chaque lien familial : les cinq limites s’affichent avant confirmation.':
+    'For a lost device or a member to remove, use the guidance under each family link: the five limits are shown before confirmation.',
+  "Configuration d’accès d’urgence":
+    "Emergency access configuration",
+  "Configuration libre":
+    "Free configuration",
+  "Famille : un parent":
+    "Family: one parent",
+  "Famille : deux parents":
+    "Family: two parents",
+  "Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est enveloppée immédiatement pour ce parent. Le parent doit posséder le fichier de l’enfant et sa clé privée pour l’ouvrir — sans serveur, aucun délai ne peut lui être imposé.":
+    "Family preset for the child’s personal vault: the master key is immediately wrapped for this parent. The parent must have the child’s file and their private key to open it — without a server, no delay can be imposed on them.",
+  "Préréglage familial pour le coffre personnel de l’enfant : la clé maîtresse est partagée en Shamir entre les deux parents (seuil de 2). Deux identités parentales distinctes sont requises.":
+    "Family preset for the child’s personal vault: the master key is split with Shamir between the two parents (threshold of 2). Two distinct parental identities are required.",
+  "Vérifiez l’empreinte du parent hors bande avant de configurer : le payload collé ou saisi doit être celui du parent.":
+    "Check the parent’s fingerprint out of band before configuring: the pasted or entered payload must be the parent’s.",
+  "Identité publique du parent (QR S08 ou JSON)":
+    "Parent’s public identity (S08 QR code or JSON)",
+  "Identité publique du premier parent (QR S08 ou JSON)":
+    "First parent’s public identity (S08 QR code or JSON)",
+  "Identité publique du deuxième parent (QR S08 ou JSON)":
+    "Second parent’s public identity (S08 QR code or JSON)",
+  "Collez le payload QR de l’identité publique ou l’identité publique JSON":
+    "Paste the public identity QR payload or the public identity JSON",
+  "Contact d’urgence familial : cette configuration se fait sur l’appareil de l’enfant, dans « Accès d’urgence » de son coffre personnel — pas sur le coffre familial. Le coffre familial n’a pas d’enveloppe d’urgence propre en v1 : l’administrateur épinglé en est le recours, et la perte de son identité se traite par recréation de l’identité puis ré-émission des paquets. Sur l’appareil de l’enfant, choisissez « Famille : un parent » ou « Famille : deux parents » avec l’identité publique du parent (payload affiché sur l’appareil du parent, collé ou saisi à la main — pas de caméra dans ce parcours d’urgence).":
+    "Family emergency contact: this configuration is done on the child’s device, in “Emergency access” of their personal vault — not on the family vault. The family vault itself has no emergency envelope of its own in v1: the pinned administrator is its fallback, and losing that identity is handled by recreating it and reissuing the packages. On the child’s device, choose “Family: one parent” or “Family: two parents” with the parent’s public identity (payload shown on the parent’s device, pasted or typed by hand — no camera in this emergency flow).",
+  "Préréglages familiaux réservés au coffre personnel : le fichier ouvert ne contient aucun coffre personnel. Le coffre familial partagé n’a pas d’enveloppe d’urgence via ces préréglages en v1 — l’administrateur épinglé en est le recours.":
+    "Family presets are reserved for the personal vault: the open file contains no personal vault. The shared family vault has no emergency envelope via these presets in v1 — the pinned administrator is its fallback.",
+  "Collez ou saisissez le payload affiché sur l’appareil du parent : aucun scan caméra dans ce parcours d’urgence — la caméra reste disponible dans l’ajout de membre familial (S08).":
+    "Paste or type the payload shown on the parent’s device: no camera scanning in this emergency flow — the camera remains available in the family member addition flow (S08).",
+  'Différences avec l’élément actuel': 'Differences from the current item',
+  'version du': 'version from',
+  'Aucune différence avec l’élément actuel.': 'No differences from the current item.',
+  Modifiés: 'Modified',
+  Ajoutés: 'Added',
+  Retirés: 'Removed',
+  'valeur masquée': 'value masked',
+  "Date d'émission": 'Issue date',
+  échéance: 'expiry',
 }
+

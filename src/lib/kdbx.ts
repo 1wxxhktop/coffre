@@ -29,7 +29,12 @@ import {
   utf8,
   wipe,
 } from './crypto'
-import { emptyDraft, type ItemDraft, type VaultItem } from './types'
+import {
+  emptyDraft,
+  MAX_ATTACHMENT_BYTES,
+  type ItemDraft,
+  type VaultItem,
+} from './types'
 
 export class KdbxError extends Error {
   constructor(message: string) {
@@ -61,7 +66,6 @@ const KDF_ARGON2ID = '9e298b1956db4773b23dfc3ec6f0a1e6'
 const MAX_KDBX_BYTES = 100 * 1024 * 1024
 const MAX_KDBX_DECOMPRESSED_BYTES = 128 * 1024 * 1024
 const MAX_BLOCK_BYTES = 64 * 1024 * 1024
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 const MAX_ITEMS = 20_000
 
 const XML_PARSER_OPTIONS = {
@@ -764,7 +768,7 @@ function parseInnerHeader(payload: Uint8Array): {
   }
 }
 
-function parseKeePassDocument(
+export function parseKeePassDocument(
   document: Record<string, unknown>,
   vaultId: string,
   stream: ProtectedStream | null,
@@ -954,7 +958,14 @@ function buildEntry(
   add('Notes', item.notes)
   for (const field of item.customFields) {
     if (!field.label.trim()) continue
-    add(field.label, field.value, isSecretFieldType(field.type))
+    // C02 : une référence (uuid) ou un fichier (id de pièce jointe)
+    // n’a pas de sens dans KeePass et ne doit jamais partir tel quel
+    // dans l’export : placeholder neutre à la place de l’identifiant.
+    const value =
+      field.type === 'reference' || field.type === 'file'
+        ? '(valeur non exportée)'
+        : field.value
+    add(field.label, value, isSecretFieldType(field.type))
   }
 
   return {

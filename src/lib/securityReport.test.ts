@@ -28,6 +28,7 @@ function report(overrides: Partial<SecurityReport> = {}): SecurityReport {
     duplicates: [],
     incomplete: items(1),
     breached: items(1),
+    phishing: items(1),
     strongCount: 7,
     mediumCount: 3,
     affected: 6,
@@ -71,6 +72,7 @@ describe('export du rapport de sécurité', () => {
       duplicates: 0,
       incomplete: 1,
       passkey: 1,
+      phishing: 1,
     })
     expect(payload.actions[0]).toEqual({
       category: 'breached',

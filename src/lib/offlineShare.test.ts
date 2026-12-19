@@ -46,7 +46,7 @@ function login(overrides: Partial<LoginItem> = {}): LoginItem {
 
 describe('partage hors ligne', () => {
   it('chiffre puis rouvre un élément avec les mots de clé', async () => {
-    const share = await createOfflineShare(login())
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
     expect(share.filename).toMatch(/^partage-[0-9a-f]{8}\.coffre-share$/)
     expect(share.keyWords.split(' ').length).toBeGreaterThan(15)
     expect(share.keyPayload.startsWith('coffre-key:v1:')).toBe(true)
@@ -72,21 +72,21 @@ describe('partage hors ligne', () => {
   })
 
   it('accepte la clé sous forme de payload de QR code', async () => {
-    const share = await createOfflineShare(login())
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
     const opened = await openOfflineShare(share.content, share.keyPayload)
     expect(opened.content.title).toBe('GitHub')
   })
 
   it('refuse une clé incorrecte', async () => {
-    const share = await createOfflineShare(login())
-    const other = await createOfflineShare(login({ title: 'Autre' }))
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
+    const other = await createOfflineShare(login({ title: 'Autre' }), undefined, { vaultRole: 'write' })
     await expect(openOfflineShare(share.content, other.keyWords)).rejects.toThrow(
       /Clé incorrecte/i,
     )
   })
 
   it('refuse un fichier altéré', async () => {
-    const share = await createOfflineShare(login())
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
     const parsed = JSON.parse(share.content) as {
       cipher: { c: string }
     }
@@ -100,7 +100,7 @@ describe('partage hors ligne', () => {
 
   it('respecte la date d’expiration', async () => {
     const expiresAt = new Date(Date.now() + 60_000).toISOString()
-    const share = await createOfflineShare(login(), expiresAt)
+    const share = await createOfflineShare(login(), expiresAt, { vaultRole: 'write' })
     const opened = await openOfflineShare(share.content, share.keyWords)
     expect(opened.expiresAt).toBe(expiresAt)
 
@@ -111,7 +111,7 @@ describe('partage hors ligne', () => {
 
   it('refuse une date d’expiration passée à la création', async () => {
     await expect(
-      createOfflineShare(login(), new Date(Date.now() - 1000).toISOString()),
+      createOfflineShare(login(), new Date(Date.now() - 1000).toISOString(), { vaultRole: 'write' }),
     ).rejects.toThrow(/dans le futur/i)
   })
 
@@ -125,7 +125,7 @@ describe('partage hors ligne', () => {
   })
 
   it('valide la taille et la somme de contrôle de la clé', async () => {
-    const share = await createOfflineShare(login())
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
     await expect(
       parseShareKey(share.keyWords.split(' ').slice(0, 3).join(' ')),
     ).rejects.toThrow(OfflineShareError)
@@ -137,7 +137,7 @@ describe('partage hors ligne', () => {
 
   it('refuse une date d’expiration illisible dans le fichier', async () => {
     const expiresAt = new Date(Date.now() + 60_000).toISOString()
-    const share = await createOfflineShare(login(), expiresAt)
+    const share = await createOfflineShare(login(), expiresAt, { vaultRole: 'write' })
     const parsed = JSON.parse(share.content) as { expiresAt?: string }
     parsed.expiresAt = 'pas-une-date'
     await expect(
@@ -146,7 +146,7 @@ describe('partage hors ligne', () => {
   })
   it('refuse une expiration vide présente dans le fichier', async () => {
     const expiresAt = new Date(Date.now() + 60_000).toISOString()
-    const share = await createOfflineShare(login(), expiresAt)
+    const share = await createOfflineShare(login(), expiresAt, { vaultRole: 'write' })
     const parsed = JSON.parse(share.content) as { expiresAt?: string }
     parsed.expiresAt = ''
     await expect(
@@ -154,4 +154,19 @@ describe('partage hors ligne', () => {
     ).rejects.toThrow(OfflineShareError)
   })
 
+  it('refuse un partage ponctuel depuis un coffre en lecture seule (S07)', async () => {
+    await expect(
+      createOfflineShare(login(), undefined, { vaultRole: 'read' }),
+    ).rejects.toThrow(/lecture seule/)
+  })
+
+  it('autorise un partage ponctuel depuis un coffre en écriture (S07)', async () => {
+    const share = await createOfflineShare(login(), undefined, { vaultRole: 'write' })
+    const opened = await openOfflineShare(share.content, share.keyWords)
+    expect(opened.content.title).toBe('GitHub')
+  })
+
+  it('refuse un partage ponctuel sans rôle de coffre déclaré (S07)', async () => {
+    await expect(createOfflineShare(login())).rejects.toThrow(/Rôle du coffre requis/)
+  })
 })

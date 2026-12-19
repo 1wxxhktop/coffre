@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   analyzeSecurity,
+  analyzeSecurityAsync,
   incompleteReason,
   itemSecurityFacts,
   itemSecurityIssue,
@@ -8,6 +9,7 @@ import {
   securityLabel,
   securityTone,
   weakPasswordReason,
+  type SecurityReport,
 } from './security'
 import type { LoginItem, NoteItem, PasskeyItem, VaultItem } from './types'
 import type { SiteSecurityInfo } from './siteSecurity'
@@ -442,5 +444,230 @@ describe('faits de sécurité d’une fiche', () => {
   it('ne renvoie rien hors connexion active', () => {
     expect(facts('trash')).toBeNull()
     expect(itemSecurityFacts(note(), report, NOW_MS)).toBeNull()
+  })
+})
+
+describe('analyse de sécurité asynchrone (U28)', () => {
+  function corpus(count: number): { items: VaultItem[]; breachedIds: Set<string> } {
+    const breachedIds = new Set<string>()
+    const items: VaultItem[] = []
+    for (let index = 0; index < count; index += 1) {
+      const id = 'c' + index
+      switch (index % 10) {
+        case 0:
+          items.push(login({ id, password: 'abc123' + index, totp: '' }))
+          break
+        case 1:
+          items.push(
+            login({
+              id,
+              password: 'mot-de-passe-reutilise-42!',
+              urls: ['https://exemple.fr/a'],
+            }),
+          )
+          break
+        case 2:
+          items.push(
+            login({
+              id,
+              password: 'VarianteCommune' + (index % 3) + '!',
+              title: 'Variante ' + (index % 50),
+            }),
+          )
+          break
+        case 3:
+          items.push(
+            login({
+              id,
+              password: 'TresLongMotDePasseAleatoire' + index + '!',
+              urls: ['https://service' + index + '.exemple.fr'],
+            }),
+          )
+          break
+        case 4:
+          items.push(login({ id, updatedAt: '2020-01-01T00:00:00.000Z', totp: '' }))
+          break
+        case 5:
+          items.push(login({ id, totp: '', urls: ['https://example.com/login'] }))
+          break
+        case 6:
+          items.push(login({ id, urls: ['http://non-secure.exemple.fr'] }))
+          break
+        case 7:
+          items.push(login({ id, password: '', username: '', urls: [''] }))
+          break
+        case 8:
+          items.push(
+            login({ id, password: 'cheval-' + index + '-batterie-correcte-agrafe' }),
+          )
+          break
+        default:
+          breachedIds.add(id)
+          items.push(login({ id }))
+      }
+    }
+    items.push(passkey({ id: 'pk1', rpId: 'example.com' }))
+    return { items, breachedIds }
+  }
+
+  const lookup = (host: string) =>
+    host === 'example.com' ? site(['totp'], true) : null
+
+  function projection(report: SecurityReport) {
+    const ids = (list: VaultItem[]) => list.map((item) => item.id)
+    return {
+      total: report.total,
+      score: report.score,
+      scoreLabel: report.scoreLabel,
+      scoreReason: report.scoreReason,
+      weak: ids(report.weak),
+      reused: report.reused.map((group) => ids(group.items)),
+      similar: report.similar.map((group) => ids(group.items)),
+      old: ids(report.old),
+      no2fa: ids(report.no2fa),
+      passkeyAvailable: ids(report.passkeyAvailable),
+      noHttps: ids(report.noHttps),
+      duplicates: report.duplicates.map((group) => ({
+        url: group.url,
+        ids: ids(group.items),
+      })),
+      incomplete: ids(report.incomplete),
+      breached: ids(report.breached),
+      phishing: ids(report.phishing),
+      strongCount: report.strongCount,
+      mediumCount: report.mediumCount,
+      affected: report.affected,
+      weakOrReusedCount: report.weakOrReusedCount,
+      issueIds: report.issueIds,
+    }
+  }
+
+  it('rend exactement le même rapport que l’analyse synchrone sur un gros corpus', async () => {
+    const { items, breachedIds } = corpus(1200)
+    const expected = projection(analyzeSecurity(items, NOW_MS, breachedIds, lookup))
+    // Objets neufs pour la version asynchrone : aucun cache d’entropie réutilisé.
+    const fresh = items.map((item) => ({ ...item }))
+    const report = await analyzeSecurityAsync(fresh, NOW_MS, breachedIds, lookup)
+    expect(projection(report)).toEqual(expected)
+    expect(report.total).toBe(1200)
+  })
+
+  it('rejette sans résultat quand le signal est déjà annulé', async () => {
+    const { items, breachedIds } = corpus(10)
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      analyzeSecurityAsync(items, NOW_MS, breachedIds, lookup, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it(
+    'annulation coopérative (AbortSignal) : aucun résultat intermédiaire livré, reprise ensuite',
+    async () => {
+      const { items, breachedIds } = corpus(10000)
+      const controller = new AbortController()
+      let delivered = false
+      const promise = analyzeSecurityAsync(
+        items,
+        NOW_MS,
+        breachedIds,
+        lookup,
+        controller.signal,
+      ).then((report) => {
+        delivered = true
+        return report
+      })
+      controller.abort()
+      await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+      expect(delivered).toBe(false)
+
+      const fresh = items.map((item) => ({ ...item }))
+      const expected = projection(analyzeSecurity(fresh, NOW_MS, breachedIds, lookup))
+      const resumed = await analyzeSecurityAsync(
+        items.map((item) => ({ ...item })),
+        NOW_MS,
+        breachedIds,
+        lookup,
+      )
+      expect(projection(resumed)).toEqual(expected)
+    },
+    20_000,
+  )
+})
+
+describe('kind phishing de l’analyse (P10)', () => {
+  const strong = 'Très-long-mot-de-passe-aléatoire-42!'
+
+  it('signale une connexion enregistrée sur un domaine qui imite une marque', () => {
+    const item = login({
+      id: 'piege',
+      password: strong,
+      urls: ['https://paypa1.com/login'],
+    })
+    const report = analyzeSecurity([item], NOW_MS, new Set(), () => null)
+    const safe = analyzeSecurity(
+      [login({ id: 'sain', password: strong, urls: ['https://paypal.com/login'] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.phishing.map((candidate) => candidate.id)).toEqual(['piege'])
+    expect(safe.phishing).toEqual([])
+    expect(safe.score).toBe(100)
+    expect(report.score).toBeLessThan(safe.score)
+    expect(report.score).toBeLessThanOrEqual(60)
+    expect(report.score).toBe(60)
+    expect(report.affected).toBe(1)
+    expect(report.issueIds).toContain('piege')
+    expect(securityCategoryItems(report, 'phishing').map((candidate) => candidate.id)).toEqual([
+      'piege',
+    ])
+    expect(itemSecurityIssue(item, report)).toMatchObject({
+      category: 'phishing',
+      label: 'Site trompeur',
+    })
+  })
+
+  it.each([
+    'https://paypal-secure.com/login',
+    'https://xn--pypal-4ve.io/login',
+    'https://paypal.com@evil.io/login',
+    'https://secure-paypal.evil.io/login',
+  ])('signale %s dans le kind phishing', (url) => {
+    const report = analyzeSecurity(
+      [login({ id: 'piege', password: strong, urls: [url] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.phishing.map((candidate) => candidate.id)).toEqual(['piege'])
+  })
+
+  it.each([
+    'https://accounts.google.com/login',
+    'https://paypal.fr/login',
+    'https://googleapis.com/login',
+    'https://githubusercontent.com/login',
+    'https://xn--mnchen-3ya.de/anmeldung',
+    'https://gitlab.com/login',
+  ])('ne signale pas %s (légitime ou simple avertissement v1)', (url) => {
+    const report = analyzeSecurity(
+      [login({ id: 'sain', password: strong, urls: [url] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.phishing).toEqual([])
+  })
+
+  it('ne recompte pas le HTTP dans le kind phishing', () => {
+    const report = analyzeSecurity(
+      [login({ id: 'http', password: strong, urls: ['http://example.com/login'] })],
+      NOW_MS,
+      new Set(),
+      () => null,
+    )
+    expect(report.noHttps.map((candidate) => candidate.id)).toEqual(['http'])
+    expect(report.phishing).toEqual([])
   })
 })

@@ -3,54 +3,18 @@
  *
  * Les listes stockées ne contiennent que des domaines, jamais des URL, des
  * chemins ni des identifiants. Le domaine retenu est le domaine enregistrable
- * usuel : `login.example.com` et `www.example.com` deviennent `example.com`.
- * La liste de suffixes multi-étiquettes est volontairement bornée ; une liste
- * publique complète (PSL) serait préférable mais alourdirait l’extension.
+ * de la Public Suffix List partagée avec l'application et Rust
+ * (src/lib/publicSuffix.ts ; liste active : complète après chargement
+ * dans l'application, le service worker, le popup et les options, repli
+ * réduit synchrone avant ce chargement et en permanence dans le content
+ * script IIFE, dont les décisions locales sont revérifiées par le service
+ * worker). La normalisation qui produit une clé persistée attend la liste
+ * complète — voir la garde de saveSettings (settings.ts), qui refuse
+ * nommément sans liste chargée : login.example.com et www.example.com
+ * deviennent example.com. Les clés déjà stockées restent comparables :
+ * isSiteExcluded renormalise l'entrée et l'hôte avant comparaison.
  */
-
-const MULTI_LABEL_SUFFIXES = new Set([
-  'co.uk',
-  'org.uk',
-  'ac.uk',
-  'gov.uk',
-  'ltd.uk',
-  'plc.uk',
-  'me.uk',
-  'sch.uk',
-  'com.au',
-  'net.au',
-  'co.nz',
-  'co.jp',
-  'ne.jp',
-  'or.jp',
-  'ac.jp',
-  'com.br',
-  'com.mx',
-  'com.ar',
-  'com.pl',
-  'com.es',
-  'com.pt',
-  'com.tr',
-  'com.sg',
-  'com.hk',
-  'com.cn',
-  'co.in',
-  'co.za',
-  'co.il',
-  'co.kr',
-  'github.io',
-  'gitlab.io',
-  'pages.dev',
-  'workers.dev',
-  'appspot.com',
-  'herokuapp.com',
-  'netlify.app',
-  'vercel.app',
-  'web.app',
-  'firebaseapp.com',
-  'azurewebsites.net',
-  'cloudfront.net',
-])
+import { registrableDomain as pslRegistrableDomain } from '../src/lib/publicSuffix'
 
 function hostOf(value: string): string {
   const raw = value.trim()
@@ -79,12 +43,10 @@ export function siteKey(value: string): string {
     return host
   }
   const labels = host.split('.').filter(Boolean)
-  if (labels.length <= 2) return host
-  const lastTwo = labels.slice(-2).join('.')
-  if (MULTI_LABEL_SUFFIXES.has(lastTwo)) {
-    return labels.slice(-3).join('.')
-  }
-  return lastTwo
+  if (labels.length <= 1) return host
+  // Suffixe public seul (pslRegistrableDomain null) : l'hôte fait foi,
+  // comme avant pour github.io ou sch.uk.
+  return pslRegistrableDomain(host) ?? host
 }
 
 export function normalizeExclusions(values: unknown): string[] {

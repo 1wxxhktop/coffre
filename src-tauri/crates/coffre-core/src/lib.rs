@@ -27,7 +27,7 @@ pub use crypto::{
     recovery_guard_aad, seal_bytes, seal_bytes_with_nonce, sha256, to_base64, validate_kdf,
     vault_key_aad, vault_meta_aad,
 };
-pub use domain::{host_from_url, login_allows_host, registrable_domain};
+pub use domain::{host_from_url, login_allows_host, public_suffix, registrable_domain};
 pub use format::{
     AttachmentRecord, Clock, Integrity, ItemRecord, KdfParams, Manifest, RecoveryEnvelope,
     RecoveryTemplateWrap, RecoveryWrap, Tombstone, VaultFile, VaultRecord, VersionRecord,

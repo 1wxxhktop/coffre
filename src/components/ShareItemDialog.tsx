@@ -39,7 +39,9 @@ const EXPIRY_CHOICES = [
  * le fichier `.coffre-share` et la clé sont remis séparément. Aucun réseau.
  */
 export function ShareItemDialog({ item, onClose }: ShareItemDialogProps) {
-  const { recordActivity } = useVault()
+  const { recordActivity, vaults } = useVault()
+  const vaultRole = vaults.find((vault) => vault.id === item.vaultId)?.role
+  const readOnlyVault = vaultRole === 'read'
   const { tt } = useI18n()
   const { toast } = useToast()
   const [days, setDays] = useState(7)
@@ -65,7 +67,7 @@ export function ShareItemDialog({ item, onClose }: ShareItemDialogProps) {
     try {
       const expiresAt =
         days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : undefined
-      setShare(await createOfflineShare(item, expiresAt))
+      setShare(await createOfflineShare(item, expiresAt, { vaultRole }))
       void recordActivity('share', item.title)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Génération impossible')
@@ -98,7 +100,7 @@ export function ShareItemDialog({ item, onClose }: ShareItemDialogProps) {
           type="button"
           className="button button--primary"
           onClick={() => void generate()}
-          disabled={busy}
+          disabled={busy || readOnlyVault}
         >
           {busy ? <LoaderCircle size={16} className="spin" /> : <Share2 size={16} />}
           {share ? 'Régénérer le partage' : 'Générer le partage'}
@@ -147,6 +149,15 @@ export function ShareItemDialog({ item, onClose }: ShareItemDialogProps) {
             date dans le fichier : elle ne peut pas être imposée hors ligne.
           </span>
         </label>
+
+        {readOnlyVault && (
+          <p className="form-error" role="alert">
+            <AlertTriangle size={16} />{' '}
+            {tt(
+              'Partage ponctuel impossible : ce coffre partagé est en lecture seule.',
+            )}
+          </p>
+        )}
 
         {error && (
           <p className="form-error" role="alert">

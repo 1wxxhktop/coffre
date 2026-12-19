@@ -34,17 +34,16 @@ const I18nContext = createContext<I18nContextValue | null>(null)
 export function I18nProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings()
   const desiredLocale = settings.language
-  // Catalogue anglais en mémoire ? `main.tsx` le charge avant le premier
-  // rendu quand il est déjà la langue enregistrée : aucun flash au départ.
-  const [enReady, setEnReady] = useState(() => isLocaleLoaded(desiredLocale))
+  // Catalogues en mémoire par locale ; `main.tsx` charge la langue enregistrée
+  // avant le premier rendu : aucun flash au départ.
+  const [, setLoadedVersion] = useState(0)
 
   useEffect(() => {
-    if (desiredLocale !== 'en') return
-    if (isLocaleLoaded('en')) return
+    if (desiredLocale === 'fr' || isLocaleLoaded(desiredLocale)) return
     let cancelled = false
-    void loadLocale('en')
+    void loadLocale(desiredLocale)
       .then(() => {
-        if (!cancelled) setEnReady(true)
+        if (!cancelled) setLoadedVersion((v) => v + 1)
       })
       .catch(() => {
         // Échec du chunk (cache du service worker abîmé) : l'interface
@@ -55,15 +54,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [desiredLocale])
 
-  // Préchargement différé du catalogue anglais (déjà précaché par le
+  // Préchargement différé des catalogues secondaires (déjà précachés par le
   // service worker) pour que le changement de langue soit immédiat.
   useEffect(() => {
-    if (isLocaleLoaded('en')) return
+    const targets: Locale[] = (['en', 'es'] as const).filter(
+      (loc) => !isLocaleLoaded(loc),
+    )
+    if (targets.length === 0) return
     let cancelled = false
     const timer = window.setTimeout(() => {
-      void loadLocale('en')
+      void Promise.all(targets.map((loc) => loadLocale(loc)))
         .then(() => {
-          if (!cancelled) setEnReady(true)
+          if (!cancelled) setLoadedVersion((v) => v + 1)
         })
         .catch(() => undefined)
     }, 2000)
@@ -73,10 +75,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Tant que l'anglais n'est pas chargé, on affiche le français en entier :
-  // pas de mélange des langues ni d'écran qui clignote.
+  // Tant que le catalogue demandé n'est pas chargé, on affiche le français en
+  // entier : pas de mélange des langues ni d'écran qui clignote.
   const locale: Locale =
-    desiredLocale === 'en' && !enReady && !isLocaleLoaded('en')
+    desiredLocale !== 'fr' && !isLocaleLoaded(desiredLocale)
       ? 'fr'
       : desiredLocale
 

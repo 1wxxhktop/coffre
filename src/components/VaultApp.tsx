@@ -41,6 +41,7 @@ import { ColumnResizer } from './ColumnResizer'
 import { Menu } from './Menu'
 import {
   FILTER_MESSAGE_KEYS,
+  countTrashedByVault,
   itemTypeMatchesFilter,
   SORT_MESSAGE_KEYS,
   type ItemFilter,
@@ -50,6 +51,13 @@ import { ItemRow } from './ItemRow'
 import { ItemIcon } from './ItemIcon'
 import { CommandPalette, type PaletteCommand } from './CommandPalette'
 import { QUICK_ACCESS_LIMIT, quickAccessItems } from '../lib/palette'
+import {
+  canApplyPinSwap,
+  isPinned,
+  nextPinAt,
+  pinnedItems,
+  pinSwapAssignments,
+} from '../lib/pinned'
 import { AutoTypePicker } from './AutoTypePicker'
 import { SshAgentBridge } from './SshAgentBridge'
 import { VaultFormDialog } from './VaultFormDialog'
@@ -83,11 +91,12 @@ import {
 } from '../lib/listWindow'
 import { formatMonthYear } from '../lib/settings'
 import {
-  analyzeSecurity,
+  analyzeSecurityAsync,
   itemSecurityIssue,
   securityCategoryItems,
   SECURITY_CATEGORY_LABELS,
   type SecurityCategory,
+  type SecurityReport,
 } from '../lib/security'
 import { collectExpiries } from '../lib/expiry'
 import { loadSiteSecurity, siteSecurityForHost } from '../lib/siteSecurity'
@@ -171,6 +180,7 @@ const SECURITY_CATEGORY_KEYS: Record<SecurityCategory, MessageKey> = {
   old: 'security.category.old',
   incomplete: 'security.category.incomplete',
   duplicates: 'security.category.duplicates',
+  phishing: 'security.category.phishing',
 }
 
 export function VaultApp() {
@@ -188,6 +198,8 @@ export function VaultApp() {
     trashItems,
     favoriteItems,
     recordGeneratedPassword,
+    session,
+    updateItem,
   } = useVault()
   const { settings } = useSettings()
   const { t, tt, intl } = useI18n()
@@ -439,10 +451,60 @@ export function VaultApp() {
     },
     [siteSecurityRevision],
   )
-  const securityReport = useMemo(
-    () => analyzeSecurity(items, undefined, breachedIds, siteSecurityLookup),
-    [items, breachedIds, siteSecurityLookup],
+  const [securityReport, setSecurityReport] = useState<SecurityReport | null>(
+    null,
   )
+  const [securityAnalysisError, setSecurityAnalysisError] = useState(false)
+  // Ajustement pendant le rendu (pattern React) : si les entrées de l’analyse
+  // ont changé depuis le rendu précédent, le rapport et l’erreur périmés sont
+  // effacés avant que quoi que ce soit soit rendu — un consommateur ne peut
+  // donc jamais recevoir l’ancien rapport avec les nouveaux éléments.
+  const [previousSecurityScope, setPreviousSecurityScope] = useState<{
+    items: typeof items
+    breachedIds: typeof breachedIds
+    lookup: typeof siteSecurityLookup
+  } | null>(null)
+  if (
+    previousSecurityScope === null ||
+    previousSecurityScope.items !== items ||
+    previousSecurityScope.breachedIds !== breachedIds ||
+    previousSecurityScope.lookup !== siteSecurityLookup
+  ) {
+    setPreviousSecurityScope({ items, breachedIds, lookup: siteSecurityLookup })
+    setSecurityReport(null)
+    setSecurityAnalysisError(false)
+  }
+  useEffect(() => {
+    // Analyse découpée en tranches (U28) : tant qu’elle n’est pas terminée,
+    // aucun rapport n’est publié. Le nettoyage annule l’analyse en cours
+    // (verrouillage : la vue est démontée ; ou nouvel état du coffre).
+    setSecurityAnalysisError(false)
+    const controller = new AbortController()
+    analyzeSecurityAsync(
+      items,
+      undefined,
+      breachedIds,
+      siteSecurityLookup,
+      controller.signal,
+    )
+      .then((report) => {
+        if (!controller.signal.aborted) setSecurityReport(report)
+      })
+      .catch((error: unknown) => {
+        // Une annulation est attendue (verrouillage ou nouvel état) : rien à
+        // publier. Toute autre erreur est signalée par un état booléen — le
+        // message affiché reste générique, aucun secret n’y transite.
+        if (
+          error &&
+          typeof error === 'object' &&
+          (error as { name?: unknown }).name === 'AbortError'
+        ) {
+          return
+        }
+        if (!controller.signal.aborted) setSecurityAnalysisError(true)
+      })
+    return () => controller.abort()
+  }, [items, breachedIds, siteSecurityLookup])
 
   const checkBreaches = useCallback(async () => {
     if (!settings.breachCheck || breachStatus === 'checking') return
@@ -459,6 +521,7 @@ export function VaultApp() {
   }, [breachScope, breachStatus, breachedIds, items, settings.breachCheck])
   const securityIssueById = useMemo(() => {
     const map = new Map<string, ReturnType<typeof itemSecurityIssue>>()
+    if (!securityReport) return map
     for (const item of items) {
       const issue = itemSecurityIssue(item, securityReport)
       if (issue) map.set(item.id, issue)
@@ -585,6 +648,55 @@ export function VaultApp() {
     setUsage(recordItemUsage(itemId))
   }, [])
 
+  // A10 : copie depuis la ligne (menu contextuel) — même circuit que les
+  // raccourcis i/p/t de l'effet ci-dessous : copySensitive (effacement
+  // selon le réglage, verrouillage compris), toast, marquage d'usage.
+  // La lecture seule n'y change rien, comme pour les raccourcis existants
+  // (seule la création y est refusée) ; le coffre verrouillé ne monte pas
+  // la liste, donc aucun menu n'y est disponible.
+  const copyItemValue = useCallback(
+    async (item: VaultItem, value: string, label: string) => {
+      if (!value) return
+      const success = await copySensitive(
+        value,
+        settings.clipboardClearSeconds,
+        () => toast(tt('Presse-papiers effacé'), 'info'),
+      )
+      if (!success) {
+        toast(tt('Impossible de copier'), 'error')
+        return
+      }
+      markUsed(item.id)
+      const suffix =
+        settings.clipboardClearSeconds > 0
+          ? ` · effacement dans ${settings.clipboardClearSeconds} s`
+          : ''
+      toast(`${label} copié${suffix}`, 'success')
+    },
+    [markUsed, settings.clipboardClearSeconds, toast, tt],
+  )
+
+  const copyItemTotpCode = useCallback(
+    async (item: VaultItem) => {
+      if (!('totp' in item) || !item.totp.trim()) return
+      try {
+        const code = await generateTotp(parseTotpUri(item.totp))
+        await copyItemValue(item, code, 'Code TOTP')
+      } catch {
+        // Clé 2FA illisible : aucun effet de bord (comme le raccourci t).
+      }
+    },
+    [copyItemValue],
+  )
+
+  // U23 : une copie depuis la mini-fenêtre enregistre l’usage côté pont de
+  // la fenêtre principale ; l’état local des récents suit sans rechargement.
+  useEffect(() => {
+    const reload = () => setUsage(loadUsage())
+    window.addEventListener('coffre:quick-usage-recorded', reload)
+    return () => window.removeEventListener('coffre:quick-usage-recorded', reload)
+  }, [])
+
   useEffect(() => {
     if (!isTauriRuntime()) return
     let unlisten: (() => void) | undefined
@@ -709,40 +821,12 @@ export function VaultApp() {
             if (!item || item.type !== 'login') return
             event.preventDefault()
 
-            const copyShortcutValue = async (value: string, label: string) => {
-              if (!value) return
-              const success = await copySensitive(
-                value,
-                settings.clipboardClearSeconds,
-                () => toast(tt('Presse-papiers effacé'), 'info'),
-              )
-              if (!success) {
-                toast(tt('Impossible de copier'), 'error')
-                return
-              }
-              markUsed(item.id)
-              const suffix =
-                settings.clipboardClearSeconds > 0
-                  ? ` · effacement dans ${settings.clipboardClearSeconds} s`
-                  : ''
-              toast(`${label} copié${suffix}`, 'success')
-            }
-
             if (key === 'i') {
-              void copyShortcutValue(item.username, 'Identifiant')
+              void copyItemValue(item, item.username, 'Identifiant')
             } else if (key === 'p') {
-              void copyShortcutValue(item.password, 'Mot de passe')
+              void copyItemValue(item, item.password, 'Mot de passe')
             } else if (key === 't') {
-              if (item.totp.trim()) {
-                void (async () => {
-                  try {
-                    const code = await generateTotp(parseTotpUri(item.totp))
-                    await copyShortcutValue(code, 'Code TOTP')
-                  } catch {
-                    // Clé 2FA illisible : aucun effet de bord.
-                  }
-                })()
-              }
+              void copyItemTotpCode(item)
             } else {
               const url = item.urls.map((entry) => safeExternalUrl(entry)).find(Boolean)
               if (url) void openExternal(url)
@@ -774,16 +858,16 @@ export function VaultApp() {
     items,
     selectedId,
     selectionMode,
-    settings.clipboardClearSeconds,
-    markUsed,
-    toast,
-    tt,
+    copyItemValue,
+    copyItemTotpCode,
   ])
 
   const activeVault = vaults.find((vault) => vault.id === activeVaultFilter)
   const scopedItems = useMemo(() => {
     const base = securityCategory
-      ? securityCategoryItems(securityReport, securityCategory)
+      ? securityReport
+        ? securityCategoryItems(securityReport, securityCategory)
+        : []
       : items
     return activeVaultFilter === 'all'
       ? base
@@ -1207,7 +1291,26 @@ export function VaultApp() {
     [],
   )
 
-  const deletedCount = items.filter((item) => item.deletedAt).length
+  const trashCounts = countTrashedByVault(
+    items,
+    vaults.map((vault) => vault.id),
+  )
+  // Le vidage exclut les coffres partagés en lecture seule
+  // (VaultProvider) : le compteur de sa confirmation suit le même
+  // périmètre, pour « tous les coffres » comme pour un coffre filtré.
+  const emptyTrashCounts = countTrashedByVault(
+    items,
+    vaults.map((vault) => vault.id),
+    {
+      excludedVaultIds: vaults
+        .filter((vault) => vault.role === 'read')
+        .map((vault) => vault.id),
+    },
+  )
+  const emptyTrashCount =
+    activeVaultFilter === 'all'
+      ? emptyTrashCounts.total
+      : (emptyTrashCounts.byVault[activeVaultFilter] ?? 0)
   const selectedItems = items.filter(
     (item) => selectedIds.has(item.id) && !item.deletedAt,
   )
@@ -1316,7 +1419,7 @@ export function VaultApp() {
         : 'vault'
   const canCreateFromNav = !readOnly && canCreateInDefault
   const mobileSecurityTone =
-    securityReport.total === 0
+    !securityReport || securityReport.total === 0
       ? 'neutral'
       : securityReport.score < 50
         ? 'danger'
@@ -1811,6 +1914,66 @@ export function VaultApp() {
       ? quickAccessItems(filteredItems, usage, QUICK_ACCESS_LIMIT)
       : []
 
+  // C11 : épinglage depuis le menu de ligne. Une seule source de vérité,
+  // le champ pinnedAt du contenu chiffré ; l’écriture passe par updateItem.
+  // Garde par coffre (session.vaultRole) : fermée si session absente ou
+  // verrouillée — jamais d’action proposée sans rôle vérifiable.
+  const isVaultWritable = (vaultId: string): boolean => {
+    if (readOnly || !session || session.locked) return false
+    try {
+      return session.vaultRole(vaultId) !== 'read'
+    } catch {
+      return false
+    }
+  }
+  const canPinItem = (item: VaultItem) => isVaultWritable(item.vaultId)
+
+  const togglePinItem = async (item: VaultItem) => {
+    const next = { ...item }
+    if (isPinned(item)) {
+      delete next.pinnedAt
+    } else {
+      next.pinnedAt = nextPinAt(items)
+    }
+    try {
+      await updateItem(next)
+    } catch {
+      toast(tt('Impossible de modifier l’épinglage'), 'error')
+    }
+  }
+
+  const reorderPinnedItem = async (
+    itemId: string,
+    direction: -1 | 1,
+  ) => {
+    const scoped =
+      activeVaultFilter === 'all'
+        ? items
+        : items.filter((candidate) => candidate.vaultId === activeVaultFilter)
+    const ordered = pinnedItems(scoped)
+    const index = ordered.findIndex((candidate) => candidate.id === itemId)
+    const assignments = pinSwapAssignments(ordered, index, direction)
+    if (assignments.length === 0) return
+    // Prévalidation avant toute écriture (correctif d’audit C11) : si un
+    // coffre touché par l’échange est en lecture seule, refus net sans
+    // écrire — pas de demi-échange où la première écriture persisterait
+    // et la seconde heurterait le refus du coffre.
+    if (!canApplyPinSwap(assignments, items, isVaultWritable)) {
+      toast(tt('Impossible de modifier l’épinglage'), 'error')
+      return
+    }
+    try {
+      for (const assignment of assignments) {
+        const target = items.find((candidate) => candidate.id === assignment.id)
+        if (target) {
+          await updateItem({ ...target, pinnedAt: assignment.pinnedAt })
+        }
+      }
+    } catch {
+      toast(tt('Impossible de modifier l’épinglage'), 'error')
+    }
+  }
+
   const renderItemRow = (item: VaultItem) => (
     <ItemRow
       key={item.id}
@@ -1834,6 +1997,17 @@ export function VaultApp() {
         setSelectionMode(true)
         toggleSelected(item.id)
       }}
+      onCopyPassword={() =>
+        void copyItemValue(
+          item,
+          'password' in item ? (item.password ?? '') : '',
+          'Mot de passe',
+        )
+      }
+      onCopyTotpCode={() => void copyItemTotpCode(item)}
+      onTogglePin={
+        canPinItem(item) ? () => void togglePinItem(item) : undefined
+      }
     />
   )
 
@@ -1883,6 +2057,11 @@ export function VaultApp() {
         syncPending={syncPending}
         onLock={lock}
         onClose={() => setSidebarOpen(false)}
+        onOpenItem={openDashboardItem}
+        onReorderPinned={
+          readOnly ? undefined : (itemId, direction) => void reorderPinnedItem(itemId, direction)
+        }
+        canReorderPinnedItem={(item) => canPinItem(item)}
       />
 
       {!sidebarCollapsed && !drawerSidebar && (
@@ -1942,6 +2121,7 @@ export function VaultApp() {
                   }}
                   placeholder={t('vault.search')}
                   aria-label={t('vault.searchLabel')}
+                  data-focus-fallback=""
                 />
                 <span className="search__hint" aria-hidden="true">
                   {searchShortcut}
@@ -2060,7 +2240,7 @@ export function VaultApp() {
               title={t('sidebar.security.label')}
             >
               <ShieldCheck size={19} />
-              {securityReport.total > 0 && (
+              {securityReport && securityReport.total > 0 && (
                 <span className="mobile-security-badge__score">
                   {securityReport.score}
                 </span>
@@ -2228,21 +2408,43 @@ export function VaultApp() {
                 </div>
               )}
 
-              {filter === 'trash' && !securityCategory && filteredItems.length > 0 && (
-                <div className="trash-toolbar">
-                  <span>
-                    <Trash2 size={16} />
-                    {t('vault.trashNotice')}
-                  </span>
-                  <button
-                    type="button"
-                    className="button button--danger button--sm"
-                    onClick={() => setShowEmptyTrash(true)}
-                  >
-                    {t('vault.emptyTrash')}
-                  </button>
-                </div>
-              )}
+              {filter === 'trash' &&
+                !securityCategory &&
+                (filteredItems.length > 0 || trashCounts.total > 0) && (
+                  <div className="trash-toolbar">
+                    <span>
+                      <Trash2 size={16} />
+                      {t('vault.trashNotice')}
+                    </span>
+                    {vaults.length > 1 && (
+                      <label className="trash-toolbar__field">
+                        <span>{t('vault.trashVaultFilter')}</span>
+                        <select
+                          className="input"
+                          value={activeVaultFilter}
+                          onChange={(event) => setVaultFilter(event.target.value)}
+                        >
+                          <option value="all">
+                            {t('sidebar.allVaults')} ({trashCounts.total})
+                          </option>
+                          {vaults.map((vault) => (
+                            <option key={vault.id} value={vault.id}>
+                              {vault.name} ({trashCounts.byVault[vault.id] ?? 0})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      className="button button--danger button--sm"
+                      onClick={() => setShowEmptyTrash(true)}
+                      disabled={emptyTrashCount === 0}
+                    >
+                      {t('vault.emptyTrash')}
+                    </button>
+                  </div>
+                )}
 
               {quickAccess.length >= 2 && (
                 <div className="quick-access" role="group" aria-label={tt('Accès rapide')}>
@@ -2352,6 +2554,25 @@ export function VaultApp() {
                       onClick={() => setSecurityCategory(null)}
                     >
                       {t('vault.showAll')}
+                    </button>
+                  </div>
+                </div>
+              ) : filter === 'trash' &&
+                activeVaultFilter !== 'all' &&
+                trashCounts.total > 0 ? (
+                <div className="empty">
+                  <span className="empty__icon">
+                    <Trash2 size={28} />
+                  </span>
+                  <h2>{t('vault.trashEmptyForVault.title')}</h2>
+                  <p>{t('vault.trashEmptyForVault.copy')}</p>
+                  <div className="empty__actions">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => setVaultFilter('all')}
+                    >
+                      {t('vault.trashShowAllVaults')}
                     </button>
                   </div>
                 </div>
@@ -2471,7 +2692,7 @@ export function VaultApp() {
                   presentation="panel"
                   vaults={vaults}
                   defaultVaultId={selectedItem.vaultId}
-                  securityReport={securityReport}
+                  securityReport={securityReport ?? undefined}
                   onClose={() => setSelectedId(null)}
                   initialEditing={editOnOpenId === selectedItem.id}
                   onSaved={(item) => {
@@ -2623,6 +2844,7 @@ export function VaultApp() {
         <Suspense fallback={<DialogLoading fullscreen onClose={() => setSecurityOpen(false)} />}>
           <SecurityDialog
             report={securityReport}
+            analysisError={securityAnalysisError}
             breachCheck={settings.breachCheck}
             breachStatus={breachStatus}
             onCheckBreaches={() => void checkBreaches()}
@@ -2693,17 +2915,19 @@ export function VaultApp() {
           title={t('vault.emptyTrash.titleConfirm')}
           description={t(
             pluralKey(
-              deletedCount,
+              emptyTrashCount,
               'vault.emptyTrash.description.one',
               'vault.emptyTrash.description.other',
             ),
-            { count: deletedCount },
+            { count: emptyTrashCount },
           )}
           confirmLabel={t('vault.emptyTrash.confirm')}
           requireText={t('vault.emptyTrash.require')}
           onClose={() => setShowEmptyTrash(false)}
           onConfirm={async () => {
-            const removed = await emptyTrash()
+            const removed = await emptyTrash(
+              activeVaultFilter === 'all' ? undefined : activeVaultFilter,
+            )
             setShowEmptyTrash(false)
             setSelectedId(null)
             toast(
@@ -2731,7 +2955,7 @@ export function VaultApp() {
             vaults={vaults}
             defaultVaultId={defaultVaultId}
             presentation="dialog"
-            securityReport={securityReport}
+            securityReport={securityReport ?? undefined}
             onClose={() => setCreateType(null)}
             onSaved={(item) => {
               setCreateType(null)
@@ -2761,7 +2985,7 @@ export function VaultApp() {
             vaults={vaults}
             defaultVaultId={paletteItem.vaultId}
             presentation="dialog"
-            securityReport={securityReport}
+            securityReport={securityReport ?? undefined}
             onClose={() => setPaletteItemId(null)}
             onSaved={(item) => setPaletteItemId(item.id)}
             onDuplicated={(item) => setPaletteItemId(item.id)}

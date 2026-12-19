@@ -4,6 +4,7 @@ import { AuthScreen } from './components/AuthScreen'
 import { Brand } from './components/Brand'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { NativeBridge } from './components/NativeBridge'
+import { QuickSearchBridge } from './components/QuickSearchBridge'
 import { BackupScheduler } from './components/BackupScheduler'
 import { UpdateNotice } from './components/UpdateNotice'
 import { AndroidUpdateOptIn } from './components/AndroidUpdateOptIn'
@@ -86,6 +87,7 @@ export default function App() {
               <WindowTitlebar />
               <ExtensionOnboarding />
               <NativeBridge />
+              <QuickSearchBridge />
               <BackupScheduler />
               <AndroidAutofillBridge />
               <AndroidPasskeysBridge />

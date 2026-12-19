@@ -52,6 +52,7 @@ transmet jamais le contenu du coffre.
 | Chiffrement authentifié | AES-256-GCM (WebCrypto) | Clé 32 octets, nonce 12 octets, tag 128 bits |
 | Aléa | `crypto.getRandomValues` | 16 octets pour les identifiants, 32 pour les clés, 12 pour les nonces |
 | TOTP | HMAC SHA-1/256/512 (WebCrypto) | RFC 6238, période et chiffres configurables |
+| Lecture de QR code 2FA | jsQR (Apache-2.0), chargé à la demande | Décodage local d’une image choisie/collée/déposée (10 Mio, 6 000 px et 16 Mpx maximum, dimensions contrôlées dans l’en-tête avant tout décodage — repli après bitmap pour les formats non sniffables) ; seul un lien `otpauth://` strictement validé et reconstruit (paramètres connus, sans doublon ni fragment, émetteur cohérent) est accepté, l’image n’est ni envoyée ni stockée et le secret lu ne va que dans le champ TOTP de l’élément |
 | Passkeys WebAuthn | ECDSA P-256 (WebCrypto), SHA-256, CBOR | Attestation `none`, clé publique COSE ES256, signature DER |
 | Pont natif | ECDH P-256, HKDF-SHA-256, AES-256-GCM | Compteurs anti-rejeu par session |
 | Générateur | `crypto.getRandomValues` | Mots de passe et phrases de passe |
@@ -135,8 +136,10 @@ modification réelle :
 
 - chaque version est chiffrée avec la clé de l’élément et une AAD incluant son
   propre identifiant ;
-- une modification sans changement effectif, un changement de favori, un ajout
-  ou une suppression de pièce jointe, ou un passage en corbeille ne crée pas de
+- une modification sans changement effectif, un changement de favori ou
+  d’épinglage (`pinnedAt`, C11 : épingler, désépingler ou réordonner ne
+  crée pas de version), un ajout ou une suppression de pièce jointe, ou un
+  passage en corbeille ne crée pas de
   version ;
 - restaurer une version archive d’abord le contenu courant, ce qui rend
   l’opération réversible ;
@@ -165,8 +168,16 @@ contenu binaire n’est jamais stocké en clair.
 - Le nom, le type MIME, la taille et la date de la pièce jointe sont conservés
   dans le contenu chiffré de l’élément.
 - Le contenu binaire est stocké dans une entrée séparée du fichier `.coffre`.
-- Limites : 5 Mo par fichier, 10 pièces jointes par élément, 25 Mo par élément
-  et 50 Mo par coffre.
+- Limites : 25 Mo par fichier, 10 pièces jointes par élément, 50 Mo par élément
+  et 64 Mo par coffre (pièces inline). Le dépassement est refusé sur la
+  métadonnée de taille du fichier, avant toute lecture. Le plafond par
+  coffre est fixé pour rester synchronisable : les pièces inline sont
+  sérialisées en base64 dans le fichier .coffre (environ 4/3 du clair),
+  relu et réécrit entièrement à chaque mutation ; 64 Mo de clair font
+  environ 85 Mo de caractères base64, sous les plafonds de sérialisation
+  existants de 100 Mo côté synchronisation, avec marge pour le reste du
+  JSON — 100 Mo de clair produiraient environ 133 Mo de base64, au-dessus
+  de ces plafonds.
 - À la suppression d’un élément ou d’un coffre, les pièces jointes associées
   sont supprimées du fichier.
 - Une pièce jointe orpheline (référencée par aucun élément) est rejetée à la
@@ -189,7 +200,7 @@ Le changement de mot de passe :
 Les éléments ne sont pas réchiffrés : leurs clés et leurs contenus restent
 inchangés. Cette opération est atomique du point de vue du fichier produit, mais
 la sauvegarde locale (fichier natif ou IndexedDB) peut encore contenir la
-version précédente. Voir [§ 5.2](#52-sauvegarde-locale).
+version précédente. Voir [§ 5.2](#52-sauvegardes-locales).
 
 Si l’écriture échoue après le changement de clés, la session est verrouillée :
 le fichier sur disque utilise encore l’ancien mot de passe, et l’application ne
@@ -371,8 +382,15 @@ pour les tests). N’importez que des fichiers dont vous connaissez la provenanc
 
 ### 2.9 Import depuis un autre gestionnaire
 
-L’import externe accepte un export JSON non chiffré de Bitwarden, Proton Pass ou
-Enpass, un export JSON Bitwarden protégé par un mot de passe dédié (déchiffré
+L’import externe accepte un export JSON non chiffré de Bitwarden, Proton Pass,
+Enpass ou Dashlane (export JSON déjà déchiffré hors de Coffre : les notes
+sécurisées et cartes y sont lues selon les listes documentées par les
+convertisseurs publics, sans garantie de schéma — les champs d’entrée
+inconnus hors métadonnées connues (valeurs scalaires non vides, objets et
+tableaux) et les listes tableaux inconnues à la racine sont nommés (noms
+tronqués seuls, jamais leurs valeurs) dans l’aperçu, au plus 5 000 entrées
+sont examinées toutes listes confondues, et une entrée malformée est sautée
+et comptée sans arrêter l’import ni fuiter son contenu), un export JSON Bitwarden protégé par un mot de passe dédié (déchiffré
 localement, paramètres de dérivation bornés avant tout calcul — plafond mémoire
 Argon2id propre à Coffre : 256 Mio),
 Enpass, un fichier CSV (1Password, LastPass, Chrome, Firefox, Safari, Dashlane,
@@ -393,18 +411,18 @@ converti en brouillons, puis chiffré par le coffre de destination.
   `files/<documentId>__<nom>` référencées par l’élément (attribut
   `documentAttributes` ou champ fichier de section) sont alimentées au
   décompresseur par segments de 8 Kio et comptées octet par octet pendant
-  la décompression. Dès qu’une pièce franchit le plafond (5 Mo par pièce,
-  ou 50 Mo de pièces retenues au total), l’alimentation cesse : la pièce
+  la décompression. Dès qu’une pièce franchit le plafond (25 Mo par pièce,
+  ou 64 Mo de pièces retenues au total), l’alimentation cesse : la pièce
   est refusée sans vider le reste de son entrée, et le travail de
   décompression comme l’allocation transitoire restent bornés à la
   granularité du segment déjà alimenté — y compris quand l’en-tête
   annonce une taille mensongère ou absente. C’est la borne obtenue :
   aucune garantie générique « anti-bombe zip » au-delà. Le parseur compte
-  en outre un total logique de 50 Mo par pièce poussée (un même document
+  en outre un total logique de 64 Mo par pièce poussée (un même document
   référencé par plusieurs éléments est compté à chaque pièce, le plafond
   du coffre restant le filet), puis les pièces sont chiffrées comme les
   pièces jointes de l’élément correspondant, dans les limites du modèle
-  (5 Mo par pièce jointe, 10 par élément, 25 Mo par élément). Seules les
+  (25 Mo par pièce jointe, 10 par élément, 50 Mo par élément). Seules les
   entrées plates directement sous `files/` sont admises : une entrée en
   traversée (`../`, sous-dossier), un `documentId` non sûr, un nom de
   fichier contenant un séparateur ou un segment `..`, ou un nom illisible
@@ -682,9 +700,19 @@ n’est ni réutilisé ni invalidé.
   permission n’est ajoutée par l’accueil ou la page d’options.
 - **Exclusions par site** : deux listes locales, `neverFillSites` et
   `neverSaveSites`, contiennent uniquement des domaines normalisés. Le domaine
-  retenu est le domaine enregistrable usuel (`login.example.com` →
-  `example.com`) à partir d’une liste bornée de suffixes multi-étiquettes ;
-  la liste publique complète n’est pas embarquée. Une exclusion « remplissage »
+  retenu est le domaine enregistrable de la Public Suffix List complète
+  embarquée et datée (`login.example.com` → `example.com`, règles normales,
+  jokers et exceptions comprises). Dans l'application, le service worker et
+  les pages d'extension (popup, options — contextes où un chunk dynamique
+  est permis), la normalisation qui produit une clé persistée attend le
+  chargement de la liste complète et refuse nommément si ce chargement
+  échoue, jamais le repli réduit (par exemple `foo.s3.amazonaws.com` est
+  stocké tel quel, pas élargi à `amazonaws.com`). Seul le content script
+  (fichier IIFE unique de Manifest V3) reste en permanence sur le repli
+  réduit synchrone de 57 règles pour ses décisions locales ; le service
+  worker revérifie chaque demande avec la liste complète (contrôles
+  `fillAllowedForHost`/`saveAllowedForHost`, revalidation avant remplissage
+  ou enregistrement) avant de libérer un secret. Une exclusion « remplissage »
   bloque le menu, les raccourcis, la génération et les messages de remplissage
   dans le content script et dans le service worker ; une exclusion
   « enregistrement » bloque la création et la conservation des propositions
@@ -701,10 +729,13 @@ n’est ni réutilisé ni invalidé.
   transmet au content script les options publiques (challenge, `rpId`, `user`,
   descripteurs), qui les relaie au service worker. Le service worker déduit
   l’origine de `sender.url`, jamais d’un champ fourni par la page, et vérifie
-  que le `rpId` est l’hôte ou un parent enregistrable. L’application répète ce
-  contrôle avec `isValidRpId` (origine HTTPS ou `localhost`, refus des IP, des
-  domaines à une étiquette et des suffixes publics courants) avant toute
-  opération.
+  que le `rpId` est l’hôte ou un parent enregistrable. Le service worker
+  comme l’application répètent ce contrôle avec `isValidRpId`, asynchrone :
+  la validation attend le chargement de la liste complète et refuse — refus
+  nommé (`PasskeyError`), jamais sur le repli réduit — si le chunk ne charge
+  pas (origine HTTPS ou `localhost`, refus des IP, des domaines à une
+  étiquette et des suffixes publics de la liste complète) avant toute
+  création ou signature.
 - Une **fenêtre de confirmation d’origine extension** affiche le domaine, le
   compte et le type d’opération ; aucune création ou signature n’a lieu avant un
   clic. Le refus, la fermeture de la fenêtre ou un délai de deux minutes rend la
@@ -791,10 +822,44 @@ n’est ni réutilisé ni invalidé.
 - Le manifeste fournit `background.scripts` pour Firefox et
   `background.service_worker` pour Chromium ; les appels passent par l’API
   `browser` (promesses) sur Firefox et `chrome` sur Chromium.
-- Limites passkeys : la liste de suffixes publics est embarquée et doit être
-  mise à jour à chaque release ; elle ne remplace pas la Public Suffix List
-  complète. L’import/export FIDO CXF n’est pas encore disponible, et
+- Limites passkeys : la Public Suffix List complète officielle est embarquée
+  et datée (instantané du 13 décembre 2026, régénéré par
+  `scripts/update-public-suffix-list.mjs`, licence MPL-2.0 dans `NOTICE`) et
+  doit être régénérée à chaque release. Dans l'application, le service worker
+  de l'extension, le popup et la page d'options, elle arrive dans un chunk
+  paresseux chargé au démarrage. Les validations RP-ID — décisions de
+  sécurité — attendent ce chargement et échouent fermées (refus nommé) si le
+  chunk ne charge pas ; elles ne retombent jamais sur le repli réduit. Le
+  repli réduit synchrone de 57 suffixes normaux ne sert qu'aux
+  correspondances d'affichage tant que le chunk n'est pas arrivé. Le content
+  script, compilé en fichier IIFE unique imposé par Manifest V3, reste en
+  permanence sur ce repli pour ses décisions locales ; le service worker,
+  l'application et Rust revérifient chaque opération avec la liste complète
+  avant de libérer un secret. L’import/export FIDO CXF n’est pas encore disponible, et
   l’interception n’est pas revendiquée comme un authentificateur matériel.
+- Badge et méthode A18 (tranche 1) : les résumés de connexion peuvent porter
+  deux champs optionnels non secrets, calculés côté application en lecture
+  seule — la présence d’une passkey associée (lien explicite, ou même domaine
+  enregistrable avec le même identifiant ; à défaut d’identifiant comparable,
+  domaine commun seul, badge neutre sans priorité) et la méthode habituelle
+  lue dans un champ personnalisé conventionnel non secret, tronquée à
+  120 caractères. Aucune donnée de clé, aucun rpId ni identifiant de
+  credential ne transite. L’ordre de présentation peut placer une entrée à
+  passkey avant les autres (après les favoris, hors recherche texte), mais
+  aucun nouveau chemin ne libère de secret : le remplissage et les détails
+  gardent exactement les mêmes preuves P16 et confirmations, et l’assertion
+  passkey reste celle du site via WebAuthn. Limite résiduelle : un badge fondé
+  sur le seul domaine commun peut être faux pour un autre compte du même
+  domaine partagé — il ne délivre aucun secret, mais peut induire à chercher
+  une passkey inexistante pour le compte affiché ; les deux premiers niveaux
+  exigent un lien ou le même identifiant. Un `relatedIds` forgé à l’import
+  (lien fabriqué dans un fichier ou une synchronisation malveillante) ne
+  peut qu’influencer cet ordre de présentation et ces badges, au pire R1 à
+  tort : il ne crée aucun remplissage nouveau. Les chemins `fill()` des
+  ponts et les preuves P16 (visibilité, preuve fraîche, confirmations) sont
+  inchangés et restent exigés avant toute libération de secret, exactement
+  comme sans badge. La méthode suit la convention de libellé : renommer le
+  champ la rend simplement non détectée, sans perte.
 - Limites : le menu dans les champs et l’interception WebAuthn ne sont pas
   validés en exécution réelle sur Firefox ni empaquetés pour Safari.
   Protection contre le clickjacking : outre le shadow root fermé, le z-index
@@ -839,12 +904,22 @@ Signaux et seuils :
 - **faute de frappe** : distance de Damerau-Levenshtein ≤ 2 entre le libellé de
   marque de la page et celui d’un domaine connu ; le libellé doit faire au
   moins 5 caractères, soit au moins 6 caractères pour le domaine complet, et
-  conserver la première lettre de la marque. Une distance de 1 est un danger,
-  une distance de 2 un avertissement. Si les marques sont identiques, seule une
+  conserver la première lettre de la marque ; un libellé `xn--` est comparé
+  après décodage et squelette, pour que la marque décodée reste visible.
+  Une distance de 1 est un danger, une distance de 2 un avertissement. Si les marques sont identiques, seule une
   faute sur le TLD (`github.co` face à `github.com`) est signalée ;
 - **marque en sous-domaine** : un domaine connu apparaît comme libellé à
   gauche du domaine enregistrable de la page (`paypal.com.login-check.io`,
-  `paypal.secure-login.io`) ;
+  `paypal.secure-login.io`), y compris décodé d'un libellé `xn--` ou en
+  segment hyphené (`secure-paypal.evil.io`) ;
+- **marque en segment hyphené** : un segment séparé par `-` du libellé
+  enregistrable égale la marque d'un domaine connu sur un autre domaine
+  enregistrable (`paypal-secure.com`, `brand-embedded`). La concaténation
+  sans tiret (`googleapis.com`, `microsoftonline.com`) ne déclenche rien ;
+- **identifiant piégeux dans l'URL** : le nom d'utilisateur de l'URL désigne
+  un domaine ou une marque connu différent de l'hôte réel
+  (`https://paypal.com@evil.io/…`), ou un mot de passe est intégré à l'URL
+  (`userinfo`) ;
 - **IP brute**, **HTTP** et **port inhabituel** : page servie depuis une adresse
   IP, en clair, ou sur un port autre que 80/443. Les adresses de bouclage
   (`localhost`, `127.0.0.0/8`, `::1`) sont ignorées ;
@@ -856,6 +931,18 @@ Les domaines d’un même domaine enregistrable (`accounts.google.com` face à
 `google.com`) et les groupes d’équivalences légitimes (`apple.com` /
 `icloud.com`, `google.com` / `gmail.com`) ne déclenchent rien. La liste
 d’équivalences est embarquée dans `src/assets/domain-equivalences.json`.
+Une marque punycode décodée qui égale celle d'un domaine connu est
+signalée `confusable` même sur un autre TLD (`xn--pypal-4ve.io`).
+
+L'analyse de sécurité du coffre reprend ces signaux sous le kind
+« Sites trompeurs » (`phishing`) : chaque connexion enregistrée est jugée
+contre l'index populaire seul (pas celui du coffre, qui masquerait sa propre
+adresse), et seuls les signaux de danger d'imitation comptent — `http` est
+compté par « Sites sans HTTPS », et `ip`/`port` ne sont pas repris pour ne
+pas pénaliser les adresses locales. Pondération : −20 au prorata des
+connexions concernées, plafond 60 dès qu'une connexion est concernée, comme
+les mots de passe compromis. Le score ne change donc que pour les éléments
+flaggés ; aucun réseau, aucune liste nouvelle.
 
 Jeux de données embarqués et datés :
 
@@ -891,7 +978,11 @@ Interface et journal :
 - le bandeau ne s’affiche pas pour un remplissage normal dont l’hôte
   correspond déjà à l’élément ; les signaux IP, HTTP et port restent vérifiés.
 
-Limites : la liste de suffixes publics est réduite (voir 2.10), la table de
+Limites : la liste de suffixes publics est complète dans l'application après
+chargement du chunk ; les correspondances d'affichage synchrones peuvent
+utiliser le repli réduit de 57 règles tant qu'il n'est pas arrivé, jamais les
+validations RP-ID ni les clés d'exclusion persistées, qui attendent la liste
+complète (voir 2.10). La table de
 confusables est volontairement partielle, une faute de frappe peut passer si
 elle affecte plusieurs caractères ou un domaine très court, et l’utilisateur
 peut toujours forcer l’action après l’avertissement. La protection complète le
@@ -1120,6 +1211,88 @@ et lancement du sous-processus côté CLI), sans aucun spawn via le pont.
   (`run`, `ssh-sign`, `ssh-config`, `git-credential`, `scan`) ne passent pas
   par le pont dans cette phase : `run` lit toujours le fichier localement.
 
+### 2.11.2 `coffre scan --import` (CLI, lot X01)
+
+`coffre scan <chemin>` reste en lecture seule par défaut : aucun coffre
+n’est ouvert, rien n’est écrit, et seuls des secrets masqués (quatre
+premiers caractères au plus pour les secrets longs, longueur seule pour
+les courts) sont rapportés. Avec
+`coffre scan --import --vault <fichier.coffre> [--password-stdin] <chemin>`,
+chaque secret détecté — hors clés privées PEM, exclues, voir ci-dessous —
+devient une proposition de remplacement affichée avec son secret masqué et
+la référence `coffre://*/<titre>/password` qui le remplacera — jamais la
+valeur complète. Le coffre est ouvert en lecture avant la confirmation pour
+rendre les titres uniques contre ceux déjà présents : la référence affichée
+est celle de l’élément qui sera créé.
+
+- **Confirmation explicite, défaut non.** La réponse est lue sur stdin :
+  seul « oui » (ou « o », casse et espaces ignorés) confirme ; toute autre
+  réponse, une ligne vide ou la fin de flux annule l’import sans rien
+  écrire, ni dans le coffre ni dans les fichiers, et sans laisser de copie.
+  Avec `--password-stdin`, la première ligne de stdin est le mot de passe
+  maître et la deuxième la réponse de confirmation, ce qui rend le parcours
+  scriptable en headless sans jamais passer le mot de passe en argument.
+- **Copie de l’original avant tout remplacement.** Après confirmation, le
+  contenu de chaque fichier à modifier est d’abord copié à côté de
+  l’original sous « <nom>.bak-coffre-scan » ; une copie existante n’est
+  jamais écrasée (suffixes « -1 », « -2 »… via une création exclusive). Si
+  une copie échoue, aucun remplacement n’a lieu et les copies créées pendant
+  l’appel sont retirées. L’écriture de chaque fichier remplacé passe par un
+  temporaire du même dossier renommé par-dessus l’original. Chaque fichier
+  source est canonicalisé avant écriture : pour un lien symbolique interne,
+  c’est sa cible qui est copiée (copie à côté de la cible) et remplacée, le
+  lien reste un lien symbolique. Les permissions de l’original sont
+  préservées sur la copie, sur le fichier remplacé et sur le coffre réécrit
+  (sur Unix ; sans effet hors Unix) : un fichier en 0600 ne ressort pas en
+  0644. Si l’écriture d’une copie ou d’un temporaire échoue, le fichier
+  partiel déjà créé est retiré.
+- **Création dans le coffre avant remplacement.** Un élément est créé par
+  secret détecté dans le premier coffre déverrouillé du fichier `.coffre`
+  donné, par le chemin d’écriture existant de `coffre-core`
+  (`create_item` puis `sign`) : le fichier `.coffre` n’est réécrit qu’une
+  fois, après création de tous les éléments en mémoire, de sorte qu’un
+  échec de création laisse le fichier sur disque inchangé et ne remplace
+  rien dans les fichiers sources. Un coffre en lecture seule (intégrité
+  invalide) est refusé en écriture. Avant l’affichage des propositions et la
+  confirmation, le coffre est ouvert en lecture pour relever les titres déjà
+  présents dans le fichier visé et réserver des titres uniques (suffixe
+  compteur « -2 », « -3 »… en cas de collision, y compris entre exécutions du
+  même fichier) : un ré-import ne crée donc pas de doublon que `coffre run`
+  résoudrait vers l’ancienne valeur. Le scan ne passe pas par le pont
+  desktop : comme `run`, il ouvre le fichier localement avec le mot de
+  passe saisi (terminal ou `--password-stdin`) et ne reçoit jamais la clé
+  maîtresse du pont. Les trouvailles de clé privée PEM
+  (« cle-privee-pem ») sont exclues des propositions d’import : la détection
+  ne couvre que l’en-tête `-----BEGIN ... PRIVATE KEY-----`, un import
+  créerait un élément tronqué et ne remplacerait que l’en-tête ; si toutes
+  les trouvailles sont PEM, l’import est refusé (code 2, refus nommé), aucun
+  élément n’est créé et aucun fichier n’est modifié — le scan en lecture
+  seule continue de les signaler. Pour les autres secrets, le remplacement
+  porte exactement sur la plage détectée ; les fichiers non UTF-8 ou
+  modifiés entre l’analyse et le remplacement sont refusés sans rien écrire.
+- **Échec partiel après écriture du coffre, et limites du renommage.** Si
+  le remplacement d’un fichier source échoue après que les éléments ont été
+  écrits dans le coffre, l’opération n’est pas annulable automatiquement :
+  le message d’erreur liste les fichiers déjà remplacés, les autres fichiers
+  gardent leur secret en clair, les éléments importés restent dans le
+  coffre, et les copies « .bak-coffre-scan » sont conservées pour
+  restauration manuelle (recopier la copie par-dessus l’original —
+  l’original canonique pour un lien symbolique). L’écriture par temporaire
+  renommé a deux limites connues : elle rompt les liens durs (les autres
+  noms du même inode gardent l’ancien contenu, secret en clair compris —
+  aucun suivi des hardlinks n’est fait), et pour les liens symboliques
+  seule la cible canonique est remplacée, le lien lui-même inchangé (voir
+  ci-dessus).
+- **Non-journalisation des secrets.** À aucun stade — proposition,
+  confirmation, copie, création, remplacement, erreurs — la valeur complète
+  d’un secret n’est écrite sur stdout/stderr ni dans un journal : les
+  messages ne contiennent que chemins, types, secrets masqués, titres
+  d’éléments créés et références `coffre://`. La représentation de
+  débogage des occurrences en mémoire masque aussi la valeur. Après
+  remplacement, `coffre run --env-file <fichier>` redonne la valeur exacte
+  en résolvant la référence insérée (critère de fin de la fiche X01, prouvé
+  par un test d’intégration headless sur coffre et fichier temporaires).
+
 ### 2.12 Tableau de bord Sécurité
 
 L’analyse de sécurité est entièrement locale et ne conserve aucun résultat :
@@ -1272,6 +1445,38 @@ valeur et, le cas échéant, la date à laquelle ils ont été marqués utilisé
   réimportation, les codes reviennent dans une note ou un champ texte, sans le
   suivi « utilisé ». Pour un aller-retour fidèle, utiliser le fichier `.coffre`.
 
+### 2.12.4 Mot de passe et code 2FA au même endroit (P21)
+
+Le réglage local `passwordTotpColocationAlert` est **désactivé par défaut** ;
+un ancien réglage sans cette clé vaut désactivé. Aucune donnée nouvelle n’est
+persistée hors des préférences locales existantes et le format `.coffre` ne
+change pas.
+
+- La détection est locale et pure : elle ne concerne que les connexions
+  portant à la fois un mot de passe et un secret TOTP non vides. Activée,
+  l’option affiche un bandeau dans la fiche de l’élément ; éteinte, rien
+  n’est signalé. Le calcul du score de sécurité et les listes du tableau de
+  bord Sécurité ne changent pas.
+- Le déplacement du seul code 2FA vers un autre coffre **du même fichier**
+  réutilise la création et la mise à jour d’éléments existantes : la cible
+  reçoit une connexion sans mot de passe avec le même identifiant, les mêmes
+  adresses et le secret (chiffrée par la clé de la cible) ; la source
+  conserve son mot de passe et le retrait du secret crée une version
+  d’historique, donc réversible depuis l’historique de la source. Les deux
+  écritures ne produisent qu’un seul fichier en mémoire, persisté une seule
+  fois en cas de succès complet : un échec laisse le fichier inchangé.
+- La confirmation nomme le coffre source et le coffre cible ; le secret
+  TOTP, le mot de passe et les adresses ne sont jamais affichés dans la
+  confirmation, les libellés de résultat ni les journaux, et les erreurs
+  restent génériques.
+- Après le déplacement, le remplissage du code 2FA de l’extension retrouve
+  l’élément cible par domaine : les résumés transmis au pont incluent les
+  connexions du fichier déverrouillé sans filtre mot de passe ni coffre,
+  dans la limite des 50 résultats existants du pont (`searchLogins`,
+  `EXTENSION_MAX_RESULTS`). Le remplissage combiné mot de passe + code
+  depuis deux éléments en une seule action n’existe pas (reste nommé dans
+  le suivi).
+
 ### 2.13 Rappels d’échéance
 
 Les dates d’échéance (révision d’un mot de passe, expiration d’une carte ou
@@ -1361,7 +1566,9 @@ reste sur l’implémentation TypeScript.
 - fusion L3 pure et déterministe : horloges, empreintes de ciphertexts,
   tombstones, unions de versions/pièces jointes et conflits signalés ;
 - correspondance de domaines partagée : `coffre-core` lit la même liste
-  `src/lib/public-suffixes.json` que TypeScript. La règle vérifie le schéma,
+  `src/lib/public-suffix-list.json` que TypeScript (PSL complète datée,
+  algorithme identique : normales, jokers, exceptions ; vecteurs communs
+  `test-vectors/public-suffix.json`). La règle vérifie le schéma,
   les ports explicites, les suffixes publics, les IP, `localhost`, les hôtes
   d’une étiquette et la relation parent/sous-domaine. Les vecteurs
   `test-vectors/domain-matching.json` (plus de 40 cas, dont IDN, ports, IP,
@@ -1394,7 +1601,10 @@ reste sur l’implémentation TypeScript.
   hors du dépôt ;
 - limites : un identifiant d’app sans domaine associé ne correspond à aucun
   élément tant qu’un champ dédié n’existe pas ; la liste de suffixes publics
-  embarquée est volontairement partielle ; les buffers JSON déchiffrés vivent
+  embarquée est la liste complète datée partagée avec TypeScript — si son JSON
+  est illisible, `coffre-core` retombe sur le même jeu réduit commité
+  (`public-suffixes.json`, 57 règles) que le repli TypeScript, jamais sur un
+  jeu vide silencieux ; les buffers JSON déchiffrés vivent
   jusqu’à la fin de l’appel FFI ;
 - aucune dépendance réseau dans ce crate ;
 - vecteurs croisés : les fixtures TypeScript `v1..v4` sont relues par Rust, et
@@ -1824,8 +2034,105 @@ stockage distant appartient à l’utilisateur et ne reçoit que des fichiers
   serveur ne voit que des noms de blobs aléatoires et du texte chiffré,
   comme pour les fichiers `.coffre`. Un blob référencé mais absent du
   serveur (coffre synchronisé avant cette phase) est signalé, sans
-  interrompre la synchronisation. La résolution visuelle des conflits
-  reste hors lot (S04).
+  interrompre la synchronisation. Si le `PROPFIND` listant les blobs déjà
+  présents échoue, le rapport porte `listingFailed` et la synchronisation
+  affiche un avertissement nommé : les PUT idempotents sont tentés sans
+  cette liste, jamais en réécriture (un 404 de listing reste un ensemble
+  vide légitime, sans ce signalement). Depuis la tranche 2 de S01,
+  les blobs référencés uniquement par une version archivée déchiffrée
+  (version perdante d'un conflit, restaurable) sont aussi téléversés et
+  récupérés — si les versions archivées d'un élément ne peuvent pas être
+  lues, le passage le signale nommément dans le résultat de
+  synchronisation et omet ces seules références historiques, sans perdre
+  les références courantes : deux appareils divergents convergent par union des blobs
+  sans jamais supprimer un blob référencé d'un côté ou de l'autre, et le
+  comportement du manifeste en conflit (412, jamais d'écrasement) est
+  inchangé. Un disque plein — quota ou lecture seule côté serveur,
+  dossier temporaire impossible côté local — est rapporté par blob
+  (champ failed), le coffre local reste intact et le passage suivant,
+  espace libéré, converge complètement ; pendant la panne simulée ici
+  (lecture seule), le serveur refuse aussi le manifeste et le test disque
+  plein n'assère pas la fenêtre de disponibilité pendant la panne —
+  elle reste celle documentée en tranche 1 pour le seul échec de
+  téléversement des blobs.
+  Un même `blobId` présent avec des octets différents n'est ni écrasé ni
+  fusionné côté synchronisation : déjà listé côté serveur, un blob n'est
+  jamais réécrit (PUT `If-None-Match: *`, course = 412 compté présent),
+  et un fichier local existant n'est jamais écrasé (téléchargement
+  seulement si absent, publication par liaison dure exclusive). La
+  divergence est détectée à l'ouverture de la pièce jointe : chaque bloc
+  est authentifié AES-GCM (`decrypt_preview`/`decrypt_file` dans
+  `blob_store.rs` refusent un bloc altéré), et l'aperçu
+  (`VaultProvider.readAttachment`) vérifie en plus la taille exacte et,
+  quand les métadonnées en portent une, l'empreinte SHA-256
+  (`verifyBlobPlaintext`, même refus que `openAttachment` dans
+  `vault.ts`).
+  Dans les tests de cette tranche, l'ancien appareil est simulé au
+  niveau transport — re-PUT verbatim du manifeste lu (GET/PUT avec ETag),
+  aucun appel blob, comme le client phase 1 — et non rejoué avec un
+  binaire historique réel : dans cette simulation, il ne supprime ni ne
+  corrompt aucun blob, et un appareil à jour récupère ensuite les pièces
+  intactes (référence absente du serveur = avertissement, sans pièce
+  partielle créée). Rejouer avec un binaire historique réel reste à
+  faire en recette avec le mainteneur (`docs/TACHES.md` §7). La résolution
+  visuelle des conflits reste hors lot (S04).
+
+### Synchronisation Nextcloud (S03)
+
+Nextcloud est un fournisseur du transport WebDAV décrit ci-dessus, pas un
+protocole distinct : aucun format distant nouveau, aucun client Nextcloud
+parallèle, et les mêmes fichiers chiffrés, la même fusion et les mêmes
+blobs que S01.
+
+- **Point de terminaison** : l’utilisateur saisit l’adresse de son instance
+  (racine du serveur ou sous-dossier d’installation, HTTPS — HTTP seulement
+  en boucle locale pour les tests, aucun identifiant embarqué dans l’URL,
+  ni recherche ni fragment). Coffre dérive l’URL WebDAV
+  `/remote.php/dav/files/<identifiant>/` (une URL `/remote.php/dav` ou
+  `/remote.php/dav/files/…` complète, ainsi que l’ancien point de
+  terminaison `/remote.php/webdav`, sont conservées) et y écrit le même
+  sous-dossier `Coffre/<idFichier>/` que le WebDAV générique.
+- **Mot de passe d’application** : créé par l’utilisateur dans les réglages
+  de sécurité de son Nextcloud, c’est le seul secret spécifique au
+  fournisseur. Il est stocké exactement comme les identifiants WebDAV
+  génériques : scellé par la clé maîtresse (AES-GCM, AAD dédié) dans le
+  sidecar `webdavCredentials` du fichier, couvert par le manifeste
+  d’intégrité 3, re-scellé au changement de mot de passe et supprimé à la
+  désactivation. Il n’apparaît jamais en clair, ni dans l’URL, ni dans le
+  stockage local (la configuration locale ne porte que l’emplacement et,
+  sans secret, le marqueur provider nextcloud), ni dans les journaux ;
+  côté Rust, il ne sert qu’à l’en-tête `Authorization: Basic` de la requête
+  en cours vers l’URL dérivée et validée. Le révoquer ou le tourner côté
+  Nextcloud coupe l’accès du serveur sans toucher au coffre.
+- **Provisionnement et erreurs** : avant tout PUT de manifeste, la
+  commande `webdav_prepare` crée `Coffre/` puis `Coffre/<idFichier>/` par
+  MKCOL séquentiel (405 = déjà présent, succès ; le parent doit exister
+  pour l’enfant sur les serveurs stricts). URL injoignable, authentification
+  refusée (401/403) et dossier non créable (409/507) sont affichés par des
+  messages nommés côté interface (`describeNextcloudError`), construits
+  sans aucune valeur saisie, donc sans secret ; un message inconnu du
+  transport retombe sur un libellé générique plutôt que d’être repris tel
+  quel.
+- **Sur le serveur Nextcloud** : dans l’espace fichiers du compte, le
+  dossier `Coffre/<idFichier>/` (et son sous-dossier `blobs/`) ne contient
+  que des fichiers `.coffre` déjà chiffrés et signés par appareil et des
+  blobs chiffrés. Le serveur voit les noms de fichiers d’appareil et de
+  blobs aléatoires, l’identifiant de coffre dans le chemin, et les
+  métadonnées WebDAV habituelles (dates, tailles, ETags) — jamais de
+  contenu en clair.
+- **Activation** : désactivée par défaut, comme le WebDAV générique ;
+  aucun appel réseau tant que l’utilisateur n’a pas lancé un test,
+  l’activation ou une synchronisation explicites. Un seul transport
+  WebDAV à la fois par coffre : passer du WebDAV générique à Nextcloud
+  (ou l’inverse) demande une désactivation préalable, qui retire le
+  sidecar d’identifiants de l’appareil courant.
+- **Limite de vérification** : ce lot est prouvé contre le harnais WsgiDAV
+  local en boucle locale, à l’arborescence simulée
+  `/remote.php/dav/files/<identifiant>/` (provisionnement, échange entre
+  deux appareils simulés, provisionnement refusé nommé). Aucune instance
+  Nextcloud réelle n’a été testée ici ; la recette sur une vraie instance
+  (mot de passe d’application réel, certificat, sous-dossier d’installation)
+  reste au mainteneur (`docs/TACHES.md` §7).
 
 ### 2.21 Réseaux Wi-Fi
 
@@ -1961,14 +2268,127 @@ partage de coffres et l’accès d’urgence. L’identité est persistée dans 
   ouvrir l’enveloppe. Sans serveur, aucun délai ne peut être imposé : l’accès
   immédiat est immédiat ;
 - le mode Shamir partage la clé maîtresse en `n` parts avec un seuil `k`
-  (2/3 par défaut) ; chaque part est enveloppée pour un contact distinct. Il
+  (2/3 par défaut) ; chaque part est enveloppée pour un contact distinct,
+  des empreintes dupliquées étant refusées nommément avant tout
+  enveloppement (une même identité ne doit pas ouvrir deux parts). Il
   faut au moins `k` identités de contact pour reconstituer la clé. Les parts
   sont ré-générées lors d’un changement de mot de passe ou d’une récupération ;
+- les préréglages familiaux guidés (S10) réutilisent ces modes existants
+  pour le coffre **personnel** de l’enfant, configurés sur son appareil
+  dans Réglages → Accès d’urgence : « Un parent » enveloppe immédiatement
+  la clé maîtresse pour l’identité publique d’un parent ; « Deux parents »
+  partage la clé en Shamir avec un seuil de 2 sur exactement deux
+  identités parentales distinctes — deux identités parentales distinctes
+  sont requises. Les identités acceptées sont l’identité publique JSON
+  existante (les trois champs publics exacts seulement, tout champ
+  supplémentaire — notamment un champ secret — est refusé) ou le payload
+  QR S08 (`coffre-invite-id:v1:…`, relu par le même parseur : empreinte
+  recalculée depuis les deux clés publiques, champ secret et version
+  inconnue refusés, confrontation hors bande rappelée dans l’interface),
+  collée ou saisie depuis l’appareil du parent (aucune caméra dans ce
+  parcours ; la caméra reste celle de l’ajout de membre S08) ; elles sont
+  converties en JSON puis enveloppées par les fonctions existantes, sans
+  nouveau mode d’enveloppe. Garde technique : préréglages familiaux
+  réservés au coffre personnel (garde technique), coffre familial sans
+  enveloppe via ces préréglages en v1 — dans un fichier ouvert sans aucun
+  coffre personnel (tous ses coffres portent un administrateur épinglé de
+  partage, signal `adminFingerprint` des métadonnées du coffre), les
+  préréglages sont masqués dans l’interface et refusés nommément par le
+  provider, le mode libre préexistant restant inchangé. Le coffre
+  familial lui-même n’a donc pas d’enveloppe d’urgence propre en v1 :
+  l’administrateur épinglé en est le recours, et la perte de son identité
+  se traite par recréation de l’identité puis ré-émission des paquets ;
+  aucun délai n’est promis, comme pour tout accès immédiat sans serveur ;
 - les enveloppes utilisent HPKE base mode avec X25519, HKDF-SHA-256 et
   AES-256-GCM ; l’information `info` lie le chiffré au coffre et au membre, ou
   au contact d’urgence ;
 - les rôles `read`/`write` sont signés par Ed25519 sur une chaîne canonique
   incluant le coffre, le membre, le rôle, la date et l’émetteur ;
+- les liens familiaux (S06, tranche 1) sont une convention déclarative dans
+  les mêmes métadonnées chiffrées du coffre (`familyLinks` : empreinte du
+  parent administrateur épinglé, empreinte de l’enfant, catégorie manuelle
+  enfant/adolescent/adulte, date de déclaration). Dans le client honnête,
+  leur création est réservée à l’administrateur épinglé : l’interface et le
+  provider vérifient l’identité locale épinglée, et la couche de déclaration
+  revérifie l’administrateur épinglé, l’appartenance au coffre et la
+  correspondance catégorie/rôle signé (enfant ⇒ `read`, adolescent/adulte
+  ⇒ `write`), sinon rejet sans écriture. Cette réserve ne vaut que pour le
+  client honnête : les métadonnées sont scellées sous la clé du coffre,
+  donc un membre `write` doté d’un client modifié peut forger ou resceller
+  des liens ; l’impact reste l’affichage (badge « Famille »), jamais les
+  permissions, seul le rôle `read`/`write` signé du paquet étant opérant
+  (prouvé en test). Ni date de naissance, ni transition automatique, ni
+  droit supplémentaire. Le client actuel préserve les champs inconnus des
+  métadonnées à chaque réécriture (ils survivent notamment à la rotation de
+  clé, prouvé en test) et filtre les liens aux membres actuels dont le
+  parent est l’administrateur épinglé sur ces chemins : lecture
+  (`readVaultSharing`), rescèlement par `sealVaultSharing` (liste des
+  membres, déclaration de liens, adoption de métadonnées y compris après
+  rotation de clé) et renommage (`renameVault` rescelle filtré). La rotation
+  de clé seule recopie les métadonnées verbatim sous la nouvelle clé :
+  un lien fantôme y survit physiquement mais reste filtré à la lecture et
+  aux rescèlements suivants. Un ancien client peut encore perdre ces liens
+  en réécrivant les métadonnées, sans autre effet que la perte de badges
+  déclaratifs. Un bundle complet peut porter les liens présents dans les
+  métadonnées déjà chiffrées de l’expéditeur (parent égal à
+  l’administrateur du paquet, enfant membre du paquet, puis refiltrés au
+  rescèlement) : la signature du bundle ne prouve pas davantage que
+  l’administrateur a rédigé ces liens, seulement qui a émis le bundle. À
+  l’adoption, une liste expéditeur présente mais vide efface les liens
+  locaux, tandis que des métadonnées expéditeur sans champ `familyLinks`
+  (ancien client) conservent les liens locaux ; format du fichier toujours
+  v4, paquet et bundle toujours v1, aucun nouvel appel réseau ;
+- les rôles familiaux (S07) sont choisis à la génération du paquet
+  (lecture seule par défaut, écriture possible) : un nouveau membre reçoit
+  le rôle signé choisi, un membre déjà connu garde son rôle signé existant
+  lors d’une régénération. La promotion en adolescent, la rétrogradation en
+  enfant et la déclaration en adulte sont réservées à l’administrateur
+  épinglé et produisent un nouveau paquet complet signé (même clé de
+  coffre, rôle signé réémis pour le membre visé, catégorie mise à jour dans
+  familyLinks) ; à l’adoption, un paquet d’un autre administrateur reste
+  refusé (épinglage AUD-13, issuedBy et signature Ed25519 vérifiés contre
+  l’administrateur du paquet). Le partage ponctuel d’élément
+  (.coffre-share) est refusé applicativement quand la session du coffre
+  partagé est en lecture seule et reste possible en écriture (adolescent) :
+  refus du client honnête, pas une barrière cryptographique, comme les
+  autres refus d'écriture d'un membre en lecture seule ;
+- les invitations familiales (S08) : le QR code affiché dans Réglages →
+  Sécurité encode uniquement l’identité **publique** de partage
+  (`coffre-invite-id:v1:` suivi des clés publiques et de l’empreinte en
+  base64url) — une identité publique n’est pas un secret, mais
+  l’empreinte reste à confronter hors bande : un payload scanné sur un
+  autre appareil ne prouve pas que cet appareil est celui de l’enfant.
+  À la lecture (caméra locale via le décodeur jsQR existant, ou saisie),
+  l’empreinte est recalculée depuis les deux clés publiques et l’égalité
+  est exigée ; payload malformé, de version inconnue ou portant un champ
+  secret (clés privées) est refusé avant tout remplissage de l’ajout de
+  membre. Le fichier `.coffre-invite` transmis par le parent est le
+  paquet v1 (ou le bundle complet) existant sous un autre suffixe,
+  relu par le même parseur à l’import ; aucun nouveau format, aucun
+  nouveau parseur de secrets, aucun appel réseau ajouté ; le « lien »
+  d’invitation est écarté ;
+- le retrait familial guidé (S09) : dans Réglages → Sécurité → Liens
+  familiaux, l’administrateur épinglé seul choisit entre « appareil
+  perdu » (révocation de l’ancienne identité + rotation systématique de
+  la clé du coffre familial (arbitrage Q5), puis ré-invitation de la
+  nouvelle identité par les flux QR/fichier existants (S08)) et
+  « retirer un membre » (même révocation et rotation, sans
+  ré-invitation) ; les deux guidages affichent les cinq limites
+  ci-dessous avant une confirmation explicite (case à cocher), puis
+  régénèrent le paquet complet signé (bundle) pour les membres restants
+  et retirent le lien familial du membre révoqué. Comme pour toute
+  révocation (voir ci-dessus) : (1) les contenus déjà reçus restent
+  lisibles par l’ancien membre avec l’ancienne clé — la rotation ne
+  protège que les écritures futures, comportement assumé et prouvé en
+  test, pas un bug ; (2) ce qui a été lu, copié ou exporté en clair ne
+  revient pas ; (3) les bundles déjà déposés dans le dossier de sync
+  restent importables par les membres restants tant qu’ils y sont ;
+  (4) les métadonnées familiales déjà lues restent connues de l’ancien
+  membre ; (5) son identité de partage continue d’ouvrir son fichier
+  personnel, seule la clé du coffre familial a changé — en cas de
+  compromission, considérer les secrets familiaux déjà lus comme
+  exposés. Un bundle tourné par un autre administrateur reste refusé à
+  l’adoption (épinglage ci-dessus) ;
 - les bundles de synchronisation sont signés par Ed25519 sur une sérialisation
   JSON canonique (paquet, métadonnées chiffrées, éléments, pièces jointes,
   versions, pierres tombales et date d’export). La signature ne remplace pas le
@@ -2021,7 +2441,8 @@ Le canal de signalement est public dans
 
 - **Contact** : avis de sécurité privés GitHub
   (`https://github.com/1wxxhktop/coffre/security/advisories/new`) ;
-- **Policy** : ce document ;
+- **Policy** : ce document ; page publique dédiée :
+  [POLITIQUE-SECURITE.md](POLITIQUE-SECURITE.md) ;
 - **Preferred-Languages** : français, anglais ;
 - **Expires** : 9 novembre 2027.
 
@@ -2196,6 +2617,138 @@ depuis Android.
   laissé déverrouillé en arrière-plan. Un appareil rooté ou un outil
   privilégié peut contourner les protections du système.
 
+### 2.33 Mini-fenêtre d’accès rapide (U23, desktop)
+
+Le raccourci global de recherche rapide (macOS ⌘⇧Espace, ailleurs
+Ctrl+Shift+Espace) ouvre par défaut une seconde fenêtre Tauri « quick »,
+créée à la demande par Rust. Le réglage « Recherche rapide » des réglages
+existants (énumération non secrète `mini` / `classic`) conserve l’ancien
+comportement en option : fenêtre principale au premier plan, recherche
+focalisée.
+
+- **Isolation.** La mini-fenêtre est une surface non digne de confiance :
+  elle ne détient ni session déverrouillée, ni copie du coffre, ni secret.
+  Sa capacité dédiée (`src-tauri/capabilities/quick.json`, vérifiée par
+  `scripts/check-tauri-commands.mjs`) se limite aux événements du pont et
+  au masquage/à la fermeture de sa propre fenêtre ; elle refuse coffre,
+  presse-papiers, trousseau, biométrie, pont natif et mises à jour. La
+  fenêtre principale demeure le seul détenteur des secrets.
+- **Pont ciblé, zéro secret.** Recherche, copie, déverrouillage par mot de
+  passe maître et biométrie sont délégués à la fenêtre principale par
+  événements adressés à une seule fenêtre (`coffre:quick-*`). La
+  mini-fenêtre ne reçoit que des métadonnées affichées (titre, type,
+  identifiant, adresse — la même règle que l’index de la palette) et un
+  libellé de copie ; elle ne renvoie qu’une requête tapée, un identifiant
+  d’élément avec la nature du champ, ou le mot de passe maître une seule
+  fois pour le déverrouillage sur place (effacé dès l’envoi, jamais
+  journalisé ni renvoyé). La copie passe par le circuit existant de la
+  fenêtre principale, effacement différé réglable compris.
+- **Verrouillage conjoint.** Tout verrouillage de la session purge et
+  masque la mini-fenêtre (numéro d’époque de session : les réponses d’une
+  époque révolue sont rejetées). La perte de focus de la mini-fenêtre la
+  masque et l’efface ; elle ne verrouille le coffre que si le réglage
+  « verrouiller à la perte de focus » est actif.
+- **Première ouverture et purge avant masquage.** À la première
+  création, la fenêtre n'est affichée qu'après la préparation de
+  l'interface (elle la notifie au montage et demande l'état courant
+  `locked`/époque au pont) ; un repli borné affiche quand même au bout
+  du délai si la préparation tarde. Échap purge mot de passe saisi,
+  requête et métadonnées affichées avant le masquage côté interface ;
+  sur une demande de fermeture interceptée ou une perte de focus, Rust
+  émet la purge avant de masquer — résidu : aucun acquittement
+  synchrone n'est possible, la WebView masquée purge à réception et la
+  réinitialisation à la réouverture sert de filet. Ouvrir la
+  mini-fenêtre depuis la fenêtre principale focalisée n'entraîne pas
+  le verrouillage au blur de celle-ci (exemption tant que la mini est
+  visible) ; avant la première synchronisation du réglage de mode,
+  le raccourci retombe sur l'ancien comportement plutôt que d'ouvrir
+  la mini à tort.
+- **Réponses datées.** Chaque requête de la mini-fenêtre porte un
+  identifiant incrémental que le pont renvoie dans l'état ; une réponse
+  périmée de même époque est rejetée côté mini.
+- **Après copie.** La fenêtre reste ouverte pour une seconde copie
+  (arbitrage mainteneur, contraire à la fermeture immédiate de la fiche
+  initiale) : seul un bref retour « copié » s’affiche.
+- **Captures partagées.** La fenêtre est créée avec la protection de
+  contenu demandée (`content-protected`) là où le système l’honore
+  (macOS, Windows selon la version de Tauri épinglée) ; ailleurs, elle
+  dégrade proprement et continue de fonctionner sans cette protection.
+  La protection portable reste comportementale : brève, effacée à la
+  perte de focus et au verrouillage, aucun secret affiché.
+- **Limites.** Une WebView masquée réutilisée subsiste après le premier
+  affichage (création à la demande, aucune surface au repos avant) ; les
+  métadonnées affichées (identifiant et adresse, comme la palette)
+  restent visibles par-dessus l’épaule pendant la fenêtre ouverte.
+
+### 2.34 Mode lecture du mot de passe (U25)
+
+Le bouton « Lire le mot de passe en grand » de la fiche déplie, pour les
+mots de passe de connexion et de compte bancaire seulement, un affichage
+temporaire où chaque caractère, vu comme un grapheme, est montré une fois, numéroté, avec sa
+classe (lettre, chiffre, symbole) signalée par la couleur, un
+soulignement ou un encadrement et un signe ajouté — jamais la couleur
+seule :
+
+- les fragments du mode lecture ne vivent dans le DOM que pendant que ce
+  mode est ouvert ; à la fermeture (bascule, Échap, bouton, délai
+  automatique — 30 s par défaut, suivant le réglage d’effacement du
+  presse-papiers quand il est différent de 0, aucun réglage nouveau — ou
+  verrouillage du coffre), le composant est démonté et ses fragments ne
+  subsistent pas (la révélation ordinaire par l’œil, si elle est active,
+  garde son comportement antérieur) ; rien n’est persisté ni journalisé ;
+- les tuiles sont en `aria-hidden` : le libellé accessible ne contient
+  que des comptages par classe, jamais le mot de passe ; la copie
+  presse-papiers continue de copier la valeur exacte par le circuit
+  existant ;
+- format `.coffre` inchangé, aucun appel réseau.
+
+### 2.36 Modèles d’éléments locaux (C03)
+
+Les modèles locaux vivent dans les préférences `coffre:settings:v1` de
+l’appareil, jamais dans le fichier `.coffre`, et ne sont pas synchronisés.
+Ils ne contiennent que des structures — nom, type, étiquettes, définitions
+de champs personnalisés (libellé et type) et squelette textuel de note —
+et **aucune valeur** : ni mot de passe, ni TOTP, ni numéro de carte, ni
+secret d’API ou de SSH, ni valeur d’aucun champ. Cette garantie est par
+construction : la création d’un modèle depuis le brouillon courant et le
+nettoyage du schéma à la lecture comme à l’écriture reconstruisent l’objet
+par liste blanche, sans recopier aucune propriété hors schéma. L’utilisateur
+doit néanmoins savoir que le texte du squelette de note (jusqu’à 4 000
+caractères), les étiquettes et les noms de modèles sont conservés en clair
+dans les préférences de l’appareil, comme les autres réglages non sensibles
+(§3.3) : un squelette ne doit donc pas contenir de secret. Format `.coffre`
+inchangé, aucun appel réseau.
+
+### 2.35 Diagnostics locaux (O03, opt-in)
+
+Coffre ne collecte ni n’envoie aucune télémétrie, et cette politique reste
+vraie par défaut. Une bascule explicite « Activer les diagnostics locaux »
+(section Sécurité des réglages, désactivée par défaut, persistée dans les
+réglages applicatifs de l’appareil et jamais dans le fichier `.coffre`) peut
+être activée par l’utilisateur : elle ne déclenche alors aucun envoi et
+aucune collecte automatique. Seul un clic explicite sur « Générer
+l’instantané » produit un fichier JSON, téléchargé localement sur
+l’appareil ; aucun réseau n’est utilisé dans aucun cas.
+
+L’instantané est construit par un builder pur (`buildDiagnosticsSnapshot`)
+qui ne recopie que des champs allowlistés et bornés : version de
+l’application, plateforme déduite de l’agent utilisateur (texte jamais
+conservé), horodatage de génération, version du format du coffre ouvert,
+nombre de coffres, d’éléments, d’éléments en corbeille et de pièces
+jointes avec leur taille totale, et la seule présence de l’enveloppe de
+récupération, de l’enrôlement PRF et du MAC d’intégrité. Il ne contient
+jamais de titres, d’identifiants, d’URL, de noms de fichiers, de chemins,
+de secrets ni de messages d’erreur bruts — par construction, tout champ
+hors allowlist présent dans les entrées est impossible à retrouver dans la
+sortie (testé avec des fixtures piégées).
+
+Aucun journal d’erreurs récentes n’existe en mémoire dans le code : la
+partie correspondante de l’instantané reste donc vide (`recentErrors: []`)
+et aucun journal global n’a été construit pour cette fonction. Si une
+source bornée apparaît un jour, seuls un code d’erreur stable et son
+horodatage pourront y figurer, jamais le message ni le contexte.
+
+Format `.coffre` inchangé, aucune dépendance nouvelle.
 ## 3. Stockage local
 
 ### 3.1 Application desktop (Tauri)

@@ -1,5 +1,7 @@
 import { BACKUP_ERROR_CODES } from './backupErrors'
 import { DEFAULT_SETTINGS, type AppSettings } from './types'
+import { sanitizeGeneratorSiteModels } from './siteGeneratorModels'
+import { sanitizeItemTemplates } from './itemTemplates'
 
 const SETTINGS_KEY = 'coffre:settings:v1'
 const AUTO_LOCK_VALUES = [0, 1, 5, 15, 30, 60]
@@ -21,7 +23,7 @@ function optionalDate(value: unknown): string | null {
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    if (!raw) return { ...DEFAULT_SETTINGS }
+    if (!raw) return { ...DEFAULT_SETTINGS, generatorSiteModels: [], itemTemplates: [] }
     const parsed = JSON.parse(raw) as Partial<AppSettings>
     const autoLockMinutes = Number(parsed.autoLockMinutes)
     const clipboardClearSeconds = Number(parsed.clipboardClearSeconds)
@@ -32,13 +34,20 @@ export function loadSettings(): AppSettings {
 
     return {
       language:
-        parsed.language === 'en' || parsed.language === 'fr'
+        parsed.language === 'en' ||
+        parsed.language === 'es' ||
+        parsed.language === 'fr'
           ? parsed.language
           : DEFAULT_SETTINGS.language,
       theme:
         parsed.theme === 'light' || parsed.theme === 'system' || parsed.theme === 'dark'
           ? parsed.theme
           : DEFAULT_SETTINGS.theme,
+      density: parsed.density === 'compact' ? 'compact' : DEFAULT_SETTINGS.density,
+      textSize:
+        parsed.textSize === 'large' || parsed.textSize === 'xlarge'
+          ? parsed.textSize
+          : DEFAULT_SETTINGS.textSize,
       autoFormat:
         typeof parsed.autoFormat === 'boolean'
           ? parsed.autoFormat
@@ -69,6 +78,10 @@ export function loadSettings(): AppSettings {
         typeof parsed.trayKeepOnClose === 'boolean'
           ? parsed.trayKeepOnClose
           : DEFAULT_SETTINGS.trayKeepOnClose,
+      quickSearchMode:
+        parsed.quickSearchMode === 'classic' || parsed.quickSearchMode === 'mini'
+          ? parsed.quickSearchMode
+          : DEFAULT_SETTINGS.quickSearchMode,
       launchAtLogin:
         typeof parsed.launchAtLogin === 'boolean'
           ? parsed.launchAtLogin
@@ -81,6 +94,8 @@ export function loadSettings(): AppSettings {
       )
         ? generatorHistoryRetentionDays
         : DEFAULT_SETTINGS.generatorHistoryRetentionDays,
+      generatorSiteModels: sanitizeGeneratorSiteModels(parsed.generatorSiteModels),
+      itemTemplates: sanitizeItemTemplates(parsed.itemTemplates),
       keychainUnlock:
         typeof parsed.keychainUnlock === 'boolean'
           ? parsed.keychainUnlock
@@ -109,6 +124,14 @@ export function loadSettings(): AppSettings {
         typeof parsed.breachCheck === 'boolean'
           ? parsed.breachCheck
           : DEFAULT_SETTINGS.breachCheck,
+      passwordTotpColocationAlert:
+        typeof parsed.passwordTotpColocationAlert === 'boolean'
+          ? parsed.passwordTotpColocationAlert
+          : DEFAULT_SETTINGS.passwordTotpColocationAlert,
+      diagnosticsEnabled:
+        typeof parsed.diagnosticsEnabled === 'boolean'
+          ? parsed.diagnosticsEnabled
+          : DEFAULT_SETTINGS.diagnosticsEnabled,
       backupFrequency: BACKUP_FREQUENCIES.includes(
         parsed.backupFrequency as (typeof BACKUP_FREQUENCIES)[number],
       )
@@ -173,13 +196,19 @@ export function loadSettings(): AppSettings {
       updateLastCheckAt: optionalDate(parsed.updateLastCheckAt),
     }
   } catch {
-    return { ...DEFAULT_SETTINGS }
+    return { ...DEFAULT_SETTINGS, generatorSiteModels: [], itemTemplates: [] }
   }
 }
 
 export function saveSettings(settings: AppSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+    // La sauvegarde reconstruit aussi les modèles par liste blanche :
+    // aucune valeur lue hors du schéma ne peut y survivre (C03).
+    const clean = {
+      ...settings,
+      itemTemplates: sanitizeItemTemplates(settings.itemTemplates),
+    }
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(clean))
   } catch {
     // Le stockage des préférences peut être indisponible (mode privé).
   }

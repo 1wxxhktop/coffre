@@ -5,7 +5,9 @@ import {
   formatCustomMonth,
   isCustomFieldValueValid,
   isSecretFieldType,
+  normalizeColorValue,
   normalizeCustomFieldValue,
+  sameVaultReferenceTarget,
 } from './customFields'
 import { isTotpUri, normalizeTotpUri, totpInputValue } from './totp'
 import { CUSTOM_FIELD_TYPES } from './types'
@@ -81,6 +83,59 @@ describe('types de champs personnalisés', () => {
     expect(normalizeCustomFieldValue('currency', ' eur ', 'Banque', 'Devise')).toBe(
       'EUR',
     )
+  })
+
+  it('C02 : normalise et valide les couleurs hexadécimales', () => {
+    expect(normalizeColorValue('#12AB34')).toBe('#12ab34')
+    expect(normalizeColorValue('12ab34')).toBe('#12ab34')
+    expect(normalizeColorValue('#abc')).toBe('#aabbcc')
+    expect(normalizeColorValue(' #ABC ')).toBe('#aabbcc')
+    expect(normalizeColorValue('rouge')).toBe('')
+    expect(normalizeColorValue('#12345')).toBe('')
+    expect(normalizeColorValue('#gggggg')).toBe('')
+    expect(normalizeColorValue('')).toBe('')
+    expect(isCustomFieldValueValid('color', '#12ab34')).toBe(true)
+    expect(isCustomFieldValueValid('color', 'abc')).toBe(true)
+    expect(isCustomFieldValueValid('color', 'rouge')).toBe(false)
+    expect(isCustomFieldValueValid('color', '')).toBe(true)
+    expect(normalizeCustomFieldValue('color', '12AB34', 'Site', 'Teinte')).toBe('#12ab34')
+    expect(normalizeCustomFieldValue('color', 'bleu', 'Site', 'Teinte')).toBe('')
+    expect(CUSTOM_FIELD_TYPE_LABELS.color).toBeTruthy()
+  })
+
+  it('C02 : référence et fichier se normalisent en identifiants sobres', () => {
+    expect(normalizeCustomFieldValue('reference', ' item_abc ', 'Site', 'Compte')).toBe('item_abc')
+    expect(normalizeCustomFieldValue('file', ' att_xyz ', 'Site', 'Justificatif')).toBe('att_xyz')
+    expect(isCustomFieldValueValid('reference', '')).toBe(true)
+    expect(isCustomFieldValueValid('file', 'att_xyz')).toBe(true)
+    expect(CUSTOM_FIELD_TYPE_LABELS.reference).toBeTruthy()
+    expect(CUSTOM_FIELD_TYPE_LABELS.file).toBeTruthy()
+    expect(isSecretFieldType('color')).toBe(false)
+    expect(isSecretFieldType('reference')).toBe(false)
+    expect(isSecretFieldType('file')).toBe(false)
+  })
+
+  it('C02 : une référence ne se résout que dans le même coffre, hors corbeille', () => {
+    const items = [
+      { id: 'item_a', vaultId: 'v1', deletedAt: null, title: 'Alpha' },
+      { id: 'item_b', vaultId: 'v2', deletedAt: null, title: 'Autre coffre' },
+      { id: 'item_c', vaultId: 'v1', deletedAt: '2026-01-01T00:00:00.000Z', title: 'Corbeille' },
+    ]
+    expect(sameVaultReferenceTarget('item_a', items, 'v1')?.id).toBe('item_a')
+    expect(sameVaultReferenceTarget('item_b', items, 'v1')).toBeUndefined()
+    expect(sameVaultReferenceTarget('item_c', items, 'v1')).toBeUndefined()
+    expect(sameVaultReferenceTarget('item_inconnu', items, 'v1')).toBeUndefined()
+    expect(sameVaultReferenceTarget('', items, 'v1')).toBeUndefined()
+  })
+
+  it('C02 : une auto-référence ne se résout pas côté fiche (soi-même = introuvable)', () => {
+    const items = [
+      { id: 'item_self', vaultId: 'v1', deletedAt: null, title: 'Soi-même' },
+      { id: 'item_autre', vaultId: 'v1', deletedAt: null, title: 'Autre' },
+    ]
+    expect(sameVaultReferenceTarget('item_self', items, 'v1', 'item_self')).toBeUndefined()
+    expect(sameVaultReferenceTarget('item_self', items, 'v1', 'item_autre')?.id).toBe('item_self')
+    expect(sameVaultReferenceTarget('item_self', items, 'v1')?.id).toBe('item_self')
   })
 
   it('affiche les dates et les mois dans la langue choisie, sans décalage', () => {

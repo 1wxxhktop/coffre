@@ -501,6 +501,52 @@ describe('champs personnalisés', () => {
       { id: 'f_x', label: 'Signature', value: 'abc', type: 'text' },
     ])
   })
+
+  it('C02 : les types couleur, référence et fichier sont lus par le schéma', () => {
+    const { vaultId: _vaultId, ...content } = emptyDraft('login', 'v_test')
+    const parsed = parseItemContent({
+      ...content,
+      title: 'Nouveaux types',
+      customFields: [
+        { id: 'f_col', label: 'Teinte', value: '#12AB34', type: 'color' },
+        { id: 'f_ref', label: 'Compte lié', value: ' item_cible ', type: 'reference' },
+        { id: 'f_file', label: 'Justificatif', value: ' att_piece ', type: 'file' },
+      ],
+    })
+    expect(parsed.customFields).toEqual([
+      { id: 'f_col', label: 'Teinte', value: '#12ab34', type: 'color' },
+      { id: 'f_ref', label: 'Compte lié', value: 'item_cible', type: 'reference' },
+      { id: 'f_file', label: 'Justificatif', value: 'att_piece', type: 'file' },
+    ])
+  })
+
+  it('C02 : un hex invalide est vidé par le schéma, jamais stocké tel quel', () => {
+    const { vaultId: _vaultId, ...content } = emptyDraft('login', 'v_test')
+    for (const bad of ['rouge', '#12345', '#gggggg', 'rgb(1,2,3)']) {
+      const parsed = parseItemContent({
+        ...content,
+        title: 'Couleur invalide',
+        customFields: [{ id: 'f_col', label: 'Teinte', value: bad, type: 'color' }],
+      })
+      expect(parsed.customFields).toEqual([
+        { id: 'f_col', label: 'Teinte', value: '', type: 'color' },
+      ])
+    }
+  })
+
+  it('C02 : un type futur inconnu retombe en texte en gardant la valeur', () => {
+    const { vaultId: _vaultId, ...content } = emptyDraft('login', 'v_test')
+    const parsed = parseItemContent({
+      ...content,
+      title: 'Lu par un ancien binaire',
+      customFields: [
+        { id: 'f_future', label: 'Teinte', value: '#12ab34', type: 'future-type' },
+      ],
+    })
+    expect(parsed.customFields).toEqual([
+      { id: 'f_future', label: 'Teinte', value: '#12ab34', type: 'text' },
+    ])
+  })
 })
 
 describe('pièces jointes', () => {
@@ -559,7 +605,7 @@ describe('pièces jointes', () => {
     expect(afterDelete.attachments).toHaveLength(0)
   })
 
-  it('refuse un fichier trop volumineux', async () => {
+  it('refuse un fichier trop volumineux, avec la limite construite depuis la constante', async () => {
     const opened = await freshVault()
     const { file, item } = await addLogin(opened)
     await expect(
@@ -568,8 +614,54 @@ describe('pièces jointes', () => {
         mime: 'application/octet-stream',
         bytes: new Uint8Array(MAX_ATTACHMENT_BYTES + 1),
       }),
-    ).rejects.toBeInstanceOf(VaultValidationError)
+    ).rejects.toThrow('La pièce jointe dépasse la limite de 25 Mo')
   })
+
+  it('accepte et relit intégralement une pièce de plus de 5 Mo', async () => {
+    const opened = await freshVault()
+    const { file, item } = await addLogin(opened)
+    const contenu = new Uint8Array(6 * 1024 * 1024)
+    for (let index = 0; index < contenu.length; index += 4096) {
+      contenu[index] = index % 251
+    }
+    contenu[contenu.length - 1] = 99
+    try {
+      const added = await addAttachment(file, opened.session, item, {
+        name: 'scan.bin',
+        mime: 'application/octet-stream',
+        bytes: contenu,
+      })
+      expect(added.item.attachments).toHaveLength(1)
+      expect(added.item.attachments[0].size).toBe(contenu.length)
+      const relu = await openAttachment(
+        added.file,
+        opened.session,
+        added.item,
+        added.item.attachments[0].id,
+      )
+      expect(relu.bytes).toHaveLength(contenu.length)
+      expect(relu.bytes).toEqual(contenu)
+      // Réouverture complète du fichier sérialisé : la pièce survit au cycle.
+      const signed = await signVaultFile(added.file, opened.session, added.file)
+      const serialized = parseVaultFileText(serializeVault(signed))
+      const reopened = await unlockVaultFile(serialized, PASSWORD)
+      const meta = reopened.items[0].attachments[0]
+      const reluApresReouverture = await openAttachment(
+        reopened.file,
+        reopened.session,
+        reopened.items[0],
+        meta.id,
+      )
+      expect(reluApresReouverture.bytes).toEqual(contenu)
+      reopened.session.lock()
+    } finally {
+      opened.session.lock()
+    }
+    // Cycle complet (scellage, signature, sérialisation, réouverture)
+    // d’une pièce de 6 Mio : dépasse le délai par défaut, et 120 s ne
+    // suffisent pas sur les runners macOS de CI (timeout répété du job
+    // Bêta macOS sur plusieurs PRs sans rapport avec le test).
+  }, 300_000)
 
   it('limite le nombre de pièces jointes par élément', async () => {
     const opened = await freshVault()

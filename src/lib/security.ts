@@ -9,6 +9,7 @@
 import { estimateEntropy } from './strength'
 import { isLoopbackHost, normalizeHostname, registrableDomain } from './domains'
 import { hostFromUrl } from './extensionProtocol'
+import { assessPhishing, popularPhishingIndex, type PhishingSignalCode } from './phishing'
 import { siteSecurityForHost, type SiteSecurityInfo } from './siteSecurity'
 import type { LoginItem, PasskeyItem, VaultItem } from './types'
 
@@ -27,6 +28,20 @@ const WEAK_ENTROPY = 50
 const STRONG_ENTROPY = 70
 const STRONG_LENGTH = 16
 const OLD_DAYS = 365
+
+/** Signaux d’imitation retenus dans l’analyse (P10) : danger seulement, contre l’index populaire. */
+const PHISHING_SECURITY_CODES: ReadonlySet<PhishingSignalCode> = new Set([
+  'confusable',
+  'typo',
+  'brand-subdomain',
+  'brand-embedded',
+  'userinfo',
+])
+
+/** Budget cible d’une tranche synchrone de l’analyse asynchrone, en ms. */
+const ANALYSIS_SLICE_MS = 8
+/** Nombre d’éléments examinés entre deux contrôles de budget dans une tranche. */
+const ANALYSIS_CHECK_EVERY = 64
 
 export interface ReusedPasswordGroup {
   items: VaultItem[]
@@ -62,6 +77,8 @@ export interface SecurityReport {
   incomplete: VaultItem[]
   /** Connexions dont le mot de passe apparaît dans une fuite connue. */
   breached: VaultItem[]
+  /** Connexions dont une URL imite un site connu (P10, signaux danger). */
+  phishing: VaultItem[]
   strongCount: number
   mediumCount: number
   /** Nombre d’éléments concernés par au moins un problème. */
@@ -84,6 +101,7 @@ export type SecurityCategory =
   | 'old'
   | 'incomplete'
   | 'duplicates'
+  | 'phishing'
 
 export interface ItemSecurityIssue {
   category: SecurityCategory
@@ -209,16 +227,21 @@ function passwordBase(value: string): string {
 }
 
 /**
- * Analyse les connexions actives. Les notes, cartes, identités et éléments en
- * corbeille ne sont pas inclus : ils n’ont pas de mot de passe à évaluer.
+ * Cœur de l’analyse des connexions actives (les notes, cartes, identités et
+ * éléments en corbeille n’ont pas de mot de passe à évaluer). Partagé par les
+ * deux pilotes ci-dessous : il cède la main quand une tranche dépasse son
+ * budget. Le pilote synchrone ignore ces pauses, le pilote asynchrone attend
+ * entre les tranches — même code, résultats identiques.
  */
-export function analyzeSecurity(
+function* analyzeSecurityCore(
   items: VaultItem[],
-  now = Date.now(),
-  breachedIds: ReadonlySet<string> = new Set(),
-  lookup: SiteSecurityLookup = siteSecurityForHost,
-): SecurityReport {
+  now: number,
+  breachedIds: ReadonlySet<string>,
+  lookup: SiteSecurityLookup,
+): Generator<void, SecurityReport> {
   const logins = activeLogins(items)
+  let examined = 0
+  let sliceStartedAt = performance.now()
   const total = logins.length
 
   const breached = logins.filter((item) => breachedIds.has(item.id))
@@ -240,6 +263,13 @@ export function analyzeSecurity(
   }
   const weakReasonById = new Map<string, string | null>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     weakReasonById.set(
       item.id,
       weakPasswordReasonWithEntropy(item, entropyOf(item)),
@@ -249,6 +279,13 @@ export function analyzeSecurity(
 
   const byPassword = new Map<string, VaultItem[]>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     if (!item.password) continue
     const group = byPassword.get(item.password)
     if (group) group.push(item)
@@ -261,6 +298,13 @@ export function analyzeSecurity(
 
   const byBase = new Map<string, VaultItem[]>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     if (!item.password) continue
     const base = passwordBase(item.password)
     if (base.length < 6) continue
@@ -276,6 +320,11 @@ export function analyzeSecurity(
     .map((group) => ({ items: group }))
     .sort((a, b) => b.items.length - a.items.length)
 
+  if (performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS) {
+    sliceStartedAt = performance.now()
+    yield
+  }
+
   const old = logins.filter((item) => oldEnough(item, now))
   const no2fa = logins.filter((item) => {
     if (!item.password || item.totp.trim()) return false
@@ -289,11 +338,55 @@ export function analyzeSecurity(
     if (!host) return false
     return !knownPasskeys.has(registrableDomain(host))
   })
+  if (performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS) {
+    sliceStartedAt = performance.now()
+    yield
+  }
+
   const noHttps = logins.filter((item) => item.urls.some(insecureHttpUrl))
   const incomplete = logins.filter((item) => incompleteReason(item) !== '')
 
+  // P10 : adresse qui imite un site connu, jugée contre l'index populaire
+  // seul (l'index du coffre masquerait l'adresse de l'élément lui-même).
+  // Seuls les signaux danger d'imitation comptent ; http reste noHttps.
+  const phishingIndex = popularPhishingIndex()
+  const phishingByUrl = new Map<string, boolean>()
+  const phishing: LoginItem[] = []
+  for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
+    const flagged = item.urls.some((raw) => {
+      const key = raw.trim()
+      if (!key) return false
+      const cached = phishingByUrl.get(key)
+      if (cached !== undefined) return cached
+      const assessment = assessPhishing(phishingIndex, { url: key, mode: 'fill' })
+      const hit =
+        !isLoopbackHost(assessment.host) &&
+        assessment.signals.some(
+          (signal) =>
+            signal.level === 'danger' && PHISHING_SECURITY_CODES.has(signal.code),
+        )
+      phishingByUrl.set(key, hit)
+      return hit
+    })
+    if (flagged) phishing.push(item)
+  }
+
   const byUrl = new Map<string, VaultItem[]>()
   for (const item of logins) {
+    if (
+      (examined += 1) % ANALYSIS_CHECK_EVERY === 0 &&
+      performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS
+    ) {
+      sliceStartedAt = performance.now()
+      yield
+    }
     for (const raw of item.urls) {
       const url = normalizeUrl(raw)
       if (!url) continue
@@ -318,6 +411,7 @@ export function analyzeSecurity(
     ...no2fa,
     ...noHttps,
     ...incomplete,
+    ...phishing,
   ]) {
     affectedIds.add(item.id)
   }
@@ -334,6 +428,11 @@ export function analyzeSecurity(
   const duplicateIds = new Set(
     duplicates.flatMap((group) => group.items.map((item) => item.id)),
   )
+
+  if (performance.now() - sliceStartedAt >= ANALYSIS_SLICE_MS) {
+    sliceStartedAt = performance.now()
+    yield
+  }
 
   const strong = logins.filter(
     (item) =>
@@ -356,6 +455,7 @@ export function analyzeSecurity(
     score -= (reusedIds.size / total) * 25
     score -= (no2fa.length / total) * 15
     score -= (noHttps.length / total) * 10
+    score -= (phishing.length / total) * 20
     score -= (old.length / total) * 10
     score -= (duplicateIds.size / total) * 10
     score -= (incomplete.length / total) * 5
@@ -369,6 +469,11 @@ export function analyzeSecurity(
     // Un mot de passe retrouvé dans une fuite ne doit jamais produire un score
     // rassurant, même s’il est long et unique.
     if (breached.length > 0) {
+      score = Math.min(score, 60)
+    }
+    // Une connexion enregistrée pour un site qui imite un service connu ne
+    // doit pas produire un score rassurant non plus (P10, −20 ci-dessus).
+    if (phishing.length > 0) {
       score = Math.min(score, 60)
     }
   }
@@ -402,11 +507,71 @@ export function analyzeSecurity(
     duplicates,
     incomplete,
     breached,
+    phishing,
     strongCount: strong.length,
     mediumCount: medium.length,
     affected: affectedIds.size,
     weakOrReusedCount: weakOrReusedIds.size,
     issueIds: [...affectedIds],
+  }
+}
+
+/**
+ * Analyse synchrone : les pauses du cœur sont ignorées, l’appelant est bloqué
+ * pendant tout le calcul (petits coffres, appels ponctuels).
+ */
+export function analyzeSecurity(
+  items: VaultItem[],
+  now = Date.now(),
+  breachedIds: ReadonlySet<string> = new Set(),
+  lookup: SiteSecurityLookup = siteSecurityForHost,
+): SecurityReport {
+  const core = analyzeSecurityCore(items, now, breachedIds, lookup)
+  let step = core.next()
+  while (!step.done) step = core.next()
+  return step.value
+}
+
+/** Erreur d’annulation d’une analyse asynchrone (verrouillage ou nouvel état). */
+function analysisAborted(signal: AbortSignal): unknown {
+  const reason: unknown = signal.reason
+  if (
+    reason &&
+    typeof reason === 'object' &&
+    (reason as { name?: unknown }).name === 'AbortError'
+  ) {
+    return reason
+  }
+  const error = new Error('Analyse de sécurité annulée')
+  error.name = 'AbortError'
+  return error
+}
+
+/**
+ * Même analyse que `analyzeSecurity`, découpée en tranches qui cèdent la
+ * main à l’interface (budget cible de 8 ms par tranche). La promesse ne se
+ * résout qu’avec le rapport complet — aucun résultat intermédiaire n’est
+ * livré — et se rejette avec une `AbortError` si `signal` est annulé :
+ * l’appelant annule alors et abandonne toute référence au résultat. Seul le
+ * cache d’entropie préexistant survit à une annulation, adossé aux objets du
+ * coffre (WeakMap) et sans aucun mot de passe : il disparaît avec eux.
+ */
+export async function analyzeSecurityAsync(
+  items: VaultItem[],
+  now = Date.now(),
+  breachedIds: ReadonlySet<string> = new Set(),
+  lookup: SiteSecurityLookup = siteSecurityForHost,
+  signal?: AbortSignal,
+): Promise<SecurityReport> {
+  const core = analyzeSecurityCore(items, now, breachedIds, lookup)
+  for (;;) {
+    if (signal?.aborted) {
+      core.return(undefined as unknown as SecurityReport)
+      throw analysisAborted(signal)
+    }
+    const step = core.next()
+    if (step.done) return step.value
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
 }
 
@@ -447,6 +612,8 @@ export function securityCategoryItems(
       return report.incomplete
     case 'duplicates':
       return uniqueItems(report.duplicates.flatMap((group) => group.items))
+    case 'phishing':
+      return report.phishing
   }
 }
 
@@ -461,6 +628,7 @@ export const SECURITY_CATEGORY_LABELS: Record<SecurityCategory, string> = {
   old: 'Non modifiés depuis un an',
   incomplete: 'Connexions incomplètes',
   duplicates: 'Sites en doublon',
+  phishing: 'Sites trompeurs',
 }
 
 const ISSUE_DESCRIPTIONS: Record<SecurityCategory, string> = {
@@ -477,6 +645,8 @@ const ISSUE_DESCRIPTIONS: Record<SecurityCategory, string> = {
   old: 'Ce mot de passe n’a pas été modifié depuis plus d’un an. Vérifiez s’il a été exposé.',
   incomplete: 'Il manque un identifiant, un mot de passe ou une adresse pour analyser ce compte.',
   duplicates: 'Plusieurs éléments pointent vers le même site. Vérifiez s’il s’agit de comptes distincts.',
+  phishing:
+    'Cette adresse ressemble à un site connu (domaine trompeur, marque dans l’adresse ou identifiant piégeux dans l’URL). Vérifiez-la avant de vous connecter.',
 }
 
 const ISSUE_LABELS: Record<SecurityCategory, string> = {
@@ -490,6 +660,7 @@ const ISSUE_LABELS: Record<SecurityCategory, string> = {
   old: 'Mot de passe ancien',
   incomplete: 'Connexion incomplète',
   duplicates: 'Site en doublon',
+  phishing: 'Site trompeur',
 }
 
 const ISSUE_SHORT_LABELS: Record<SecurityCategory, string> = {
@@ -503,6 +674,7 @@ const ISSUE_SHORT_LABELS: Record<SecurityCategory, string> = {
   old: 'Ancien',
   incomplete: 'Incomplet',
   duplicates: 'Doublon',
+  phishing: 'Trompeur',
 }
 
 /**
@@ -568,6 +740,7 @@ export function itemSecurityIssue(
   if (item.type !== 'login' || item.deletedAt) return null
   const order: SecurityCategory[] = [
     'breached',
+    'phishing',
     'weak',
     'reused',
     'similar',

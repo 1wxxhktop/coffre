@@ -71,6 +71,7 @@ test.describe('corbeille et historique', () => {
     const panel = await addLogin(page)
 
     await panel.getByRole('button', { name: 'Modifier' }).click()
+    await panel.getByLabel('Identifiant', { exact: true }).fill('nouveau-login')
     await panel.getByLabel('Mot de passe', { exact: true }).fill('nouveau-secret')
     await panel.getByRole('button', { name: 'Enregistrer' }).click()
     await expect(panel.getByRole('heading', { name: 'GitHub' })).toBeVisible()
@@ -81,6 +82,22 @@ test.describe('corbeille et historique', () => {
 
     const entry = history.locator('.history-item').filter({ hasText: 'GitHub' })
     await expect(entry).toHaveCount(1)
+
+    // C10 : sélectionner la version affiche le diff contre l’élément actuel,
+    // en lecture seule — l’ancienne valeur non secrète est visible, le mot
+    // de passe (ancien comme nouveau) ne l’est jamais.
+    await entry.getByRole('button', { name: /Différences avec l’élément actuel/ }).click()
+    const diff = history.locator('.history-diff')
+    await expect(diff).toBeVisible()
+    await expect(diff.getByRole('heading', { name: 'Modifiés' })).toBeVisible()
+    await expect(diff).toContainText('Identifiant')
+    await expect(diff).toContainText('studio26')
+    await expect(diff).toContainText('nouveau-login')
+    await expect(diff).toContainText('Mot de passe')
+    await expect(diff).toContainText('••••••••')
+    await expect(diff).not.toContainText('s3cret!')
+    await expect(diff).not.toContainText('nouveau-secret')
+
     await entry.getByRole('button', { name: 'Restaurer' }).click()
 
     const confirm = page.getByRole('dialog').last()

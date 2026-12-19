@@ -25,6 +25,7 @@ import {
   type ExtensionPhishingChoice,
 } from '../lib/extensionProtocol'
 import { assessPhishingForItems, type PhishingQuery } from '../lib/phishing'
+import { loginPasskeyAssociation, signInMethodOf } from '../lib/loginMethod'
 import {
   bridgePublicKeyFingerprint,
   bridgeRandomId,
@@ -283,6 +284,8 @@ export function ExtensionBridge() {
             }
           }
           void recordActivity('extension-fill', item.title, host)
+          const assoc = loginPasskeyAssociation(items, item)
+          const method = signInMethodOf(item.customFields)
           return {
             kind: 'login',
             id: item.id,
@@ -290,6 +293,10 @@ export function ExtensionBridge() {
             username: item.username,
             password: item.password,
             totp,
+            ...(assoc
+              ? { hasPasskey: true, ...(assoc.priority ? { passkeyPriority: true } : {}) }
+              : {}),
+            ...(method ? { signInMethod: method } : {}),
           }
         }
         const card = cardDetailsOf(item)
@@ -375,12 +382,18 @@ export function ExtensionBridge() {
         }
 
         void recordActivity('extension-fill', item.title, requestedHost)
+        const assoc = loginPasskeyAssociation(items, item)
+        const method = signInMethodOf(item.customFields)
         return {
           id: item.id,
           title: item.title,
           username: item.username,
           password: item.password,
           totp,
+          ...(assoc
+            ? { hasPasskey: true, ...(assoc.priority ? { passkeyPriority: true } : {}) }
+            : {}),
+          ...(method ? { signInMethod: method } : {}),
         }
       },
       async assessHost(query: PhishingQuery) {

@@ -42,6 +42,7 @@ import {
   searchLogins,
 } from '../lib/extensionProtocol'
 import { assessPhishingForItems } from '../lib/phishing'
+import { loginPasskeyAssociation, signInMethodOf } from '../lib/loginMethod'
 import {
   emptyDraft,
   type IdentityItem,
@@ -781,6 +782,8 @@ export function NativeBridge() {
             }
           }
           void recordActivity('extension-fill', item.title, host)
+          const assoc = loginPasskeyAssociation(itemsRef.current, item)
+          const method = signInMethodOf(item.customFields)
           return {
             type: 'credentials',
             credentials: {
@@ -790,6 +793,10 @@ export function NativeBridge() {
               username: item.username,
               password: item.password,
               totp,
+              ...(assoc
+                ? { hasPasskey: true, ...(assoc.priority ? { passkeyPriority: true } : {}) }
+                : {}),
+              ...(method ? { signInMethod: method } : {}),
             },
           }
         }

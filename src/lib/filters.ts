@@ -1,5 +1,5 @@
 import type { MessageKey } from './i18n'
-import type { ItemType } from './types'
+import type { ItemType, VaultItem } from './types'
 
 export type ItemFilter =
   | 'all'
@@ -75,6 +75,39 @@ export type ItemSort =
   | 'updated'
   | 'created'
   | 'type'
+
+/**
+ * Compteurs de corbeille par coffre pour le sélecteur de la vue
+ * Corbeille (C09) : total tous coffres confondus, et un compteur par
+ * coffre donné, initialisé à zéro même sans élément en corbeille.
+ * Un élément dont le coffre n’est pas dans `vaultIds` est quand même
+ * compté, sous son propre identifiant : `total` vaut toujours la
+ * somme des compteurs de `byVault`.
+ *
+ * `excludedVaultIds` retire des coffres du compte (total et compteurs
+ * par coffre, initialisés à zéro) : le vidage de corbeille exclut les
+ * coffres partagés en lecture seule (`VaultProvider`), et le compteur
+ * de sa confirmation suit le même périmètre. Le sélecteur de la vue,
+ * lui, compte tout et n’utilise pas cette option.
+ */
+export function countTrashedByVault(
+  items: readonly VaultItem[],
+  vaultIds: readonly string[],
+  options?: { excludedVaultIds?: readonly string[] },
+): { total: number; byVault: Record<string, number> } {
+  const excluded = new Set(options?.excludedVaultIds ?? [])
+  const byVault: Record<string, number> = {}
+  for (const vaultId of vaultIds) byVault[vaultId] = 0
+  let total = 0
+  for (const item of items) {
+    if (!item.deletedAt) continue
+    if (excluded.has(item.vaultId)) continue
+    total += 1
+    if (!Object.hasOwn(byVault, item.vaultId)) byVault[item.vaultId] = 0
+    byVault[item.vaultId] += 1
+  }
+  return { total, byVault }
+}
 
 /** Options de tri proposées au-dessus de la liste. */
 export const SORT_LABELS: Record<ItemSort, string> = {

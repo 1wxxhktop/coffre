@@ -7,6 +7,7 @@ chiffré sur votre appareil. Aucun compte, aucun serveur Coffre, aucune télém�
 La synchronisation et la vérification des fuites sont optionnelles ; cette
 dernière, désactivée par défaut, n’envoie qu’un préfixe SHA-1 de 5 caractères.
 L’interface est disponible en français et en anglais.
+La même documentation est aussi assemblée en site statique depuis ce dépôt : `bun run docs:build` le génère sans dépendance supplémentaire, `bun run docs:serve` le sert en local (voir [site/README.md](site/README.md)).
 
 > **État du projet — 0.18.0 (Android, synchronisation WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow roots ouverts, manifeste 3).**
 > La version web/PWA est fonctionnelle et couverte par plus de 1000 tests unitaires et
@@ -175,7 +176,11 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   (`JBSW Y3DP EHPK 3PXP`, espaces et minuscules acceptés) ou d’un lien
   `otpauth://` ; la clé est enregistrée comme lien avec le site et
   l’identifiant. Codes SHA-1/256/512,
-  compte à rebours.
+  compte à rebours. Dans l’édition d’une connexion, une image du QR code
+  affiché par le site peut aussi être choisie, collée ou déposée : elle est
+  lue sur l’appareil (jamais envoyée ni stockée), seuls les liens
+  `otpauth://` valides sont acceptés, et l’émetteur et le compte lus sont
+  affichés avant l’enregistrement.
 - **Codes de secours 2FA** : élément dédié, import par collage d’un bloc de
   codes, suivi « utilisé » avec date, copie avec proposition de marquer le
   code utilisé et alerte du tableau de bord à partir de deux codes restants.
@@ -208,6 +213,12 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   depuis les réglages de synchronisation (comparaison côte à côte, secrets
   masqués). Sur Web, le handle de dossier est conservé dans
   IndexedDB ; Safari/Firefox gardent l’export/import manuel.
+- **Synchronisation WebDAV / Nextcloud** (optionnelle, desktop) : votre
+  propre serveur WebDAV, ou votre instance Nextcloud avec un mot de passe
+  d’application — Coffre y écrit le même fichier chiffré par appareil dans
+  un sous-dossier `Coffre/<id>/`, avec les mêmes fusion, conflits et blobs
+  chiffrés que la synchronisation par dossier. Les identifiants sont
+  chiffrés dans le coffre ; rien n’est envoyé sans activation explicite.
 - **Synchronisation locale directe** (desktop) : appairage par code/QR,
   transport TCP chiffré par Noise XX, réception à la demande et fusion avec les
   mêmes règles que la synchronisation par dossier. Aucun serveur, aucune
@@ -307,7 +318,15 @@ Le détail de cette analyse est dans [docs/PROTON-PASS.md](docs/PROTON-PASS.md).
   commun permet la synchronisation des bundles signés (toutes les 60 secondes
   ou à la demande) ; l’échange manuel `.coffre-shared.json` reste disponible.
   L’accès d’urgence enveloppe la clé maîtresse pour un contact ou la partage en
-  Shamir 2/3 ; sans serveur, aucun délai imposé n’est possible.
+  Shamir 2/3 — pour le coffre personnel d’un enfant, les préréglages
+  familiaux guidés « Un parent » (immédiat) et « Deux parents » (Shamir,
+  seuil de 2 sur deux identités parentales distinctes) réutilisent ces
+  enveloppes existantes, identité du parent en JSON ou payload QR collé ou
+  saisi depuis son appareil (pas de caméra dans ce parcours) ; sans serveur,
+  aucun délai imposé n’est possible. Les préréglages familiaux sont réservés
+  au coffre personnel (garde technique) : sans coffre personnel dans le
+  fichier ouvert, ils sont refusés et le coffre familial partagé reste sans
+  enveloppe d’urgence via ces préréglages en v1.
 - **Règles de mot de passe par site** : le générateur applique les contraintes
   de longueur, classes et symboles du dataset Apple « Password Manager
   Resources », embarqué localement et sans requête réseau.
@@ -549,10 +568,10 @@ dans le contenu chiffré de l’élément. Limites actuelles :
 
 | Limite | Valeur |
 | --- | --- |
-| Taille d’un fichier | 5 Mo |
+| Taille d’un fichier | 25 Mo |
 | Pièces jointes par élément | 10 |
-| Total par élément | 25 Mo |
-| Total par coffre | 50 Mo |
+| Total par élément | 50 Mo |
+| Total par coffre | 64 Mo |
 
 Un **aperçu intégré** déchiffre les images, PDF, textes, sons et vidéos en
 mémoire, sans écrire de copie en clair sur le disque. Il fonctionne pour les
@@ -718,6 +737,14 @@ avec ses champs structurés et ses champs personnalisés, et conserve la référ
 `templateId`. Les champs marqués `fillable` sont proposés dans l’onglet
 **Modèles** du menu de l’extension et remplis par rapprochement de libellé.
 
+À côté des modèles personnalisés chiffrés, des **modèles locaux** servent à
+pré-remplir le formulaire de création : le sélecteur « Modèle » du dialogue
+Nouvel élément propose trois modèles livrés et les vôtres. « Créer un modèle
+local » y enregistre la structure courante (type, étiquettes, définitions de
+champs personnalisés, squelette de note) — jamais aucune valeur. Les modèles
+locaux vivent dans les réglages de l’appareil, ne sont pas synchronisés et
+se gèrent dans **Réglages → Modèles** (section « Modèles locaux de cet
+appareil »).
 ### Coffre de fichiers chiffrés en flux
 
 Les documents volumineux sont stockés hors du fichier `.coffre`, dans
@@ -1313,8 +1340,12 @@ recevoir de mot de passe ni exposer de contenu clair.
 ### CLI locale `coffre-cli`
 
 Le crate `src-tauri/crates/coffre-cli` fournit un binaire de lecture pour les
-scripts et le terminal. Il ouvre le même format v1 à v4 via `coffre-core`, ne
-modifie jamais le fichier et n’ouvre aucune connexion réseau.
+scripts et le terminal. Il ouvre le même format v1 à v4 via `coffre-core` en
+lecture seule par défaut — il ne modifie jamais le fichier, sauf
+`coffre scan --import` qui, après confirmation explicite, écrit dans le
+coffre visé et remplace les secrets par des références dans les fichiers
+sources (copies « .bak-coffre-scan » à côté des originaux) — et n’ouvre
+aucune connexion réseau.
 
 ```bash
 cargo build --manifest-path src-tauri/Cargo.toml -p coffre-cli --release
@@ -1690,7 +1721,8 @@ Le format complet et les garanties sont documentés dans
 - **Le projet n’a pas fait l’objet d’un audit de sécurité indépendant.**
 
 Le modèle de menace, les limites et les recommandations de déploiement sont
-détaillés dans [docs/SECURITY.md](docs/SECURITY.md).
+détaillés dans [docs/SECURITY.md](docs/SECURITY.md). La page publique de
+divulgation responsable est [docs/POLITIQUE-SECURITE.md](docs/POLITIQUE-SECURITE.md).
 
 ---
 
@@ -1716,8 +1748,10 @@ détaillés dans [docs/SECURITY.md](docs/SECURITY.md).
   archives 1Password `.1pux` non chiffrées sont pris en charge. Les
   sauvegardes `.enpassbackup` et les exports chiffrés liés à un compte ne
   sont pas lus.
-- Les pièces jointes sont limitées à 5 Mo par fichier, 10 par élément, 25 Mo par
-  élément et 50 Mo par coffre.
+- Les pièces jointes sont limitées à 25 Mo par fichier, 10 par élément, 50 Mo par
+  élément et 64 Mo par coffre. Un fichier ajouté est lu par morceaux, avec
+  progression affichée et annulation possible pendant la lecture ; le refus
+  au-dessus des limites se fait sur la taille annoncée, avant lecture.
 - L’historique est plafonné à 20 versions par élément et 2 000 versions par
   coffre ; les plus anciennes sont écartées silencieusement.
 - La purge de la corbeille n’a lieu qu’à l’ouverture du coffre, après un import

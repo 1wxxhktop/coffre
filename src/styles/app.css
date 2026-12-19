@@ -233,6 +233,31 @@ body:has(.app-shell) {
   color: var(--accent-strong);
 }
 
+.sidebar__pinned {
+  margin-top: var(--space-2);
+}
+
+.sidebar__pinned-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sidebar__pinned-open {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar__pinned-moves {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.sidebar.is-collapsed .sidebar__pinned-moves {
+  display: none;
+}
+
 .sidebar__item--trash {
   margin-top: var(--space-1);
   border-top: 1px solid var(--border-1);
@@ -797,7 +822,7 @@ body:has(.app-shell) {
 .item-list__flat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--density-list-gap);
 }
 
 .item-group + .item-group {
@@ -812,7 +837,7 @@ body:has(.app-shell) {
   /* Pas de sticky : sous un en-tête collant, la première ligne du groupe
      passe dessous et peut laisser un vide pendant le défilement. Le libellé
      reste dans le flux, avec les éléments qu’il décrit. */
-  padding: var(--space-1) var(--space-2);
+  padding: var(--density-group-title-pad-y) var(--space-2);
   background: var(--surface-1);
   color: var(--text-3);
   font-size: var(--text-xs);
@@ -834,7 +859,8 @@ body:has(.app-shell) {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2);
+  min-height: var(--density-row-min-height);
+  padding: var(--density-row-pad-y) var(--density-row-pad-x);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   text-align: left;
@@ -859,8 +885,8 @@ body:has(.app-shell) {
 
 .item-row .item-icon {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--density-row-icon-size);
+  height: var(--density-row-icon-size);
   border-radius: var(--radius-md);
 }
 
@@ -893,6 +919,12 @@ body:has(.app-shell) {
 }
 
 .item-row__favorite {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.item-row__pinned {
   flex: none;
   margin-top: 2px;
   color: var(--warning);
@@ -1357,6 +1389,19 @@ body:has(.app-shell) {
 .trash-toolbar > span > svg {
   flex: none;
   color: var(--state-danger-text);
+}
+
+.trash-toolbar__field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.trash-toolbar__field select.input {
+  width: auto;
+  max-width: 240px;
+  font-size: var(--text-xs);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2731,6 +2776,80 @@ body:has(.app-shell) {
   color: var(--text-3);
   font-size: var(--text-sm);
   text-align: center;
+}
+
+/* U23 : mini-fenêtre d’accès rapide (fenêtre Tauri « quick », sans décor). */
+.quick-window {
+  height: 100dvh;
+}
+
+.quick-window__panel.palette {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.quick-window__list {
+  flex: 1;
+  outline: none;
+}
+
+.quick-window__foot {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-1);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.quick-window__copied {
+  color: var(--success, var(--text-1));
+  font-weight: 600;
+}
+
+.quick-window__failed {
+  color: var(--danger, var(--text-1));
+  font-weight: 600;
+}
+
+.quick-window__lockcopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick-window__locktitle {
+  color: var(--text-1);
+  font-weight: 650;
+}
+
+.quick-window__lockhint {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.quick-window__lockrow {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.quick-window__lockrow--center {
+  justify-content: center;
+  padding-top: 0;
+}
+
+.quick-window__field {
+  flex: 1;
+  min-width: 0;
 }
 
 /* U21 : aide des raccourcis clavier (?). */

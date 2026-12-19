@@ -36,6 +36,50 @@ let previousFocus: HTMLElement | null = null
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/**
+ * Focalisabilité réelle d’un élément de retour de focus : un élément encore
+ * présent dans le DOM peut être devenu infocalisable (disabled ou masqué),
+ * auquel cas `.focus()` est un no-op silencieux et le focus retombe sur
+ * `<body>`. On vérifie donc l’état réel avant de tenter le retour.
+ */
+function isFocusableTarget(element: HTMLElement | null): element is HTMLElement {
+  if (!element || !document.contains(element)) return false
+  if ((element as HTMLButtonElement).disabled) return false
+  if (element.hasAttribute('disabled')) return false
+  let current: HTMLElement | null = element
+  while (current && current !== document.body) {
+    const style = window.getComputedStyle(current)
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse'
+    ) {
+      return false
+    }
+    current = current.parentElement
+  }
+  return true
+}
+
+/**
+ * Repli de focus quand le déclencheur d’origine a disparu ou n’est plus
+ * focalisable. La recherche est scopée à la racine applicative montée
+ * (`#root`, là où vit le champ de recherche marqué `data-focus-fallback`) :
+ * tout marqueur futur posé hors de cette racine, ou sur la surface active
+ * d’une modale encore ouverte, doit rester non focalisable tant qu’une
+ * modale est ouverte — l’inertie existante ne couvre que `#root`, les
+ * portails de modales vivent dans `document.body`.
+ */
+function focusFallbackInRoot(): void {
+  const fallback =
+    document
+      .getElementById('root')
+      ?.querySelector<HTMLElement>('[data-focus-fallback]') ?? null
+  if (isFocusableTarget(fallback)) {
+    fallback.focus({ preventScroll: true })
+  }
+}
+
 export function Modal({
   title,
   description,
@@ -132,12 +176,26 @@ export function Modal({
       unlockRootInert()
 
       if (modalStack.length === 0) {
-        previousFocus?.focus?.({ preventScroll: true })
+        // U29 : le déclencheur d'origine peut avoir disparu (par exemple
+        // l'entrée d'un menu refermé qui a ouvert ce dialogue, cas de la
+        // suppression depuis « Plus d'actions »). Sans repli, le focus
+        // tomberait sur <body> et le parcours clavier repartirait de zéro :
+        // on rend alors la main au champ marqué data-focus-fallback.
+        // Le déclencheur peut exister encore sans être focalisable
+        // (disabled, masqué) : focus() serait alors un no-op.
+        const target = isFocusableTarget(previousFocus) ? previousFocus : null
+        if (target) {
+          target.focus({ preventScroll: true })
+        } else {
+          focusFallbackInRoot()
+        }
       } else {
         const target = returnFocusRef.current
         returnFocusRef.current = null
-        if (target && document.contains(target)) {
+        if (isFocusableTarget(target)) {
           target.focus({ preventScroll: true })
+        } else {
+          document.querySelector<HTMLElement>('.modal')?.focus({ preventScroll: true })
         }
       }
     }

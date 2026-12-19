@@ -6,6 +6,9 @@
  * sections personnalisées. Le format de fichier, lui, est propre à Coffre.
  */
 
+import type { GeneratorSiteModel } from './siteGeneratorModels'
+import type { LocalItemTemplate } from './itemTemplates'
+
 export const ITEM_TYPES = [
   'login',
   'note',
@@ -59,6 +62,9 @@ export const CUSTOM_FIELD_TYPES = [
   'card',
   'currency',
   'checkbox',
+  'color',
+  'reference',
+  'file',
 ] as const
 
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number]
@@ -88,10 +94,61 @@ export interface AttachmentMeta {
   sha256?: string
 }
 
-export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
+/**
+ * Limites des pièces jointes inline (C06), définies une seule fois ici :
+ * tout contrôle et tout message les lit, jamais un nombre recopié.
+ * 25 Mio par fichier et 50 Mio par élément relèvent l’ancien plafond
+ * (5 / 25 Mio). Le plafond par coffre est fixé à 64 Mio de clair :
+ * les pièces inline sont sérialisées en base64 dans le .coffre
+ * (environ 4/3 du clair) et relues entièrement à chaque mutation,
+ * et le fichier sérialisé est plafonné à 100 Mio côté synchronisation
+ * (MAX_SYNC_FILE_BYTES, MAX_WEB_SYNC_BYTES) : 64 Mio de clair font
+ * environ 85 Mio de caractères base64, sous ce plafond avec marge
+ * pour le reste du JSON, alors que 100 Mio de clair produiraient
+ * environ 133 Mio de base64, insynchronisable. Le nombre de pièces
+ * par élément reste 10.
+ */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 export const MAX_ATTACHMENTS_PER_ITEM = 10
-export const MAX_ATTACHMENTS_TOTAL_BYTES = 25 * 1024 * 1024
-export const MAX_VAULT_ATTACHMENT_BYTES = 50 * 1024 * 1024
+export const MAX_ATTACHMENTS_TOTAL_BYTES = 50 * 1024 * 1024
+export const MAX_VAULT_ATTACHMENT_BYTES = 64 * 1024 * 1024
+
+/** Libellé d’une limite en Mo (« 25 Mo »), construit depuis la constante. */
+export function attachmentLimitLabel(bytes: number): string {
+  const mo = bytes / (1024 * 1024)
+  return `${Number.isInteger(mo) ? String(mo) : String(Math.round(mo * 10) / 10)} Mo`
+}
+
+/** Message de refus au-delà du plafond par fichier (nommé dans l’interface). */
+export function attachmentTooLargeMessage(name?: string): string {
+  const limite = attachmentLimitLabel(MAX_ATTACHMENT_BYTES)
+  return name
+    ? `« ${name} » dépasse la limite de ${limite}.`
+    : `La pièce jointe dépasse la limite de ${limite}`
+}
+
+/** Message de refus au-delà du total par élément (déclaratif, ou conditionnel avant ajout). */
+export function attachmentsTotalTooLargeMessage(conditional = false): string {
+  const limite = attachmentLimitLabel(MAX_ATTACHMENTS_TOTAL_BYTES)
+  return conditional
+    ? `Les pièces jointes de cet élément dépasseraient ${limite}.`
+    : `Les pièces jointes de cet élément dépassent ${limite}`
+}
+
+/** Message de refus au-delà du total par élément lors d’une fusion. */
+export function mergedAttachmentsTooLargeMessage(): string {
+  return `Les pièces jointes fusionnées dépassent ${attachmentLimitLabel(MAX_ATTACHMENTS_TOTAL_BYTES)}`
+}
+
+/** Message de refus au-delà du total par coffre (pièces inline). */
+export function vaultAttachmentsTooLargeMessage(): string {
+  return `Le coffre ne peut pas contenir plus de ${attachmentLimitLabel(MAX_VAULT_ATTACHMENT_BYTES)} de pièces jointes`
+}
+
+/** Message de refus au-delà du nombre de pièces par élément. */
+export function tooManyAttachmentsMessage(): string {
+  return `Un élément ne peut pas contenir plus de ${MAX_ATTACHMENTS_PER_ITEM} pièces jointes`
+}
 export const MAX_CUSTOM_FIELDS = 30
 /** Nombre de versions conservées par élément. */
 export const MAX_ITEM_VERSIONS = 20
@@ -123,6 +180,12 @@ export interface ItemBase {
   customFields: CustomField[]
   /** Conflit de synchronisation en attente de résolution, si applicable. */
   syncConflict?: SyncConflictMarker
+  /**
+   * Horodatage d’épinglage (C11), si l’élément est épinglé. Champ optionnel
+   * du format 4 comme `syncConflict` : les anciennes versions l’ignorent à
+   * la lecture. L’ordre des épinglés est l’ordre croissant de ce champ.
+   */
+  pinnedAt?: string
   /** Modèle d’élément personnalisé utilisé, si applicable. */
   templateId?: string
   attachments: AttachmentMeta[]
@@ -696,10 +759,29 @@ export type VaultStatus = 'loading' | 'empty' | 'locked' | 'unlocked' | 'error'
 
 export type ThemePreference = 'dark' | 'light' | 'system'
 
+/**
+ * U12 : densité d'affichage de la liste. Réglage d'interface local à
+ * l'appareil (jamais dans le format .coffre) ; « comfortable » est
+ * l'affichage historique, « compact » ne passe jamais sous les minima
+ * tactiles existants (44 px sur la ligne).
+ */
+export type DensityPreference = 'comfortable' | 'compact'
+
+/**
+ * U12 : taille du texte de l'interface, trois pas bornés appliqués par
+ * variable CSS à la racine. Réglage local ; « standard » est l'affichage
+ * historique.
+ */
+export type TextSizePreference = 'standard' | 'large' | 'xlarge'
+
 export interface AppSettings {
   /** Langue de l’interface et des dates. */
-  language: 'fr' | 'en'
+  language: 'fr' | 'en' | 'es'
   theme: ThemePreference
+  /** U12 : densité de la liste (locale, sans effet sur le format). */
+  density: DensityPreference
+  /** U12 : taille du texte (locale, sans effet sur le format). */
+  textSize: TextSizePreference
   /** Ajouter les séparateurs des IBAN, cartes, téléphones et codes de routage. */
   autoFormat: boolean
   autoLockMinutes: number
@@ -713,12 +795,30 @@ export interface AppSettings {
   lockOnSleep: boolean
   /** Desktop : garder l’application dans la barre de menus à la fermeture. */
   trayKeepOnClose: boolean
+  /**
+   * Desktop : comportement du raccourci global de recherche rapide.
+   * 'mini' (défaut U23) ouvre la mini-fenêtre ; 'classic' ramène la fenêtre
+   * principale et focalise sa recherche. Énumération non secrète.
+   */
+  quickSearchMode: 'mini' | 'classic'
   /** Desktop : démarrer Coffre à l’ouverture de session, verrouillé et masqué. */
   launchAtLogin: boolean
   /** Durée de conservation de la corbeille ; 0 = jamais purger automatiquement. */
   trashRetentionDays: number
   /** Durée de conservation de l’historique du générateur ; 0 = désactivé. */
   generatorHistoryRetentionDays: number
+  /**
+   * C12 : modèles de générateur par site (domaine enregistré → options).
+   * Réglage local de l’appareil, relu et borné dans `settings.ts` ;
+   * absent dans un ancien réglage = aucun modèle. Aucun secret.
+   */
+  generatorSiteModels: GeneratorSiteModel[]
+  /**
+   * C03 : modèles d’éléments locaux (structure seule, aucune valeur).
+   * Réglage local de l’appareil, relu et borné dans settings.ts ; absent
+   * dans un ancien réglage = aucun modèle. Jamais synchronisés.
+   */
+  itemTemplates: LocalItemTemplate[]
   /** Desktop : mémoriser la clé maîtresse dans le trousseau du système. */
   keychainUnlock: boolean
   /** Desktop macOS/Windows : déverrouiller par biométrie (Touch ID ou Windows Hello). */
@@ -744,6 +844,19 @@ export interface AppSettings {
   expiryNotifications: boolean
   /** Vérifier les mots de passe dans les fuites connues, en k-anonymat. */
   breachCheck: boolean
+  /**
+   * P21 : signaler les connexions portant à la fois un mot de passe et un
+   * secret TOTP dans le même élément. Désactivé par défaut ; réglage local,
+   * sans effet sur le score de sécurité ni sur le format du fichier.
+   */
+  passwordTotpColocationAlert: boolean
+  /**
+   * O03 : diagnostics locaux opt-in. Désactivé par défaut ; quand il est
+   * actif, l’utilisateur peut générer à la demande un instantané JSON
+   * allowlisté, téléchargé localement. Aucun envoi réseau dans aucun cas,
+   * rien n’est écrit dans le fichier `.coffre`.
+   */
+  diagnosticsEnabled: boolean
   /** Sauvegardes planifiées : désactivées, quotidiennes ou hebdomadaires. */
   backupFrequency: 'off' | 'daily' | 'weekly'
   /** Dossier cible des sauvegardes sur desktop. */
@@ -779,6 +892,8 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'fr',
   theme: 'light',
+  density: 'comfortable',
+  textSize: 'standard',
   autoFormat: true,
   autoLockMinutes: 5,
   clipboardClearSeconds: 30,
@@ -787,9 +902,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lockOnSystemLock: true,
   lockOnSleep: true,
   trayKeepOnClose: true,
+  quickSearchMode: 'mini',
   launchAtLogin: false,
   trashRetentionDays: 30,
   generatorHistoryRetentionDays: 7,
+  generatorSiteModels: [],
+  itemTemplates: [],
   keychainUnlock: false,
   biometricUnlock: false,
   androidAutofill: false,
@@ -797,6 +915,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   androidSecureScreen: true,
   expiryNotifications: false,
   breachCheck: false,
+  passwordTotpColocationAlert: false,
+  diagnosticsEnabled: false,
   backupFrequency: 'off',
   backupFolder: '',
   backupRetentionDaily: 7,

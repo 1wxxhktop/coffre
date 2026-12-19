@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { titleFromSiteUrl } from './domains'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { isPublicSuffix, registrableDomain, titleFromSiteUrl } from './domains'
+import { loadPublicSuffixList } from './publicSuffixList'
 
 describe('titleFromSiteUrl', () => {
   it('déduit le titre du domaine enregistrable', () => {
@@ -38,5 +39,32 @@ describe('titleFromSiteUrl', () => {
     expect(titleFromSiteUrl('intranet')).toBeNull()
     expect(titleFromSiteUrl('co.uk')).toBeNull()
     expect(titleFromSiteUrl('-mauvais.com')).toBeNull()
+  })
+})
+
+describe('registrableDomain (domains.ts, sémantique chaîne) — PSL complète', () => {
+  beforeAll(async () => {
+    await loadPublicSuffixList()
+  })
+
+  it.each([
+    ['foo.bar.co.uk', 'bar.co.uk'],
+    ['a.b.test.sch.uk', 'b.test.sch.uk'],
+    ['test.sch.uk', 'test.sch.uk'],
+    ['x.k12.ca.us', 'x.k12.ca.us'],
+    ['foo.bar.kawasaki.jp', 'foo.bar.kawasaki.jp'],
+    ['city.kawasaki.jp', 'city.kawasaki.jp'],
+    ['foo.github.io', 'foo.github.io'],
+    ['github.io', 'github.io'],
+    ['co.uk', 'co.uk'],
+    ['www.paypal.com', 'paypal.com'],
+  ])('%s → %s', (host, expected) => {
+    expect(registrableDomain(host)).toBe(expected)
+  })
+
+  it('isPublicSuffix suit les jokers après chargement', () => {
+    expect(isPublicSuffix('test.sch.uk')).toBe(true)
+    expect(isPublicSuffix('sch.uk')).toBe(false)
+    expect(isPublicSuffix('www.ck')).toBe(false)
   })
 })
