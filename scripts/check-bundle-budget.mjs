@@ -106,6 +106,13 @@
  * locale avec la marge que la variance CI des correctifs C11/P22 a
  * déjà montrée (un seuil à 1106 Kio ne laisserait que 205 o).
  *
+ * Correctif P10 du 19 décembre 2026 : signaux anti-hameçonnage v2 et kind
+ * `phishing` dans l’analyse de sécurité (mesures locales et CI run
+ * 49743782499 identiques : total premier écran brut 1 137 018 o, gzip
+ * 327 712 o ; principal 389 495 o / 109 775 o gzip, sous les seuils
+ * inchangés) — totalBrut relevé à 1111 Kio (1 137 664 o) et totalGzip à
+ * 321 Kio (328 704 o), au plus juste au-dessus.
+ *
  * La compression est celle de cette machine (zlib niveau 9), pas celle
  * affichée par Vite : le contrôle doit être reproductible partout.
  * Les icônes, le manifeste PWA et registerSW.js ne sont pas du JS/CSS
@@ -125,8 +132,8 @@ import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 
 export const BUDGETS_KIB = {
-  totalBrut: 1109,
-  totalGzip: 320,
+  totalBrut: 1111,
+  totalGzip: 321,
   principalBrut: 384,
   principalGzip: 109,
 }
