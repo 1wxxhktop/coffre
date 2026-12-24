@@ -199,7 +199,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | A16 | Menu de champ utilisable au clavier | P1 | 0.19.0 | S | Livré | #215 ; non publié |
 | A17 | Corpus rejoué dans un vrai navigateur, avec iframes | P1 | 0.19.0 | M | Livré | #214 ; seuil navigateur dans baseline-browser.json |
 | A18 | Passkey et méthode de connexion habituelle d’abord | P1 | 0.20 | M | Livré | #226 ; tranche 1 complète (détection R1/R2 prioritaire, R3 neutre, rangée d’édition, badge fiche). Reste : bouton direct WebAuthn et Android, exclus par arbitrage mainteneur |
-| A19 | Extension : bandeau anti-hameçonnage sûr, jetons unifiés et copie rapide | P0 | 0.19 | M | À faire | — |
+| A19 | Extension : bandeau anti-hameçonnage sûr, jetons unifiés et copie rapide | P0 | 0.19 | M | Livré | Annuler primaire + focus initial sur le bandeau anti-hameçonnage, `linear-gradient` retiré et glyphes bruts remplacés par SVG dans la popup, copie rapide 1-clic (identifiant, mot de passe, TOTP) ; reste : captures clair/sombre par le mainteneur |
 | A10 | Menu contextuel enrichi (copier, TOTP, alias) | P2 | 0.19.0 | S | Livré | #246 ; non publié. État des lieux : la liste n'avait aucun menu contextuel (l'alias reste dans la fiche uniquement) ; A10 ajoute au clic droit / Maj+F10 de la ligne « Copier le mot de passe » et « Copier le code 2FA » (code courant, même circuit presse-papiers que la fiche, jamais affiché dans le menu), lecture seule comprise comme les raccourcis existants. Reste : aucun pour copier + 2FA |
 | A03 | Publication Chrome Web Store | P0 | — | S | Bloqué | Paquet prêt. Compte payant à décider par le mainteneur |
 | A04 | Validation et publication Firefox | P0 | — | M | Bloqué | Paquet prêt. Compte gratuit à créer par le mainteneur |

@@ -272,6 +272,8 @@ function showPhishing(
   phishingContinue.hidden = action === 'fill'
   actions.hidden = true
   if (action === 'save') results.hidden = true
+  // A19 : action sûre (Annuler) primaire et focalisée par défaut.
+  phishingCancel.focus()
 }
 
 function hidePhishing() {

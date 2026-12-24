@@ -201,6 +201,12 @@ const THEME_ICONS: Record<ThemePreference, string> = {
 const FILL_ICON =
   '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13"/><path d="m13 6 6 6-6 6"/></svg>'
 
+const COPY_ICON =
+  '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+
+const CHECK_ICON =
+  '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+
 const GENERATOR_OPTIONS_KEY = 'generatorOptions'
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -899,6 +905,42 @@ function createResult(
 
   head.append(toggle, fillButton)
 
+  const quick = document.createElement('div')
+  quick.className = 'result__quick'
+  const addQuickCopy = (
+    field: 'username' | 'password' | 'totp',
+    labelKey: string,
+  ) => {
+    const label = t(labelKey)
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'result__quick-btn'
+    btn.dataset.copyField = field
+    btn.title = `${t('details_copy')} — ${label}`
+    btn.setAttribute('aria-label', `${t('details_copy')} ${label} — ${entry.title}`)
+    const textSpan = document.createElement('span')
+    textSpan.textContent = label
+    btn.append(iconNode(COPY_ICON), textSpan)
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      void copyEntryField(entry, field).then((ok) => {
+        if (!ok) return
+        btn.dataset.copied = 'true'
+        textSpan.textContent = `${t('details_copied')} ✓`
+        btn.replaceChild(iconNode(CHECK_ICON), btn.firstChild!)
+        window.setTimeout(() => {
+          delete btn.dataset.copied
+          textSpan.textContent = label
+          btn.replaceChild(iconNode(COPY_ICON), btn.firstChild!)
+        }, 1500)
+      })
+    })
+    quick.append(btn)
+  }
+  if (entry.username) addQuickCopy('username', 'details_username')
+  addQuickCopy('password', 'details_password')
+  if (entry.hasTotp) addQuickCopy('totp', 'details_totp')
+
   const details = document.createElement('div')
   details.className = 'result__details'
   details.hidden = true
@@ -910,7 +952,7 @@ function createResult(
     void toggleDetails(entry, item, details, toggle)
   })
 
-  item.append(head, details)
+  item.append(head, quick, details)
   return item
 }
 
@@ -1676,11 +1718,10 @@ function collapseDetails(row: HTMLElement): void {
   toggle?.setAttribute('aria-expanded', 'false')
 }
 
-async function copyField(
+async function copyEntryField(
+  entry: ExtensionLoginSummary,
   field: 'password' | 'username' | 'totp',
-): Promise<void> {
-  const entry = selectedEntry()
-  if (!entry) return
+): Promise<boolean> {
   const host = currentTab?.url ? hostFromUrl(currentTab.url) : ''
   try {
     const response = await send<DetailsResponse>({
@@ -1691,7 +1732,7 @@ async function copyField(
     })
     if (response.error || !response.details) {
       showMessage(t('details_error'), 'error')
-      return
+      return false
     }
     const value =
       field === 'password'
@@ -1701,7 +1742,7 @@ async function copyField(
           : response.details.totp
     if (!value) {
       showMessage(t(field === 'totp' ? 'popup_noTotp' : 'popup_copyFailed'), 'info')
-      return
+      return false
     }
     await navigator.clipboard.writeText(value)
     showMessage(
@@ -1714,9 +1755,19 @@ async function copyField(
       ),
       'success',
     )
+    return true
   } catch {
     showMessage(t('popup_copyFailed'), 'error')
+    return false
   }
+}
+
+async function copyField(
+  field: 'password' | 'username' | 'totp',
+): Promise<void> {
+  const entry = selectedEntry()
+  if (!entry) return
+  await copyEntryField(entry, field)
 }
 
 function resetToSite(): void {
