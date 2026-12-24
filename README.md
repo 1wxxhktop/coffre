@@ -9,7 +9,7 @@ dernière, désactivée par défaut, n’envoie qu’un préfixe SHA-1 de 5 cara
 L’interface est disponible en français et en anglais.
 La même documentation est aussi assemblée en site statique depuis ce dépôt : `bun run docs:build` le génère sans dépendance supplémentaire, `bun run docs:serve` le sert en local (voir [site/README.md](site/README.md)).
 
-> **État du projet — 0.18.0 (Android, synchronisation WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow roots ouverts, manifeste 3).**
+> **État du projet — 0.19.0 (sécurité de l’extension et protocoles 3, connexions en deux étapes, partage familial, Nextcloud, imports Dashlane et Bitwarden chiffré, espagnol, interface repensée).**
 > La version web/PWA est fonctionnelle et couverte par plus de 1000 tests unitaires et
 > des parcours Playwright exécutés sur Chromium et WebKit. Une intégration
 > continue vérifie lint, types, tests et build sur Linux, macOS et Windows ;
@@ -917,7 +917,7 @@ Le dépôt est public : les runners GitHub standard sont gratuits.
 
 - **PR normale** : le workflow **Bêta PR** exécute les tests minimaux
   (`version:check`, TypeScript, lint, tests unitaires), construit un bundle
-  macOS arm64 et publie automatiquement une bêta `0.18.0-beta.<run>` dans le
+  macOS arm64 et publie automatiquement une bêta `0.19.0-beta.<run>` dans le
   canal bêta. Voir [docs/BETA-PR.md](docs/BETA-PR.md).
 - **Suite complète** : `.github/workflows/ci.yml` tourne sur chaque push vers
   `main`, sur une PR étiquetée **`full-ci`** ou **`stable`**, et à la demande

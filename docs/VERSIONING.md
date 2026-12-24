@@ -1,7 +1,7 @@
 # Politique de versioning de Coffre
 
-**Date :** 10 décembre 2026  
-**Version de référence :** 0.18.0  
+**Date :** 24 décembre 2026  
+**Version de référence :** 0.19.0  
 **Portée :** version produit, format `.coffre`, manifeste d’intégrité, protocoles
 locaux et stockage navigateur.
 
@@ -34,9 +34,9 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 
 | Élément | Version | Emplacement |
 | --- | --- | --- |
-| Application | `0.18.0` | `package.json`, `src-tauri/Cargo.toml`, `tauri.conf.json` |
-| Extension | `0.18.0` | `extension/public/manifest.json` |
-| Crates | `0.18.0` | `src-tauri/crates/*/Cargo.toml` |
+| Application | `0.19.0` | `package.json`, `src-tauri/Cargo.toml`, `tauri.conf.json` |
+| Extension | `0.19.0` | `extension/public/manifest.json` |
+| Crates | `0.19.0` | `src-tauri/crates/*/Cargo.toml` |
 | Format `.coffre` | `4` | `VAULT_FILE_VERSION`, `format.rs` |
 | Manifeste d’intégrité | `3` (lecture `3`, `2`, `1`) | `VAULT_MANIFEST_VERSION`, `format.rs` |
 | Pont natif | `3` (0.19) | `BRIDGE_PROTOCOL_VERSION` |
@@ -56,7 +56,7 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
 
 - **Patch** `0.14.x` : corrections sans changement de format, de manifeste ou
   de protocole. Un fichier produit par `0.14.1` reste lisible par `0.14.0`.
-- **Mineure** `0.14.0`, `0.15.0`, `0.16.0`, `0.17.0`, `0.18.0` : changement de
+- **Mineure** `0.14.0`, `0.15.0`, `0.16.0`, `0.17.0`, `0.18.0`, `0.19.0` : changement de
   manifeste, de protocole ou de format, même si la lecture des anciens
   fichiers reste assurée. C’est le cas des releases de sécurité qui durcissent
   un contrat, et de l’ajout d’un type d’élément qu’une version plus ancienne
@@ -88,6 +88,12 @@ référence pour les releases et pour `scripts/check-versions.mjs`.
   dans le contenu chiffré et la fusion de doublons ne changent ni la structure du fichier
   ni les protocoles locaux. Les versions antérieures ne lisent pas le sidecar WebDAV :
   mettez à jour tous les appareils avant d'activer la synchronisation WebDAV.
+- **0.19.0 reste en format `4`.** Le partage familial (paquets et bundles toujours en `1`),
+  les épingles, les modèles d’éléments, les champs supplémentaires et les pièces jointes
+  WebDAV vivent dans le contenu chiffré ou des sidecars existants. Une version plus
+  ancienne relit ces fichiers mais peut perdre les seules préférences qu’elle ne connaît
+  pas. En revanche, le pont natif et le protocole extension ↔ application passent en
+  `3` : l’application et l’extension se mettent à jour ensemble.
 - Le passage au format `5` (nouvelles pierres tombales pour les pièces
   jointes, l’historique du générateur et les clés d’alias) est reporté à la
   version `0.18.0` ou ultérieure.
@@ -178,15 +184,16 @@ Trois protocoles indépendants, versionnés séparément :
 | `0.14.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
 | `0.15.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
 | `0.18.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
+| `0.19.x` | Oui | Oui | Oui | `v4`, manifeste `3` |
 
 ### 4.2 Protocoles
 
-| Application | Pont `1` | Pont `2` | Extension `1` | Extension `2` | Extension `3` | LAN `1` | LAN `2` |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `0.13.x` | Oui | Non | Oui | Non | Non | Oui | Non |
-| `0.14.x` | Non | Oui | Non | Oui | Non | Non | Oui |
-| `0.18.x` | Non | Oui | Non | Oui | Non | Non | Oui |
-| `0.19.x` | Non | Oui | Non | Non | Oui | Non | Oui |
+| Application | Pont `1` | Pont `2` | Pont `3` | Extension `1` | Extension `2` | Extension `3` | LAN `1` | LAN `2` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `0.13.x` | Oui | Non | Non | Oui | Non | Non | Oui | Non |
+| `0.14.x` | Non | Oui | Non | Non | Oui | Non | Non | Oui |
+| `0.18.x` | Non | Oui | Non | Non | Oui | Non | Non | Oui |
+| `0.19.x` | Non | Sessions déjà appairées, une release | Oui | Non | Non | Oui | Non | Oui |
 
 Le refus est explicite : pas de repli silencieux, pas de trame partiellement
 comprise.
@@ -204,7 +211,7 @@ comprise.
 | `0.16.0` | Remplissage au chargement et fiabilité, sans changement de format | `4` | `3` | `2` |
 | `0.17.0` | Comptes bancaires, éléments associés, notes Markdown, sécurité v2, panneau latéral, CXF 1.0, sans changement de format | `4` | `3` | `2` |
 | `0.18.0` | Android, WebDAV opt-in, conflits résolubles, fusion des doublons, coffre scan, shadow DOM/SPA, ssh-config durci, packaging Flatpak/Snap, sans changement de format | `4` | `3` | `2` |
-| `0.19.0` | P20 : appairage du mode Web de l’extension (EXT-03), sans changement de format | `4` | `3` | Pont `2`, extension `3`, LAN `2` |
+| `0.19.0` | Sécurité de l’extension (P16, P19, P20, A19), remplissage en deux étapes et clavier, partage familial (S06–S10), Nextcloud et pièces jointes WebDAV, imports Dashlane, Bitwarden chiffré et 1Password, espagnol, interface repensée (U14–U29) | `4` | `3` | Pont `3`, extension `3`, LAN `2` |
 | `1.0.0` | Après audit externe et stabilisation | `5` | `3` | `2` |
 
 Le P0 n’est pas publié en `0.13.1` : le manifeste `3` est déjà une rupture de
