@@ -128,6 +128,44 @@ try {
   let [worker] = context.serviceWorkers()
   if (!worker) worker = await context.waitForEvent('serviceworker')
   const extensionId = worker.url().split('/')[2]
+  // Q13 : attendre un état observable plutôt qu’une pause fixe. La lecture
+  // est répétée jusqu’au délai ; l’échec cite la dernière valeur vue.
+  const until = async (read, ok, label, timeout = 10_000) => {
+    const deadline = Date.now() + timeout
+    for (;;) {
+      const value = await read()
+      if (ok(value)) return value
+      if (Date.now() > deadline) {
+        assert.fail(
+          `${label} : délai de ${timeout} ms dépassé (dernière valeur : ${String(
+            JSON.stringify(value),
+          ).slice(0, 300)})`,
+        )
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+  }
+  // Attente dans une page d’extension (popup, menu) : en cas d’échec, le
+  // message ou l’état affiché dit si la liste est vide ou si une erreur est
+  // survenue, au lieu d’un simple dépassement de délai.
+  const surfaceWait = async (page, waiting, label) => {
+    try {
+      await waiting()
+    } catch (error) {
+      const shown = await page
+        .evaluate(() =>
+          ['#message', '#state-title', '#state-text', '#status-text']
+            .map((sel) => document.querySelector(sel))
+            .filter((el) => el && !el.hidden && el.textContent?.trim())
+            .map((el) => el.textContent.trim())
+            .join(' | '),
+        )
+        .catch(() => '')
+      assert.fail(
+        `${label} : ${String(error?.message ?? error).split('\n')[0]} (affiché : « ${shown} »)`,
+      )
+    }
+  }
 
   const app = await context.newPage()
   await app.goto(APP_URL)
@@ -280,7 +318,13 @@ try {
     { id: itemId, tabId: targetTab.id },
   )
   assert.equal(fillAndSubmit.ok, true)
-  await new Promise((resolve) => setTimeout(resolve, 600))
+  await until(
+    () => target.evaluate(() => window.__coffreSubmitCount),
+    (count) => count === 1,
+    'E4 : soumission après remplissage',
+  )
+  // Aucune seconde soumission ne doit suivre.
+  await new Promise((resolve) => setTimeout(resolve, 300))
   assert.equal(await target.evaluate(() => window.__coffreSubmitCount), 1)
   await extensionPage.evaluate(() =>
     chrome.storage.local.set({ autoSubmitLogin: false }),
@@ -541,11 +585,15 @@ try {
       })
   })
   await target.getByRole('button', { name: 'Connexion' }).click()
-  await new Promise((resolve) => setTimeout(resolve, 1000))
-  const updatePending = await extensionPage.evaluate(
-    (tabId) =>
-      chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
-    targetTab.id,
+  const updatePending = await until(
+    () =>
+      extensionPage.evaluate(
+        (tabId) =>
+          chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+        targetTab.id,
+      ),
+    (value) => value?.pending?.update === true,
+    'E1 : proposition de mise à jour',
   )
   assert.equal(updatePending.pending?.update, true)
   assert.equal(updatePending.pending?.username, 'ada')
@@ -597,12 +645,19 @@ try {
   assert.ok(running, 'service worker de l’extension introuvable')
   await cdp.send('ServiceWorker.stopWorker', { versionId: running.versionId })
   await cdp.detach()
-  await new Promise((resolve) => setTimeout(resolve, 500))
 
-  const afterRestart = await extensionPage.evaluate(
-    (tabId) =>
-      chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
-    targetTab.id,
+  // Le message réveille le service worker ; on relit jusqu’à sa réponse.
+  const afterRestart = await until(
+    () =>
+      extensionPage
+        .evaluate(
+          (tabId) =>
+            chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+          targetTab.id,
+        )
+        .catch(() => null),
+    (value) => Boolean(value?.pending),
+    'E0 : proposition après redémarrage du service worker',
   )
   assert.equal(afterRestart.pending?.username, 'ada')
   assert.equal(afterRestart.pending?.update, true)
@@ -759,20 +814,109 @@ try {
     }
     throw lastError
   }
-  const p16OpenPanel = async (page, path) => {
-    await page.goto(new URL(path, TARGET_URL).toString())
-    await page.bringToFront()
-    await page.locator('#password, #new-password, #given-name').first().click()
-    await page.evaluate(() => {
+  // Q13 : la page suit elle-même le rectangle de la surface (menu ou bandeau).
+  // `__p16ExpandedAt` : premier affichage déployé (début du délai minimal) ;
+  // `__p16RectChangedAt` : dernier changement de taille ou de position (début
+  // de la stabilité exigée par le content script).
+  const p16Track = (page) =>
+    page.evaluate(() => {
       window.__p16ExpandedAt = null
-      const timer = setInterval(() => {
-        const host = document.querySelector('[data-coffre-menu]')
-        if (host && host.getBoundingClientRect().height > 100) {
+      window.__p16RectChangedAt = performance.now()
+      let lastKey = ''
+      clearInterval(window.__p16Timer)
+      window.__p16Timer = setInterval(() => {
+        const host = document.querySelector('[data-coffre-menu],[data-coffre-save-banner]')
+        const rect = host?.getBoundingClientRect()
+        const key = rect
+          ? [rect.left, rect.top, rect.width, rect.height].map(Math.round).join(',')
+          : ''
+        if (key !== lastKey) {
+          lastKey = key
+          window.__p16RectChangedAt = performance.now()
+        }
+        const threshold = host?.hasAttribute('data-coffre-save-banner') ? 39 : 100
+        if (!window.__p16ExpandedAt && rect && rect.height > threshold) {
           window.__p16ExpandedAt = performance.now()
-          clearInterval(timer)
         }
       }, 16)
     })
+  // Attendre que le délai minimal d’affichage (700 ms) soit dépassé et que la
+  // surface n’ait pas bougé depuis 500 ms (le content script en exige 250 et
+  // n’échantillonne que toutes les 150 ms). Remplace les pauses fixes.
+  // Attention : le content script ne compte la stabilité qu’une fois la
+  // surface de nouveau vérifiable. Retirer un camouflage (opacité, leurre)
+  // ne change pas le rectangle mais relance ce compte : le test marque donc
+  // ce retrait comme un changement (`__p16RectChangedAt`).
+  const p16Settled = (page) =>
+    page.waitForFunction(
+      () => {
+        const now = performance.now()
+        return (
+          window.__p16ExpandedAt !== null &&
+          now - window.__p16ExpandedAt >= 850 &&
+          now - window.__p16RectChangedAt >= 500
+        )
+      },
+      null,
+      { timeout: 10_000, polling: 50 },
+    )
+  const p16Frame = (page, framePart) =>
+    page.frames().find((candidate) => candidate.url().includes(framePart))
+  const P16_MESSAGE = { 'menu.html': '#message', 'save-banner.html': '#banner-message' }
+  const p16MessageText = async (page, framePart) =>
+    (await p16Frame(page, framePart)
+      ?.evaluate((sel) => {
+        const el = document.querySelector(sel)
+        return el && !el.hidden ? el.textContent ?? '' : ''
+      }, P16_MESSAGE[framePart])
+      .catch(() => '')) ?? ''
+  // Efface le message de la surface : le refus suivant sera le seul affiché.
+  const p16ClearMessage = (page, framePart) =>
+    p16Frame(page, framePart)?.evaluate((sel) => {
+      const el = document.querySelector(sel)
+      if (el) {
+        el.hidden = true
+        el.textContent = ''
+      }
+    }, P16_MESSAGE[framePart])
+  // Un refus est observable : la surface affiche son message d’erreur. Le
+  // motif dit pourquoi : un camouflage doit être refusé comme « pas visible »,
+  // pas seulement parce que le clic serait arrivé trop tôt.
+  const P16_NOT_VISIBLE = /pas visible|not visible/
+  const P16_REFUSED = /pas visible|not visible|pas encore stable|not stable yet/
+  const p16Refusal = async (page, framePart, pattern, label) => {
+    const frame = p16Frame(page, framePart)
+    assert.ok(frame, `${label} : frame ${framePart} introuvable`)
+    const text = await frame
+      .waitForFunction(
+        (sel) => {
+          const el = document.querySelector(sel)
+          return el && !el.hidden && el.textContent ? el.textContent : false
+        },
+        P16_MESSAGE[framePart],
+        { timeout: 10_000 },
+      )
+      .then((handle) => handle.jsonValue())
+      .catch(() => '')
+    assert.match(text, pattern, `${label} : refus attendu (message : « ${text} »)`)
+  }
+  // Attente positive avec diagnostic : en cas d’échec, le message affiché par
+  // la surface (refus, erreur de recherche…) dit ce qui s’est passé.
+  const p16Expect = async (page, framePart, waiting, label) => {
+    try {
+      await waiting()
+    } catch (error) {
+      const text = await p16MessageText(page, framePart)
+      assert.fail(
+        `${label} : ${String(error?.message ?? error).split('\n')[0]} (message de la surface : « ${text} »)`,
+      )
+    }
+  }
+  const p16OpenPanel = async (page, path, { waitResults = true } = {}) => {
+    await page.goto(new URL(path, TARGET_URL).toString())
+    await page.bringToFront()
+    await p16Track(page)
+    await page.locator('#password, #new-password, #given-name').first().click()
     await page.waitForFunction(
       () => {
         const host = document.querySelector('[data-coffre-menu]')
@@ -783,37 +927,31 @@ try {
       null,
       { timeout: 10_000 },
     )
-    const badgeFrame = page.frames().find((candidate) => candidate.url().includes('menu.html'))
+    const badgeFrame = p16Frame(page, 'menu.html')
     await badgeFrame?.waitForLoadState('load').catch(() => undefined)
-    const expanded = () =>
-      page.waitForFunction(
-        () => {
-          const host = document.querySelector('[data-coffre-menu]')
-          if (!host) return false
-          const rect = host.getBoundingClientRect()
-          return rect.width > 100 && rect.height > 100
-        },
-        null,
-        { timeout: 4_000 },
-      )
+    const expanded = (timeout) =>
+      page.waitForFunction(() => window.__p16ExpandedAt !== null, null, { timeout })
     const badge = await p16WaitPoint(page, 'data-coffre-menu', 'menu.html', '#badge-button')
     await page.mouse.click(badge.x, badge.y)
     try {
-      await expanded()
+      await expanded(4_000)
     } catch {
       const retry = await p16WaitPoint(page, 'data-coffre-menu', 'menu.html', '#badge-button')
       await page.mouse.click(retry.x, retry.y)
-      await page.waitForFunction(
-        () => {
-          const host = document.querySelector('[data-coffre-menu]')
-          if (!host) return false
-          const rect = host.getBoundingClientRect()
-          return rect.width > 100 && rect.height > 100
-        },
-        null,
-        { timeout: 10_000 },
-      )
+      await expanded(10_000)
     }
+    // Les résultats sont chargés : un menu vide est un défaut, pas un délai.
+    if (!waitResults) return
+    await p16Expect(
+      page,
+      'menu.html',
+      () =>
+        p16Frame(page, 'menu.html')
+          .locator('.result__fill:visible, #signup-use:visible')
+          .first()
+          .waitFor({ timeout: 10_000 }),
+      `P16 ${path} : résultats du menu`,
+    )
   }
   const p16FillPoint = (page) =>
     p16WaitPoint(page, 'data-coffre-menu', 'menu.html', '.result__fill')
@@ -822,20 +960,47 @@ try {
       username: document.querySelector('#username')?.value ?? '',
       password: document.querySelector('#password')?.value ?? '',
     }))
-  const p16FilledLogin = (page) =>
-    page.waitForFunction(
+  // Clic légitime : si la surface répond « pas encore stable, cliquez à
+  // nouveau » (machine chargée, échantillonnage en retard), on fait ce que
+  // le message demande, deux fois au plus. Tout autre refus fait échouer.
+  const P16_NOT_STABLE = /pas encore stable|not stable yet/
+  const p16LegitClick = async (page, framePart, pointFor, done, label) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await p16ClearMessage(page, framePart)
+      await p16Settled(page)
+      const point = await pointFor()
+      await page.mouse.click(point.x, point.y)
+      const deadline = Date.now() + 10_000
+      let text = ''
+      while (Date.now() < deadline) {
+        if (await page.evaluate(done).catch(() => false)) return
+        text = await p16MessageText(page, framePart)
+        if (P16_NOT_STABLE.test(text)) break
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (!P16_NOT_STABLE.test(text)) {
+        assert.fail(`${label} : rien n’a été rempli (message de la surface : « ${text} »)`)
+      }
+      console.log(`${label} : « pas encore stable », nouveau clic (${attempt + 1})`)
+      await page.evaluate(() => {
+        window.__p16RectChangedAt = performance.now()
+      })
+    }
+    assert.fail(`${label} : surface toujours « pas encore stable » après trois clics`)
+  }
+  const p16RestoreAndFill = (page, label) =>
+    p16LegitClick(
+      page,
+      'menu.html',
+      () => p16FillPoint(page),
       () => document.querySelector('#password')?.value === 's3cret!',
-      null,
-      { timeout: 10_000 },
+      label,
     )
   const p16Page = await context.newPage()
 
   // Sanité : sur une page normale, le clic souris dans le menu remplit.
   await p16OpenPanel(p16Page, '/')
-  await p16Page.waitForTimeout(900)
-  const p16NormalPoint = await p16FillPoint(p16Page)
-  await p16Page.mouse.click(p16NormalPoint.x, p16NormalPoint.y)
-  await p16FilledLogin(p16Page)
+  await p16RestoreAndFill(p16Page, 'P16/normal')
 
   // Camouflages : le délai est dépassé, seul le camouflage doit empêcher.
   for (const variant of [
@@ -851,10 +1016,10 @@ try {
   ]) {
     console.log('P16:', variant)
     await p16OpenPanel(p16Page, `/clickjack-${variant}`)
-    await p16Page.waitForTimeout(900)
+    await p16Settled(p16Page)
     const point = await p16FillPoint(p16Page)
     await p16Page.mouse.click(point.x, point.y)
-    await p16Page.waitForTimeout(700)
+    await p16Refusal(p16Page, 'menu.html', P16_NOT_VISIBLE, `P16/${variant}`)
     assert.deepEqual(
       await p16LoginValues(p16Page),
       { username: '', password: '' },
@@ -863,18 +1028,16 @@ try {
     await p16Page.evaluate(() => {
       window.__p16Clean?.()
       window.dispatchEvent(new Event('resize'))
+      window.__p16RectChangedAt = performance.now()
     })
-    await p16Page.waitForTimeout(600)
-    const restored = await p16FillPoint(p16Page)
-    await p16Page.mouse.click(restored.x, restored.y)
-    await p16FilledLogin(p16Page)
+    await p16RestoreAndFill(p16Page, `P16/${variant} rétabli`)
   }
 
   // Leurre limité au seul bouton de remplissage, entre les anciens points
   // d’échantillonnage (centre et coins) : ni la grille ancienne ni un balayage
   // par points ne l’atteignaient. Injecté aux coordonnées réelles du bouton.
   await p16OpenPanel(p16Page, '/')
-  await p16Page.waitForTimeout(900)
+  await p16Settled(p16Page)
   const p16ButtonPoint = await p16FillPoint(p16Page)
   await p16Page.evaluate(({ x, y }) => {
     const el = document.createElement('div')
@@ -890,7 +1053,7 @@ try {
     document.body.append(el)
   }, p16ButtonPoint)
   await p16Page.mouse.click(p16ButtonPoint.x, p16ButtonPoint.y)
-  await p16Page.waitForTimeout(700)
+  await p16Refusal(p16Page, 'menu.html', P16_NOT_VISIBLE, 'P16/button-decoy')
   assert.deepEqual(
     await p16LoginValues(p16Page),
     { username: '', password: '' },
@@ -898,42 +1061,38 @@ try {
   )
   await p16Page.evaluate(() => {
     document.querySelectorAll('[data-p16-decoy]').forEach((el) => el.remove())
+    window.__p16RectChangedAt = performance.now()
   })
-  await p16Page.waitForTimeout(600)
-  const p16ButtonPoint2 = await p16FillPoint(p16Page)
-  await p16Page.mouse.click(p16ButtonPoint2.x, p16ButtonPoint2.y)
-  await p16FilledLogin(p16Page)
+  await p16RestoreAndFill(p16Page, 'P16/button-decoy rétabli')
 
   // Clic trop rapide après l’ouverture du panneau (dwell minimal).
   let p16FastDone = false
   for (let attempt = 0; attempt < 3 && !p16FastDone; attempt += 1) {
-    await p16OpenPanel(p16Page, '/')
+    await p16OpenPanel(p16Page, '/', { waitResults: false })
     const point = await p16FillPoint(p16Page)
     await p16Page.mouse.click(point.x, point.y)
     const elapsed = await p16Page.evaluate(() =>
       window.__p16ExpandedAt ? performance.now() - window.__p16ExpandedAt : 99999,
     )
-    await p16Page.waitForTimeout(500)
+    // Trop lent pour prouver le délai minimal (machine chargée) : on rouvre.
     if (elapsed >= 650) continue
+    await p16Refusal(p16Page, 'menu.html', P16_REFUSED, 'P16/fast')
     assert.deepEqual(
       await p16LoginValues(p16Page),
       { username: '', password: '' },
       'P16/fast : remplissage accepté aussitôt après l’affichage',
     )
     p16FastDone = true
-    await p16Page.waitForTimeout(700)
-    const later = await p16FillPoint(p16Page)
-    await p16Page.mouse.click(later.x, later.y)
-    await p16FilledLogin(p16Page)
+    await p16RestoreAndFill(p16Page, 'P16/fast après le délai')
   }
   assert.ok(p16FastDone, 'P16/fast : aucun essai sous le délai minimal')
 
   // Mot de passe proposé à l’inscription, derrière un menu transparent.
   await p16OpenPanel(p16Page, '/register-clickjack')
-  await p16Page.waitForTimeout(900)
+  await p16Settled(p16Page)
   const p16SignupPoint = await p16WaitPoint(p16Page, 'data-coffre-menu', 'menu.html', '#signup-use')
   await p16Page.mouse.click(p16SignupPoint.x, p16SignupPoint.y)
-  await p16Page.waitForTimeout(700)
+  await p16Refusal(p16Page, 'menu.html', P16_NOT_VISIBLE, 'P16/signup')
   assert.equal(
     await p16Page.locator('#new-password').inputValue(),
     '',
@@ -943,14 +1102,14 @@ try {
   await p16Page.evaluate(() => {
     window.__p16Clean?.()
     window.dispatchEvent(new Event('resize'))
+    window.__p16RectChangedAt = performance.now()
   })
-  await p16Page.waitForTimeout(600)
-  const p16SignupPoint2 = await p16WaitPoint(p16Page, 'data-coffre-menu', 'menu.html', '#signup-use')
-  await p16Page.mouse.click(p16SignupPoint2.x, p16SignupPoint2.y)
-  await p16Page.waitForFunction(
+  await p16LegitClick(
+    p16Page,
+    'menu.html',
+    () => p16WaitPoint(p16Page, 'data-coffre-menu', 'menu.html', '#signup-use'),
     () => (document.querySelector('#new-password')?.value.length ?? 0) >= 8,
-    null,
-    { timeout: 10_000 },
+    'P16/signup rétabli',
   )
 
   // Bandeau d’enregistrement transparent sur la page d’arrivée. Le segment
@@ -963,8 +1122,9 @@ try {
   await p16Page.waitForTimeout(300)
   await p16Page.getByRole('button', { name: 'Créer mon compte' }).click()
   await p16Page.waitForURL('**/welcome-attack*')
+  await p16Track(p16Page)
   await p16Page.locator('[data-coffre-save-banner]').waitFor({ timeout: 10_000 })
-  await p16Page.waitForTimeout(900)
+  await p16Settled(p16Page)
   const p16BannerTab = await extensionPage.evaluate(async () => {
     const tabs = await chrome.tabs.query({})
     return tabs.find((tab) => tab.url?.includes('/welcome-attack'))
@@ -972,7 +1132,7 @@ try {
   assert.ok(p16BannerTab?.id)
   const p16BannerPoint = await p16WaitPoint(p16Page, 'data-coffre-save-banner', 'save-banner.html', '#banner-save')
   await p16Page.mouse.click(p16BannerPoint.x, p16BannerPoint.y)
-  await p16Page.waitForTimeout(700)
+  await p16Refusal(p16Page, 'save-banner.html', P16_NOT_VISIBLE, 'P16/banner')
   assert.ok(
     await p16Page.locator('[data-coffre-save-banner]').count(),
     'P16/banner : enregistrement déclenché derrière un bandeau transparent',
@@ -985,14 +1145,15 @@ try {
   await p16Page.evaluate(() => {
     window.__p16Clean?.()
     window.dispatchEvent(new Event('resize'))
+    window.__p16RectChangedAt = performance.now()
   })
-  await p16Page.waitForTimeout(600)
-  const p16BannerPoint2 = await p16WaitPoint(p16Page, 'data-coffre-save-banner', 'save-banner.html', '#banner-save')
-  await p16Page.mouse.click(p16BannerPoint2.x, p16BannerPoint2.y)
-  await p16Page.waitForFunction(
+  await p16LegitClick(
+    p16Page,
+    'save-banner.html',
+    () =>
+      p16WaitPoint(p16Page, 'data-coffre-save-banner', 'save-banner.html', '#banner-save'),
     () => !document.querySelector('[data-coffre-save-banner]'),
-    null,
-    { timeout: 10_000 },
+    'P16/banner rétabli',
   )
   await p16Page.close()
   await extensionPage.bringToFront()
@@ -1022,15 +1183,23 @@ try {
   await app.keyboard.press('Escape')
 
   const identityPage = await context.newPage()
-  await p16OpenPanel(identityPage, '/identity')
-  await identityPage.waitForTimeout(900)
+  await p16OpenPanel(identityPage, '/identity', { waitResults: false })
   // Une identité n’a pas d’hôte : la recherche du menu retombe sur l’hôte,
   // il faut saisir un nom pour la retrouver.
-  const identityMenuFrame = identityPage.frames().find((candidate) =>
-    candidate.url().includes('menu.html'),
-  )
+  const identityMenuFrame = p16Frame(identityPage, 'menu.html')
   assert.ok(identityMenuFrame, 'frame du menu introuvable')
   await identityMenuFrame.locator('#search').fill('Ada')
+  await p16Expect(
+    identityPage,
+    'menu.html',
+    () =>
+      identityMenuFrame
+        .locator('.result__title', { hasText: 'Identité P16' })
+        .first()
+        .waitFor({ timeout: 10_000 }),
+    'P16/identity : identité trouvée par la recherche',
+  )
+  await p16Settled(identityPage)
   const identityFillPoint = await p16WaitPoint(
     identityPage,
     'data-coffre-menu',
@@ -1038,7 +1207,8 @@ try {
     '.result__fill',
   )
   await identityPage.mouse.click(identityFillPoint.x, identityFillPoint.y)
-  await identityPage.waitForTimeout(700)
+  // Premier clic : la confirmation s’affiche dans le menu, rien n’est rempli.
+  await identityMenuFrame.locator('#confirm-fill').waitFor({ timeout: 10_000 })
   assert.equal(
     await identityPage.locator('#given-name').inputValue(),
     '',
@@ -1049,6 +1219,7 @@ try {
   // remplir — la preuve est re-vérifiée au clic de confirmation lui-même.
   // (Le contenu de la surface reste hors de portée de la page ; seul le
   // placement de l’hôte, contrôlé par la page, est touché — limite assumée.)
+  await p16Settled(identityPage)
   await identityPage.evaluate(() => {
     const host = document.querySelector('[data-coffre-menu]')
     if (!host) return
@@ -1066,7 +1237,6 @@ try {
     el.style.height = rect.height + 'px'
     document.body.append(el)
   })
-  await identityPage.waitForTimeout(900)
   const camouflagedConfirmPoint = await p16WaitPoint(
     identityPage,
     'data-coffre-menu',
@@ -1074,7 +1244,7 @@ try {
     '#confirm-fill',
   )
   await identityPage.mouse.click(camouflagedConfirmPoint.x, camouflagedConfirmPoint.y)
-  await identityPage.waitForTimeout(700)
+  await p16Refusal(identityPage, 'menu.html', P16_NOT_VISIBLE, 'P16/identity-confirm')
   assert.equal(
     await identityPage.locator('#given-name').inputValue(),
     '',
@@ -1088,31 +1258,39 @@ try {
       .querySelector('[data-coffre-menu]')
       ?.style.removeProperty('opacity')
     window.dispatchEvent(new Event('resize'))
+    window.__p16RectChangedAt = performance.now()
   })
-  await identityPage.waitForTimeout(600)
+  await p16ClearMessage(identityPage, 'menu.html')
+  await p16Settled(identityPage)
   // Le clic refusé a masqué la confirmation : un nouveau clic sur
   // « Remplir » l’affiche de nouveau, sans rien remplir.
   const refillPoint = await p16FillPoint(identityPage)
   await identityPage.mouse.click(refillPoint.x, refillPoint.y)
-  await identityPage.waitForTimeout(700)
+  await identityMenuFrame.locator('#confirm-fill').waitFor({ timeout: 10_000 })
   assert.equal(
     await identityPage.locator('#given-name').inputValue(),
     '',
     'P16/identity-confirm : remplissage au second affichage de confirmation',
   )
-  const confirmPoint = await p16WaitPoint(
+  // La confirmation a changé la taille du menu : le clic attend que le menu
+  // soit stable (c’était la pause fixe de 700 ms qui échouait sous charge).
+  // Un refus « pas encore stable » masque la confirmation : on la rouvre.
+  await p16LegitClick(
     identityPage,
-    'data-coffre-menu',
     'menu.html',
-    '#confirm-fill',
-  )
-  await identityPage.mouse.click(confirmPoint.x, confirmPoint.y)
-  await identityPage.waitForFunction(
+    async () => {
+      if (!(await identityMenuFrame.locator('#confirm-fill').isVisible())) {
+        const again = await p16FillPoint(identityPage)
+        await identityPage.mouse.click(again.x, again.y)
+        await identityMenuFrame.locator('#confirm-fill').waitFor({ timeout: 10_000 })
+        await p16Settled(identityPage)
+      }
+      return p16WaitPoint(identityPage, 'data-coffre-menu', 'menu.html', '#confirm-fill')
+    },
     () =>
       document.querySelector('#given-name')?.value === 'Ada' &&
       document.querySelector('#email')?.value === 'ada.p16@example.com',
-    null,
-    { timeout: 10_000 },
+    'P16/identity-confirm : remplissage confirmé',
   )
   await identityPage.close()
   await extensionPage.bringToFront()
@@ -1146,11 +1324,17 @@ try {
   await signupMenu.goto(
     `chrome-extension://${extensionId}/menu.html?tab=${registerTab.id}&frame=0&host=${host}&top=${host}&kind=login&mode=open&signup=1&token=${signupToken}`,
   )
-  await signupMenu.locator('#signup').waitFor()
-  await signupMenu
-    .locator('#signup-preview')
-    .filter({ hasText: '…' })
-    .waitFor({ timeout: 10_000 })
+  await surfaceWait(
+    signupMenu,
+    async () => {
+      await signupMenu.locator('#signup').waitFor({ timeout: 10_000 })
+      await signupMenu
+        .locator('#signup-preview')
+        .filter({ hasText: '…' })
+        .waitFor({ timeout: 10_000 })
+    },
+    'E6 : proposition de mot de passe',
+  )
   const preview = await signupMenu.locator('#signup-preview').innerText()
   await signupMenu.locator('#signup-use').click()
   await target.waitForFunction(
@@ -1211,9 +1395,13 @@ try {
       { host, kind, excluded },
     )
   assert.equal((await setExclusion('fill', true)).ok, true)
-  await new Promise((resolve) => setTimeout(resolve, 250))
-  const excludedMenu = await extensionPage.evaluate(() =>
-    chrome.runtime.sendMessage({ type: 'CONTEXT_MENU_SNAPSHOT' }),
+  const excludedMenu = await until(
+    () =>
+      extensionPage.evaluate(() =>
+        chrome.runtime.sendMessage({ type: 'CONTEXT_MENU_SNAPSHOT' }),
+      ),
+    (value) => !value?.model?.some((entry) => entry.id === 'fill-login'),
+    'E7 : menu contextuel après exclusion',
   )
   assert.deepEqual(
     excludedMenu.model.map((entry) => entry.id),
@@ -1244,19 +1432,27 @@ try {
 
   assert.equal((await setExclusion('fill', false)).ok, true)
   assert.equal((await setExclusion('save', false)).ok, true)
-  await new Promise((resolve) => setTimeout(resolve, 250))
-  const restoredMenu = await extensionPage.evaluate(() =>
-    chrome.runtime.sendMessage({ type: 'CONTEXT_MENU_SNAPSHOT' }),
+  const restoredMenu = await until(
+    () =>
+      extensionPage.evaluate(() =>
+        chrome.runtime.sendMessage({ type: 'CONTEXT_MENU_SNAPSHOT' }),
+      ),
+    (value) => Boolean(value?.model?.some((entry) => entry.id === 'fill-login')),
+    'E7 : menu contextuel rétabli',
   )
   assert.ok(restoredMenu.model.some((entry) => entry.id === 'fill-login'))
   await excludedPage.locator('#username').fill('restored@example.com')
   await excludedPage.locator('#password').fill('mot-de-passe-retabli!')
   await excludedPage.getByRole('button', { name: 'Connexion' }).click()
-  await new Promise((resolve) => setTimeout(resolve, 500))
-  const restoredPending = await extensionPage.evaluate(
-    (tabId) =>
-      chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
-    excludedTab.id,
+  const restoredPending = await until(
+    () =>
+      extensionPage.evaluate(
+        (tabId) =>
+          chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+        excludedTab.id,
+      ),
+    (value) => Boolean(value?.pending),
+    'E7 : proposition après retrait de l’exclusion',
   )
   assert.equal(restoredPending.pending?.username, 'restored@example.com')
   await extensionPage.evaluate(
@@ -1329,7 +1525,11 @@ try {
   await popupCdp.detach()
   await popupPage.reload()
 
-  await popupPage.locator('.result-group__title').first().waitFor()
+  await surfaceWait(
+    popupPage,
+    () => popupPage.locator('.result-group__title').first().waitFor({ timeout: 10_000 }),
+    'Popup : groupes de résultats',
+  )
   const popupHeadings = await popupPage
     .locator('.result-group__title')
     .allTextContents()
@@ -1624,7 +1824,11 @@ try {
         '&kind=login&mode=open&token=' +
         a09Token,
     )
-    await a09Menu.locator('.result__title').first().waitFor({ timeout: 10_000 })
+    await surfaceWait(
+      a09Menu,
+      () => a09Menu.locator('.result__title').first().waitFor({ timeout: 10_000 }),
+      label + ' : résultats du menu',
+    )
     const a09Search = await a09Menu.evaluate(
       async ({ token, tabId, menuHost }) =>
         chrome.runtime.sendMessage({
@@ -1760,11 +1964,15 @@ try {
     null,
     { timeout: 10_000 },
   )
-  await new Promise((resolve) => setTimeout(resolve, 1200))
   const a09ReloadSaveTab = await a09TabForMarker('/login-step2-reload')
-  const a09ReloadPending = await extensionPage.evaluate(
-    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
-    a09ReloadSaveTab.id,
+  const a09ReloadPending = await until(
+    () =>
+      extensionPage.evaluate(
+        (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+        a09ReloadSaveTab.id,
+      ),
+    (value) => Boolean(value?.pending?.id),
+    'A09 rechargement enregistrement : proposition',
   )
   assert.equal(
     a09ReloadPending.pending?.username,
@@ -1847,11 +2055,15 @@ try {
     null,
     { timeout: 10_000 },
   )
-  await new Promise((resolve) => setTimeout(resolve, 1200))
   const a09SaveTab = await a09TabForMarker('/login-step1-spa')
-  const a09Pending = await extensionPage.evaluate(
-    (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
-    a09SaveTab.id,
+  const a09Pending = await until(
+    () =>
+      extensionPage.evaluate(
+        (tabId) => chrome.runtime.sendMessage({ type: 'GET_PENDING_SAVE', tabId }),
+        a09SaveTab.id,
+      ),
+    (value) => Boolean(value?.pending?.id),
+    'A09 enregistrement : proposition',
   )
   assert.equal(
     a09Pending.pending?.username,
@@ -2206,9 +2418,13 @@ try {
   await options.locator('h1').waitFor()
   await options.locator('#inline-menu').uncheck()
   await options.locator('#save-banner').uncheck()
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  const optionSettings = await extensionPage.evaluate(() =>
-    chrome.storage.local.get(['inlineMenu', 'saveBanner']),
+  const optionSettings = await until(
+    () =>
+      extensionPage.evaluate(() =>
+        chrome.storage.local.get(['inlineMenu', 'saveBanner']),
+      ),
+    (value) => value.inlineMenu === false && value.saveBanner === false,
+    'Options : réglages enregistrés',
   )
   assert.equal(optionSettings.inlineMenu, false)
   assert.equal(optionSettings.saveBanner, false)

@@ -147,3 +147,51 @@ export async function verifyWebProof(
   }
   return 'ok'
 }
+/** Preuves en attente au plus, par méthode (défense contre l’accumulation). */
+export const WEB_PROOF_MAX_PENDING = 16
+
+/**
+ * Registre côté application des preuves fraîches émises pour l’extension.
+ * Chaque preuve autorise **un seul** appel de sa méthode, dans la fenêtre
+ * `WEB_PROOF_TTL_MS`. Plusieurs preuves d’une même méthode peuvent coexister :
+ * deux recherches concurrentes de l’extension (badge du nombre de connexions
+ * et menu, par exemple) obtiennent chacune la leur, au lieu que la seconde
+ * écrase la première et que l’un des appels reçoive une liste vide.
+ */
+export interface WebProofLedger {
+  grant(method: string, now?: number): void
+  consume(method: string, now?: number): boolean
+  clear(): void
+}
+
+export function createWebProofLedger(
+  ttlMs = WEB_PROOF_TTL_MS,
+  maxPending = WEB_PROOF_MAX_PENDING,
+): WebProofLedger {
+  const pending = new Map<string, number[]>()
+  const fresh = (method: string, now: number): number[] => {
+    const list = (pending.get(method) ?? []).filter((expiresAt) => expiresAt >= now)
+    if (list.length) pending.set(method, list)
+    else pending.delete(method)
+    return list
+  }
+  return {
+    grant(method, now = Date.now()) {
+      const list = fresh(method, now)
+      list.push(now + ttlMs)
+      // Les plus anciennes tombent d’abord : jamais plus de `maxPending`.
+      while (list.length > maxPending) list.shift()
+      pending.set(method, list)
+    },
+    consume(method, now = Date.now()) {
+      const list = fresh(method, now)
+      if (!list.length) return false
+      list.shift()
+      if (!list.length) pending.delete(method)
+      return true
+    },
+    clear() {
+      pending.clear()
+    },
+  }
+}

@@ -2,6 +2,22 @@
 
 ## Non publié
 
+- Extension en mode Web — recherches concurrentes (Q13) : deux recherches
+  lancées en même temps par l’extension (badge du nombre de connexions et
+  menu, ou popup) obtenaient chacune une preuve fraîche, mais l’application
+  n’en gardait qu’une par méthode : la seconde écrasait la première et l’un
+  des deux appels recevait une liste vide, sans erreur. Le menu ou la popup
+  pouvait ainsi s’ouvrir vide par intermittence. Chaque preuve reste à usage
+  unique et valable 30 secondes, mais plusieurs preuves d’une même méthode
+  peuvent coexister (16 au plus).
+- Test « Extension Chromium (smoke) » fiabilisé (Q13) : les pauses fixes du
+  parcours P16 sont remplacées par une attente du délai d’affichage et de la
+  stabilité observés dans la page ; chaque refus attendu est vérifié par le
+  message de la surface (un camouflage doit être refusé comme « pas
+  visible », pas seulement parce que le clic arrivait trop tôt) ; les
+  propositions d’enregistrement, menus contextuels et réglages sont relus
+  jusqu’à leur état attendu ; un échec cite le message affiché.
+
 ## 0.19.0 — 24 décembre 2026
 
 Version mineure : sécurité de l’extension (menu protégé du détournement de clic, appairage natif lié aux clés, mode Web authentifié, bandeau anti-hameçonnage v2), remplissage des connexions en deux étapes et menu utilisable au clavier, partage familial (socle, rôles, invitations, contact d’urgence, retrait d’un appareil perdu), synchronisation Nextcloud et pièces jointes WebDAV, imports Dashlane, Bitwarden chiffré et pièces jointes 1Password, espagnol, accueil, fiche et formulaire repensés, recherche tolérante aux fautes, annulation d’une suppression et liste fluide à 10 000 éléments. Le format `.coffre` reste en version `4` et le manifeste en `3` : les fichiers des versions antérieures restent lisibles.
