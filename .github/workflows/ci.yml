@@ -389,13 +389,8 @@ jobs:
           retention-days: 7
 
   smoke-extension:
-    name: Extension Chromium (smoke) ${{ matrix.essai }}
+    name: Extension Chromium (smoke)
     runs-on: ubuntu-24.04
-    # TEMPORAIRE Q13 : répétitions pour prouver la stabilité, à retirer.
-    strategy:
-      fail-fast: false
-      matrix:
-        essai: [1, 2, 3, 4, 5, 6, 7, 8]
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.labels.*.name, 'stable')
     timeout-minutes: 15
     steps:
