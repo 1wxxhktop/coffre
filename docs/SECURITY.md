@@ -465,7 +465,10 @@ rapporter le statut déverrouillé de l’onglet (méthode `status`, correctif d
 statut prouvé), l’extension exige une preuve fraîche — un défi aléatoire à
 usage unique chiffré sous la clé de session — et l’application n’accepte
 l’opération que si une preuve de moins de 30 secondes vient d’être émise pour
-elle. L’enveloppe de preuve fixe le compteur à 1 : la fraîcheur ne repose pas
+elle. Chaque preuve n’autorise qu’un seul appel ; plusieurs preuves d’une
+même méthode peuvent être en attente en même temps (16 au plus, les plus
+anciennes tombent d’abord), pour que deux opérations concurrentes de
+l’extension ne s’annulent pas (Q13). L’enveloppe de preuve fixe le compteur à 1 : la fraîcheur ne repose pas
 sur un compteur monotone (contrairement aux enveloppes du pont natif), mais
 sur ce défi aléatoire à usage unique, lié à la méthode, jamais réutilisé par
 l’extension. Sans appairage valide, un faux

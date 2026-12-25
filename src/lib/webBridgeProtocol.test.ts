@@ -11,8 +11,11 @@ import {
   deriveBridgeSessionKey,
 } from './bridgeProtocol'
 import {
+  WEB_PROOF_MAX_PENDING,
   WEB_PROOF_METHODS,
+  WEB_PROOF_TTL_MS,
   computeWebPairingCode,
+  createWebProofLedger,
   createWebProof,
   isP256PublicKey,
   verifyWebProof,
@@ -113,5 +116,52 @@ describe('P20 — preuve fraîche par défi', () => {
     const appKey = await deriveBridgeSessionKey(app.privateKey, app.publicKey, ext.publicKey)
     expect(await verifyWebProof(appKey, proof, challenge, 'search')).toBe('undecryptable')
     expect(app.publicKey).toBeTruthy()
+  })
+})
+describe('registre des preuves côté application (Q13)', () => {
+  it('deux preuves concurrentes de la même méthode autorisent deux appels', () => {
+    // Badge et menu cherchent en même temps : la seconde preuve ne doit pas
+    // écraser la première (l’un des deux appels recevait une liste vide).
+    const ledger = createWebProofLedger()
+    ledger.grant('search', 1_000)
+    ledger.grant('search', 1_001)
+    expect(ledger.consume('search', 1_002)).toBe(true)
+    expect(ledger.consume('search', 1_003)).toBe(true)
+    expect(ledger.consume('search', 1_004)).toBe(false)
+  })
+
+  it('une preuve ne sert qu’une fois et seulement pour sa méthode', () => {
+    const ledger = createWebProofLedger()
+    ledger.grant('search', 0)
+    expect(ledger.consume('fill', 1)).toBe(false)
+    expect(ledger.consume('search', 1)).toBe(true)
+    expect(ledger.consume('search', 2)).toBe(false)
+  })
+
+  it('une preuve expirée est refusée', () => {
+    const ledger = createWebProofLedger()
+    ledger.grant('fill', 0)
+    expect(ledger.consume('fill', WEB_PROOF_TTL_MS + 1)).toBe(false)
+    ledger.grant('fill', 0)
+    expect(ledger.consume('fill', WEB_PROOF_TTL_MS)).toBe(true)
+  })
+
+  it('les preuves en attente restent bornées', () => {
+    const ledger = createWebProofLedger()
+    for (let index = 0; index < WEB_PROOF_MAX_PENDING + 5; index += 1) {
+      ledger.grant('search', index)
+    }
+    let granted = 0
+    while (ledger.consume('search', 100)) granted += 1
+    expect(granted).toBe(WEB_PROOF_MAX_PENDING)
+  })
+
+  it('le verrouillage efface toutes les preuves', () => {
+    const ledger = createWebProofLedger()
+    ledger.grant('search', 0)
+    ledger.grant('fill', 0)
+    ledger.clear()
+    expect(ledger.consume('search', 1)).toBe(false)
+    expect(ledger.consume('fill', 1)).toBe(false)
   })
 })

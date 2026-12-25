@@ -385,6 +385,12 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 | O10 | Provenance SLSA | P2 | — | M | Plus tard | — |
 | O09 | Reproductibilité mobile | P3 | — | M | Plus tard | — |
 
+### Qualité
+
+| ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q13 | Fiabiliser le smoke « Extension Chromium » | P0 | 0.19.1 | S | Livré | PR à venir ; non publié. Cause réelle corrigée : preuves Web écrasées entre recherches concurrentes (menu ou popup vide). Pauses fixes P16 remplacées par des attentes observables ; refus vérifiés par leur message. Reste : rien |
+
 ---
 
 ## 5. Fiches des tâches

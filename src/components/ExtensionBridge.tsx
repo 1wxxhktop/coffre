@@ -36,8 +36,8 @@ import {
   WEB_PAIRING_MAX_ATTEMPTS,
   WEB_PAIRING_TTL_MS,
   WEB_PROOF_METHODS,
-  WEB_PROOF_TTL_MS,
   computeWebPairingCode,
+  createWebProofLedger,
   createWebProof,
   isP256PublicKey,
   type WebPairStatus,
@@ -88,7 +88,7 @@ export function ExtensionBridge() {
   } | null>(null)
   const pairStatusRef = useRef(new Map<string, WebPairStatus>())
   const pairTimerRef = useRef<number | null>(null)
-  const proofsRef = useRef(new Map<string, number>())
+  const proofsRef = useRef(createWebProofLedger())
   const attemptsRef = useRef({ count: 0, since: 0 })
 
   const settlePairing = useCallback((pairId: string, status: WebPairStatus) => {
@@ -142,12 +142,8 @@ export function ExtensionBridge() {
     // Défense en profondeur (P20) : même dans la page appairée, une méthode
     // sensible exige la preuve fraîche émise juste avant par l’extension
     // (défi à usage unique, fenêtre courte). Sans preuve, rien n’est servi.
-    const requireProof = (method: string): boolean => {
-      const expiresAt = proofsRef.current.get(method)
-      if (expiresAt === undefined) return false
-      proofsRef.current.delete(method)
-      return expiresAt >= Date.now()
-    }
+    const requireProof = (method: string): boolean =>
+      proofsRef.current.consume(method)
     const bridge: CoffreExtensionBridge = {
       version: EXTENSION_BRIDGE_VERSION,
       async webPairBegin(input) {
@@ -207,7 +203,7 @@ export function ExtensionBridge() {
           extPublicKey,
         )
         const proof = await createWebProof(key, challenge, method)
-        proofsRef.current.set(method, Date.now() + WEB_PROOF_TTL_MS)
+        proofsRef.current.grant(method)
         return proof
       },
       async search(query) {
