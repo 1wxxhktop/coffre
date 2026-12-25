@@ -389,7 +389,7 @@ U01 touche aussi l’accueil : la lancer après U18. U26 déplace des textes tra
 
 | ID | Tâche | Priorité | Version | Taille | Statut | PR ou reste à faire |
 | --- | --- | --- | --- | --- | --- | --- |
-| Q13 | Fiabiliser le smoke « Extension Chromium » | P0 | 0.19.1 | S | Livré | PR à venir ; non publié. Cause réelle corrigée : preuves Web écrasées entre recherches concurrentes (menu ou popup vide). Pauses fixes P16 remplacées par des attentes observables ; refus vérifiés par leur message. Reste : rien |
+| Q13 | Fiabiliser le smoke « Extension Chromium » | P0 | 0.19.1 | S | Livré | #268 ; non publié. Cause réelle corrigée : preuves Web écrasées entre recherches concurrentes (menu ou popup vide). Pauses fixes P16 remplacées par des attentes observables ; refus vérifiés par leur message. Reste : rien |
 
 ---
 
