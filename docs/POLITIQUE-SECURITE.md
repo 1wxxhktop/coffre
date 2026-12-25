@@ -15,7 +15,7 @@ Selon [VERSIONING.md](VERSIONING.md), il y a une seule version produit
 pour l’application web/PWA, la coque Tauri, l’extension, le CLI, l’agent
 SSH, le FFI et les crates Rust.
 
-La version de référence écrite dans `VERSIONING.md` est 0.18.0. Pour le
+La version de référence écrite dans `VERSIONING.md` est 0.19.0. Pour le
 support, le même document (§ 7) écrit que la version mineure précédente
 reste supportée pour la lecture pendant au moins une release mineure ;
 cette page ne promet pas de support au-delà de ce texte.

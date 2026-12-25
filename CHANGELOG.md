@@ -2,6 +2,12 @@
 
 ## Non publié
 
+## 0.19.0 — 24 décembre 2026
+
+Version mineure : sécurité de l’extension (menu protégé du détournement de clic, appairage natif lié aux clés, mode Web authentifié, bandeau anti-hameçonnage v2), remplissage des connexions en deux étapes et menu utilisable au clavier, partage familial (socle, rôles, invitations, contact d’urgence, retrait d’un appareil perdu), synchronisation Nextcloud et pièces jointes WebDAV, imports Dashlane, Bitwarden chiffré et pièces jointes 1Password, espagnol, accueil, fiche et formulaire repensés, recherche tolérante aux fautes, annulation d’une suppression et liste fluide à 10 000 éléments. Le format `.coffre` reste en version `4` et le manifeste en `3` : les fichiers des versions antérieures restent lisibles.
+
+**Changement cassant pour l’extension** : le pont natif et le protocole extension ↔ application passent tous deux en version `3`. Mettez à jour l’application et l’extension ensemble, puis appairez de nouveau l’extension (et le CLI). Les appairages natifs existants restent acceptés pendant cette seule version ; le mode Web exige un nouvel appairage dès maintenant. Détails dans `docs/SECURITY.md` § 2.10 et § 2.11.
+
 - Extension — bandeau anti-hameçonnage sûr, jetons unifiés et copie rapide (A19) :
   sur le bandeau anti-hameçonnage de l’extension (`menu.html`/`menu.ts`),
   **Annuler** reçoit désormais le style primaire et le focus initial tandis
